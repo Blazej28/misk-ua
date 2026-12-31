@@ -6,7 +6,15 @@ import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { CASE_STATUSES, formatWaiting, isOverdue, isWaiting, waitingMinutes, type AuthorKind, type CaseStatus } from '@/lib/messages/case-core'
+import {
+  CASE_STATUSES,
+  formatWaiting,
+  isOverdue,
+  isWaiting,
+  waitingMinutes,
+  type AuthorKind,
+  type CaseStatus,
+} from '@/lib/messages/case-core'
 import { AUTHOR_LABELS, CASE_STATUS_LABELS, CASE_TIME_UNITS, CASE_UI, CHANNEL_LABELS } from '@/lib/messages/case-texts'
 
 /** Sprawa klienta w Wiadomościach (dane z GET /api/messages/threads/{id}). */
@@ -62,7 +70,11 @@ export function CaseStatusBadge({ status }: { status: CaseStatus }) {
 export function ChannelBadge({ channel }: { channel: 'whatsapp' | 'app' }) {
   return (
     <Badge variant="outline" className="gap-1 text-muted-foreground">
-      {channel === 'whatsapp' ? <MessageCircle className="h-3 w-3 text-emerald-600" /> : <Monitor className="h-3 w-3" />}
+      {channel === 'whatsapp' ? (
+        <MessageCircle className="h-3 w-3 text-emerald-700 dark:text-emerald-400" />
+      ) : (
+        <Monitor className="h-3 w-3" />
+      )}
       {CHANNEL_LABELS[channel]}
     </Badge>
   )
@@ -74,7 +86,10 @@ export function WaitingTimer({ since, status }: { since: string | null; status: 
   if (!since || !isWaiting(status)) return null
   const overdue = isOverdue(since, now)
   return (
-    <Badge variant="outline" className={`gap-1 ${overdue ? 'border-red-400 bg-red-50 text-red-700 dark:bg-red-500/10 dark:text-red-300' : 'text-muted-foreground'}`}>
+    <Badge
+      variant="outline"
+      className={`gap-1 ${overdue ? 'border-red-400 bg-red-50 text-red-700 dark:bg-red-500/10 dark:text-red-300' : 'text-muted-foreground'}`}
+    >
       <Clock className="h-3 w-3" />
       {CASE_UI.waiting(formatWaiting(waitingMinutes(since, now), CASE_TIME_UNITS))}
       {overdue ? ` · ${CASE_UI.overdue}` : ''}
@@ -99,16 +114,18 @@ export function CaseListBadges({ c }: { c: CaseListInfo }) {
   )
 }
 
-/** Styl dymka wg autora: klient, MiSKA (AI), księgowa, system; notatka wewnętrzna przerywaną ramką. */
+/** Styl dymka wg autora: klient, MiSKa (AI), księgowa, system; notatka wewnętrzna przerywaną ramką. */
 export function bubbleClass(kind: AuthorKind | null | undefined, mine: boolean, internal: boolean): string {
   if (internal) return 'border border-dashed border-amber-400 bg-amber-50 text-foreground dark:bg-amber-500/10'
   if (mine) return 'bg-primary text-primary-foreground'
-  if (kind === 'ai') return 'border border-violet-300 bg-violet-50 text-foreground dark:border-violet-500/40 dark:bg-violet-500/10'
-  if (kind === 'accountant') return 'border border-emerald-300 bg-emerald-50 text-foreground dark:border-emerald-500/40 dark:bg-emerald-500/10'
+  if (kind === 'ai')
+    return 'border border-violet-300 bg-violet-50 text-foreground dark:border-violet-500/40 dark:bg-violet-500/10'
+  if (kind === 'accountant')
+    return 'border border-emerald-300 bg-emerald-50 text-foreground dark:border-emerald-500/40 dark:bg-emerald-500/10'
   return 'bg-muted'
 }
 
-/** Etykieta autora nad dymkiem (np. „MiSKA (AI)”, „Anna Nowak · Księgowa”). */
+/** Etykieta autora nad dymkiem (np. „MiSKa (AI)”, „Anna Nowak · Księgowa”). */
 export function authorLabel(kind: AuthorKind | null | undefined, sender: string, mine: boolean): string {
   if (mine) return CASE_UI.you
   if (kind === 'ai') return AUTHOR_LABELS.ai
@@ -130,12 +147,26 @@ export function InternalNote() {
 }
 
 /** Pasek sprawy nad rozmową: status, kanał, licznik, kto prowadzi; dla księgowej przyciski. */
-export function CaseBar({ threadId, c, meId, onChanged }: { threadId: string; c: CaseInfo; meId: string | null; onChanged: () => void }) {
+export function CaseBar({
+  threadId,
+  c,
+  meId,
+  onChanged,
+}: {
+  threadId: string
+  c: CaseInfo
+  meId: string | null
+  onChanged: () => void
+}) {
   const [busy, setBusy] = useState(false)
   const act = async (payload: Record<string, unknown>) => {
     setBusy(true)
     try {
-      const r = await fetch(`/api/messages/threads/${threadId}/case`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })
+      const r = await fetch(`/api/messages/threads/${threadId}/case`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      })
       const d = await r.json().catch(() => ({}))
       if (!r.ok) throw new Error(d.error || 'Błąd')
       onChanged()
@@ -159,12 +190,20 @@ export function CaseBar({ threadId, c, meId, onChanged }: { threadId: string; c:
             {CASE_UI.takenOverBy(mine ? CASE_UI.you : c.taken_over_by.name)}
           </span>
         )}
-        {!c.taken_over_by && c.assigned_to && manage && <span className="text-muted-foreground">· {c.assigned_to}</span>}
+        {!c.taken_over_by && c.assigned_to && manage && (
+          <span className="text-muted-foreground">· {c.assigned_to}</span>
+        )}
       </div>
       {manage && (
         <div className="flex flex-wrap items-center gap-2">
           {!mine && c.status !== 'closed' && (
-            <Button size="sm" variant={c.taken_over_by ? 'outline' : 'default'} disabled={busy} onClick={() => act({ action: 'take_over' })} title={CASE_UI.takeOverHint}>
+            <Button
+              size="sm"
+              variant={c.taken_over_by ? 'outline' : 'default'}
+              disabled={busy}
+              onClick={() => act({ action: 'take_over' })}
+              title={CASE_UI.takeOverHint}
+            >
               <Hand className="mr-1.5 h-4 w-4" />
               {CASE_UI.takeOver}
             </Button>
@@ -176,12 +215,22 @@ export function CaseBar({ threadId, c, meId, onChanged }: { threadId: string; c:
             </Button>
           )}
           {c.status !== 'closed' ? (
-            <Button size="sm" variant="outline" disabled={busy} onClick={() => act({ action: 'status', status: 'closed' })}>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={busy}
+              onClick={() => act({ action: 'status', status: 'closed' })}
+            >
               <XCircle className="mr-1.5 h-4 w-4" />
               {CASE_UI.close}
             </Button>
           ) : (
-            <Button size="sm" variant="outline" disabled={busy} onClick={() => act({ action: 'status', status: 'waiting_accountant' })}>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={busy}
+              onClick={() => act({ action: 'status', status: 'waiting_accountant' })}
+            >
               <RotateCcw className="mr-1.5 h-4 w-4" />
               {CASE_UI.reopen}
             </Button>
@@ -221,12 +270,21 @@ export function CaseBar({ threadId, c, meId, onChanged }: { threadId: string; c:
 /** Podpowiedź nad polem odpowiedzi księgowej: którędy pójdzie odpowiedź (WhatsApp w oknie 24 h / szablon / panel). */
 export function ReplyChannelHint({ c }: { c: CaseInfo }) {
   if (!c.can_manage || c.is_client) return null
-  const text = c.channel === 'whatsapp' ? (c.wa_window_open === false ? CASE_UI.waWindowClosed : CASE_UI.waWindowOpen) : CASE_UI.appReply
+  const text =
+    c.channel === 'whatsapp'
+      ? c.wa_window_open === false
+        ? CASE_UI.waWindowClosed
+        : CASE_UI.waWindowOpen
+      : CASE_UI.appReply
   const warn = c.channel === 'whatsapp' && c.wa_window_open === false
   return <p className={`text-xs ${warn ? 'text-amber-700 dark:text-amber-300' : 'text-muted-foreground'}`}>{text}</p>
 }
 
 export function DeliveryNote({ delivery }: { delivery: string | null }) {
   if (!delivery || delivery === 'app') return null
-  return <div className={`mt-1 text-[11px] ${delivery === 'failed' ? 'text-red-600' : 'opacity-75'}`}>{CASE_UI.delivery[delivery] ?? delivery}</div>
+  return (
+    <div className={`mt-1 text-[11px] ${delivery === 'failed' ? 'text-red-600' : 'opacity-75'}`}>
+      {CASE_UI.delivery[delivery] ?? delivery}
+    </div>
+  )
 }

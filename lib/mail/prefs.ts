@@ -38,7 +38,13 @@ const clamp = (v: unknown, min: number, max: number, def: number) => {
   const n = Number(v)
   return Number.isFinite(n) ? Math.min(max, Math.max(min, Math.round(n))) : def
 }
-const ids = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string').map(x => x.slice(0, 500)).slice(0, 200) : [])
+const ids = (v: unknown) =>
+  Array.isArray(v)
+    ? v
+        .filter((x): x is string => typeof x === 'string')
+        .map(x => x.slice(0, 500))
+        .slice(0, 200)
+    : []
 
 /** Bezpieczne odczytanie zapisanych ustawień (nieznane pola pomijamy, wartości przycinamy). */
 export function normalizeMailPrefs(raw: unknown): MailPrefs {

@@ -13,10 +13,20 @@ export function ProjectMap({ address }: { address: string }) {
           <MapPin className="h-4 w-4" /> {BUDGET_T.mapTitle}
         </h2>
         <div className="flex gap-3 text-sm">
-          <a className="flex items-center gap-1 text-primary hover:underline" href={`https://www.google.com/maps/search/?api=1&query=${q}`} target="_blank" rel="noreferrer">
+          <a
+            className="flex items-center gap-1 text-primary hover:underline"
+            href={`https://www.google.com/maps/search/?api=1&query=${q}`}
+            target="_blank"
+            rel="noreferrer"
+          >
             <ExternalLink className="h-3.5 w-3.5" /> {BUDGET_T.mapOpen}
           </a>
-          <a className="flex items-center gap-1 text-primary hover:underline" href={`https://www.google.com/maps/dir/?api=1&destination=${q}`} target="_blank" rel="noreferrer">
+          <a
+            className="flex items-center gap-1 text-primary hover:underline"
+            href={`https://www.google.com/maps/dir/?api=1&destination=${q}`}
+            target="_blank"
+            rel="noreferrer"
+          >
             <Navigation className="h-3.5 w-3.5" /> {BUDGET_T.mapRoute}
           </a>
         </div>

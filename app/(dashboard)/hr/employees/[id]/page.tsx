@@ -1,15 +1,17 @@
 'use client'
 
-import { WorkerOverlapNote } from '@/components/hr/person-overlaps'
 import { useEffect, useState } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { ArrowLeft } from 'lucide-react'
+import { recordCompany, useFollowCompany } from '@/lib/use-follow-company'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { EmployeeForm, employeeToForm, type EmployeeFormValues } from '@/components/hr/employee-form'
 import type { Employee } from '@/lib/types'
 import { InsuranceHistory } from '@/components/hr/insurance-history'
+import { EmploymentContracts } from '@/components/hr/employment-contracts'
+import { WorkerOverlapNote } from '@/components/hr/person-overlaps'
 
 export default function EditEmployeePage() {
   const router = useRouter()
@@ -17,16 +19,18 @@ export default function EditEmployeePage() {
   const [employee, setEmployee] = useState<Employee | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
+  // Zmiana firmy w nagłówku zamyka kartę poprzedniej firmy
+  const { mismatch } = useFollowCompany(recordCompany(employee), '/hr/employees')
 
   useEffect(() => {
     if (!id) return
     fetch(`/api/hr/employees/${id}`)
-      .then(async (res) => {
+      .then(async res => {
         const data = await res.json().catch(() => ({}))
         if (!res.ok) throw new Error(data?.error || 'Nie udało się wczytać pracownika')
         setEmployee(data)
       })
-      .catch((e) => setLoadError(e instanceof Error ? e.message : 'Nie udało się wczytać pracownika'))
+      .catch(e => setLoadError(e instanceof Error ? e.message : 'Nie udało się wczytać pracownika'))
   }, [id])
 
   const handleSubmit = async (values: EmployeeFormValues) => {
@@ -48,6 +52,7 @@ export default function EditEmployeePage() {
     }
   }
 
+  if (mismatch) return <p className="p-6 text-sm text-muted-foreground">Przełączam firmę…</p>
   return (
     <div className="mx-auto max-w-3xl space-y-6">
       <div className="flex items-center gap-3">
@@ -83,6 +88,7 @@ export default function EditEmployeePage() {
           onCancel={() => router.push('/hr/employees')}
         />
       )}
+      {employee && <EmploymentContracts companyId={employee.company_id} employeeId={employee.id} />}
       {employee && <InsuranceHistory companyId={employee.company_id} employeeId={employee.id} />}
     </div>
   )

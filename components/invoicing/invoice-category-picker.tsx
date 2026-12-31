@@ -34,16 +34,30 @@ export function InvoiceCategoryPicker({
 
   useEffect(() => {
     let off = false
-    const url = isVeh ? `/api/vehicles?company_id=${companyId}&archived=1` : `/api/invoicing/${kind}?company_id=${companyId}`
+    const url = isVeh
+      ? `/api/vehicles?company_id=${companyId}&archived=1`
+      : `/api/invoicing/${kind}?company_id=${companyId}`
     fetch(url)
       .then(r => (r.ok ? r.json() : {}))
       .then((d: { vehicles?: unknown[]; categories?: CategoryRow[] }) => {
         if (off) return
         setLoaded(true)
         if (isVeh) {
-          const vs = (d.vehicles ?? []) as { id: string; registration: string; make: string | null; model: string | null; archived_at: string | null }[]
+          const vs = (d.vehicles ?? []) as {
+            id: string
+            registration: string
+            make: string | null
+            model: string | null
+            archived_at: string | null
+          }[]
           setCategories(
-            vs.map((v, i) => ({ id: v.id, name: [v.registration, v.make, v.model].filter(Boolean).join(' '), color: 'slate', sort_order: i, archived: !!v.archived_at })),
+            vs.map((v, i) => ({
+              id: v.id,
+              name: [v.registration, v.make, v.model].filter(Boolean).join(' '),
+              color: 'slate',
+              sort_order: i,
+              archived: !!v.archived_at,
+            })),
           )
         } else setCategories(d.categories ?? [])
       })
@@ -63,7 +77,9 @@ export function InvoiceCategoryPicker({
         body: JSON.stringify({ [field]: v === 'none' ? null : v }),
       })
       if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || `Nie zapisano: ${label.toLowerCase()}`)
-      toast.success(isCat ? 'Zapisano kategorię' : isVeh ? 'Przypisano do auta' : isStore ? 'Zapisano sklep' : 'Zapisano zakres')
+      toast.success(
+        isCat ? 'Zapisano kategorię' : isVeh ? 'Przypisano do auta' : isStore ? 'Zapisano sklep' : 'Zapisano zakres',
+      )
       onChange?.(v === 'none' ? null : v)
     } catch (e) {
       setValue(prev)
@@ -77,7 +93,15 @@ export function InvoiceCategoryPicker({
   return (
     <div className="flex flex-wrap items-center gap-3 rounded-lg border p-3 print:hidden">
       <span className="flex items-center gap-2 text-sm font-medium">
-        {isCat ? <Tags className="h-4 w-4 text-muted-foreground" /> : isVeh ? <Car className="h-4 w-4 text-muted-foreground" /> : isStore ? <Store className="h-4 w-4 text-muted-foreground" /> : <Layers className="h-4 w-4 text-muted-foreground" />}{' '}
+        {isCat ? (
+          <Tags className="h-4 w-4 text-muted-foreground" />
+        ) : isVeh ? (
+          <Car className="h-4 w-4 text-muted-foreground" />
+        ) : isStore ? (
+          <Store className="h-4 w-4 text-muted-foreground" />
+        ) : (
+          <Layers className="h-4 w-4 text-muted-foreground" />
+        )}{' '}
         {label}
       </span>
       <DictSelect
@@ -88,7 +112,18 @@ export function InvoiceCategoryPicker({
         className="h-9 w-[16rem] text-sm"
         onChange={v => change(v ?? 'none')}
       />
-      <Link href={isCat ? '/settings/program#kategorie' : isVeh ? '/client/vehicles' : isStore ? '/settings/program#sklepy' : '/settings/program#zakresy'} className="text-xs text-primary hover:underline">
+      <Link
+        href={
+          isCat
+            ? '/settings/program#kategorie'
+            : isVeh
+              ? '/client/vehicles'
+              : isStore
+                ? '/settings/program#sklepy'
+                : '/settings/program#zakresy'
+        }
+        className="text-xs text-primary hover:underline"
+      >
         {isCat ? 'Edytuj kategorie' : isVeh ? 'Pojazdy' : isStore ? 'Edytuj sklepy' : 'Edytuj zakresy'}
       </Link>
     </div>

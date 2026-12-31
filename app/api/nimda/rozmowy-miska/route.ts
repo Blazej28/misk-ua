@@ -1,6 +1,9 @@
+import { noteSuperAdminReads } from '@/lib/auth/superadmin-audit'
+import { apiError } from '@/lib/http/api-errors'
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { jsonError, requireSuperAdminUser } from '@/lib/auth/company-access'
+import { allRows } from '@/lib/supabase/fetch-all'
 
 export const dynamic = 'force-dynamic'
 
@@ -10,7 +13,7 @@ const STATUSES = ['ok', 'pending', 'error']
 
 /**
  * GET /api/nimda/rozmowy-miska?days=7&channel=&route=&status=&company=&q=
- * Wszystkie pytania i odpowiedzi MiSKI (WhatsApp i czat w aplikacji) do testów – tylko superadmin.
+ * Wszystkie pytania i odpowiedzi MiSKi (WhatsApp i czat w aplikacji) do testów – tylko superadmin.
  */
 export async function GET(request: NextRequest) {
   const g = await requireSuperAdminUser()
@@ -20,14 +23,16 @@ export async function GET(request: NextRequest) {
   const since = new Date(Date.now() - days * 86_400_000).toISOString()
   const supabase = createServiceRoleClient()
 
-  const { data: all, error } = await supabase
-    .from('miska_conversations')
-    .select('channel, route, status, company_id, company_name')
-    .gte('created_at', since)
-    .limit(50000)
+  const { data: all, error } = await allRows(
+    supabase
+      .from('miska_conversations')
+      .select('channel, route, status, company_id, company_name')
+      .gte('created_at', since),
+  )
   if (error) {
-    if (error.code === 'PGRST205' || error.code === '42P01') return jsonError(503, 'Brak tabeli logu rozmów (migracja 088)')
-    return jsonError(500, 'Błąd bazy')
+    if (error.code === 'PGRST205' || error.code === '42P01')
+      return jsonError(503, 'Brak tabeli logu rozmów (migracja 088)')
+    return apiError(500, 'database')
   }
   const rows = all ?? []
   const count = (key: 'channel' | 'route' | 'status') =>
@@ -46,7 +51,9 @@ export async function GET(request: NextRequest) {
 
   let q = supabase
     .from('miska_conversations')
-    .select('id, created_at, channel, company_id, company_name, user_id, user_name, phone, question, answer, route, intent, confidence, status, error, response_ms, has_media, invoice_id, model, input_tokens, output_tokens')
+    .select(
+      'id, created_at, channel, company_id, company_name, user_id, user_name, phone, question, answer, route, intent, confidence, status, error, response_ms, has_media, invoice_id, model, input_tokens, output_tokens',
+    )
     .gte('created_at', since)
     .order('created_at', { ascending: false })
     .limit(Math.min(1000, Math.max(20, Number(sp.get('limit')) || 300)))
@@ -64,7 +71,12 @@ export async function GET(request: NextRequest) {
     q = q.or(`question.ilike.%${safe}%,answer.ilike.%${safe}%,intent.ilike.%${safe}%,user_name.ilike.%${safe}%`)
   }
   const { data: items, error: listErr } = await q
-  if (listErr) return jsonError(500, 'Błąd bazy')
+  if (listErr) return apiError(500, 'database')
+  await noteSuperAdminReads(
+    g.user,
+    (items ?? []).map(i => i.company_id),
+    'miska',
+  )
 
   return NextResponse.json(
     {

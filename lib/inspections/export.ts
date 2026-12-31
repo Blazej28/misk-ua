@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { get } from '@vercel/blob'
@@ -7,7 +8,10 @@ import { putPrivateFile } from '@/lib/storage/private-blob'
 import { csvRow, dateLabel, periodLabel, uniqueName, zipSafe } from './core'
 import type { ExportRecord } from './collect'
 import { buildView, type InspectionRow } from './store'
+import type { SourceKey } from './core'
 import { IS, IT, LOCALE, statementText } from './texts'
+import { allRows } from '@/lib/supabase/fetch-all'
+import { todayInCountry } from '@/lib/today'
 
 /**
  * Kontrola z urzędu – wzory oświadczeń (PDF) i paczka ZIP: pliki dokumentów w folderach pozycji, XML faktur
@@ -54,7 +58,7 @@ async function companyInfo(db: Supa, companyId: string) {
 /** Wzór oświadczenia do podpisu (PDF) z danymi firmy i okresem kontroli. */
 export async function statementPdf(db: Supa, row: InspectionRow, key: string, label: string): Promise<Uint8Array> {
   const c = await companyInfo(db, row.company_id)
-  const today = new Date().toISOString().slice(0, 10)
+  const today = todayInCountry()
   return buildTextPdf({
     title: label,
     meta: [],
@@ -95,9 +99,11 @@ const extOf = (name: string | null, mime: string | null) => {
 export async function exportInspectionZip(
   db: Supa,
   row: InspectionRow,
+  allowed?: (k: SourceKey) => boolean,
+  hidden?: ReadonlySet<string>,
 ): Promise<{ url: string; files: number; skipped: number }> {
   const { zipSync, strToU8 } = await import('fflate')
-  const view = await buildView(db, row, { all: true })
+  const view = await buildView(db, row, { all: true, allowed, hidden })
   const company = await companyInfo(db, row.company_id)
   const period = periodLabel(row.period_from, row.period_to)
 
@@ -110,11 +116,13 @@ export async function exportInspectionZip(
   const docs = new Map<string, Row>()
   const ids = [...docIds]
   for (let i = 0; i < ids.length; i += 200) {
-    const { data } = await db
-      .from('documents')
-      .select('id, file_path, file_url, original_file_name, file_name, mime_type')
-      .eq('company_id', row.company_id)
-      .in('id', ids.slice(i, i + 200))
+    const { data } = await allRows(
+      db
+        .from('documents')
+        .select('id, file_path, file_url, original_file_name, file_name, mime_type')
+        .eq('company_id', row.company_id)
+        .in('id', ids.slice(i, i + 200)),
+    )
     for (const d of (data ?? []) as Row[]) docs.set(String(d.id), d)
   }
   // XML faktur i JPK
@@ -181,7 +189,11 @@ export async function exportInspectionZip(
         const data = await blobBytes((d.file_path as string | null) || (d.file_url as string | null)).catch(() => null)
         if (data) {
           const orig = (d.original_file_name as string | null) || (d.file_name as string | null)
-          const nm = uniqueName(`${zipSafe(r.label, 70)}${extOf(orig, d.mime_type as string | null)}`, used)
+          const ext = extOf(orig, d.mime_type as string | null)
+          // etykietą bywa nazwa pliku, więc bez „.pdf.pdf”
+          const label =
+            ext && r.label.toLowerCase().endsWith(ext.toLowerCase()) ? r.label.slice(0, -ext.length) : r.label
+          const nm = uniqueName(`${zipSafe(label, 70)}${ext}`, used)
           if (add(`${folder}/${nm}`, data, false)) inZip = `${folder}/${nm}`
         }
       }
@@ -217,8 +229,9 @@ export async function exportInspectionZip(
 
   const zip = zipSync(files)
   const stamp = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '')
+  // losowa końcówka: w paczce mogą być listy płac, a adresu nie wolno zgadnąć osobie z samym podglądem dokumentów
   const saved = await putPrivateFile(
-    `documents/${row.company_id}/kontrole/${row.id}/kontrola-${row.id.slice(0, 8)}-${stamp}.zip`,
+    `documents/${row.company_id}/kontrole/${row.id}/kontrola-${row.id.slice(0, 8)}-${stamp}-${randomUUID()}.zip`,
     Buffer.from(zip),
     'application/zip',
   )

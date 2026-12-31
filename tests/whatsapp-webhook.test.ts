@@ -35,11 +35,20 @@ vi.mock('@/lib/supabase/server', () => ({
         single: () => q,
         maybeSingle: () => q,
         insert: (row: unknown) => (inserted.push({ table, row }), q),
+        upsert: (row: { message_id?: string }) => ((filters.claim = row.message_id), q),
+        delete: () => q,
+        lt: () => q,
         update: () => q,
         then: (res: (v: unknown) => void) =>
           res({
             data:
-              table === 'whatsapp_messages' && existingSids.has(filters.message_sid as string) ? [{ id: 'dup' }] : null,
+              table === 'whatsapp_webhook_claims'
+                ? existingSids.has(filters.claim as string)
+                  ? []
+                  : [{ message_id: filters.claim }]
+                : table === 'whatsapp_messages' && existingSids.has(filters.message_sid as string)
+                  ? [{ id: 'dup' }]
+                  : null,
             error: null,
           }),
       })
@@ -64,7 +73,15 @@ const payload = (id: string) =>
             value: {
               metadata: { display_phone_number: '15551713451', phone_number_id: '1' },
               contacts: [{ profile: { name: 'Jan' }, wa_id: '48600100200' }],
-              messages: [{ from: '48600100200', id, timestamp: '1', type: 'text', text: { body: 'VAT' } }],
+              messages: [
+                {
+                  from: '48600100200',
+                  id,
+                  timestamp: String(Math.floor(Date.now() / 1000)),
+                  type: 'text',
+                  text: { body: 'VAT' },
+                },
+              ],
             },
           },
         ],
@@ -84,13 +101,27 @@ beforeAll(() => {
   process.env.META_WA_ACCESS_TOKEN = 'tok'
 })
 
+// Pierwszy import trasy (cały graf zależności) trwa ~3 s bez obciążenia – pod obciążeniem przekraczał domyślne
+// 5 s limitu pierwszego testu (fałszywe „czerwone”). Import raz, z dłuższym limitem, przed testami.
+beforeAll(async () => {
+  await import('@/app/api/whatsapp/meta-webhook/route')
+}, 60_000)
+
 describe('/api/whatsapp/meta-webhook', () => {
   it('GET: zwraca challenge tylko przy zgodnym tokenie', async () => {
     const { GET } = await import('@/app/api/whatsapp/meta-webhook/route')
-    const ok = await GET(new NextRequest('http://localhost/api/whatsapp/meta-webhook?hub.mode=subscribe&hub.verify_token=verify-me&hub.challenge=42'))
+    const ok = await GET(
+      new NextRequest(
+        'http://localhost/api/whatsapp/meta-webhook?hub.mode=subscribe&hub.verify_token=verify-me&hub.challenge=42',
+      ),
+    )
     expect(ok.status).toBe(200)
     expect(await ok.text()).toBe('42')
-    const bad = await GET(new NextRequest('http://localhost/api/whatsapp/meta-webhook?hub.mode=subscribe&hub.verify_token=zly&hub.challenge=42'))
+    const bad = await GET(
+      new NextRequest(
+        'http://localhost/api/whatsapp/meta-webhook?hub.mode=subscribe&hub.verify_token=zly&hub.challenge=42',
+      ),
+    )
     expect(bad.status).toBe(403)
   })
 

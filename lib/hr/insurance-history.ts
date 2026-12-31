@@ -1,7 +1,9 @@
 import crypto from 'crypto'
+import { assertAiBudget } from '@/lib/ai/budget'
 import { z } from 'zod'
 import { generateText } from '@/lib/ai/private'
 import { recordAiTokens } from '@/lib/billing/usage'
+import { AI_MODELS } from '@/lib/ai/models'
 
 /**
  * Historia ubezpieczeń pracownika (okres wyczekiwania przy L4): okresy ubezpieczenia chorobowego odczytane
@@ -13,7 +15,7 @@ export const HISTORY_FILE_MAX = 4 * 1024 * 1024
 export const HISTORY_LINK_DAYS = 30
 export const newHistoryToken = () => crypto.randomBytes(24).toString('base64url')
 
-const MODELS = [process.env.DOCUMENT_AI_MODEL, 'anthropic/claude-sonnet-5.5', 'anthropic/claude-haiku-5.5'].filter(
+const MODELS = [process.env.DOCUMENT_AI_MODEL, AI_MODELS.smart, AI_MODELS.fast].filter(
   (m, i, a): m is string => !!m && a.indexOf(m) === i,
 )
 
@@ -46,7 +48,9 @@ Odpowiedz WYŁĄCZNIE jednym obiektem JSON (bez komentarzy, bez \`\`\`):
 Nie zgaduj: nieczytelny okres pomiń.`
 
 /** Porządkuje okresy: poprawne daty, od ≤ do, bez duplikatów, od najstarszego. */
-export function cleanPeriods(list: { from: string | null; to: string | null; payer?: string | null }[]): InsurancePeriod[] {
+export function cleanPeriods(
+  list: { from: string | null; to: string | null; payer?: string | null }[],
+): InsurancePeriod[] {
   const seen = new Set<string>()
   const out: InsurancePeriod[] = []
   for (const p of list) {
@@ -59,10 +63,15 @@ export function cleanPeriods(list: { from: string | null; to: string | null; pay
   return out.sort((a, b) => a.from.localeCompare(b.from))
 }
 
-export async function readInsuranceHistory(opts: { bytes: Uint8Array; mime: string; companyId: string }): Promise<InsurancePeriod[] | null> {
+export async function readInsuranceHistory(opts: {
+  bytes: Uint8Array
+  mime: string
+  companyId: string
+}): Promise<InsurancePeriod[] | null> {
   const isPdf = opts.mime === 'application/pdf'
   for (const model of MODELS) {
     try {
+      await assertAiBudget(opts.companyId)
       const { text, usage } = await generateText({
         model,
         abortSignal: AbortSignal.timeout(50_000),
@@ -71,7 +80,9 @@ export async function readInsuranceHistory(opts: { bytes: Uint8Array; mime: stri
           {
             role: 'user',
             content: [
-              isPdf ? { type: 'file', data: opts.bytes, mediaType: 'application/pdf' } : { type: 'image', image: opts.bytes, mediaType: opts.mime },
+              isPdf
+                ? { type: 'file', data: opts.bytes, mediaType: 'application/pdf' }
+                : { type: 'image', image: opts.bytes, mediaType: opts.mime },
               { type: 'text', text: PROMPT },
             ],
           },

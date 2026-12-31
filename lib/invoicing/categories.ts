@@ -1,5 +1,6 @@
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { categoriesForIndustry, industryForCompany } from '@/lib/invoicing/industry-categories'
+import { allRows } from '@/lib/supabase/fetch-all'
 
 /** Kategorie faktur zakupowych i kosztowych. Każda firma ma własną listę. */
 export interface InvoiceCategory {
@@ -16,7 +17,18 @@ export interface InvoiceCategory {
   spread_months: number | null
 }
 
-export const CATEGORY_COLORS = ['slate', 'blue', 'green', 'amber', 'orange', 'red', 'violet', 'pink', 'teal', 'cyan'] as const
+export const CATEGORY_COLORS = [
+  'slate',
+  'blue',
+  'green',
+  'amber',
+  'orange',
+  'red',
+  'violet',
+  'pink',
+  'teal',
+  'cyan',
+] as const
 
 export const CATEGORY_COLUMNS = 'id, company_id, name, color, sort_order, archived_at, cost_spread, spread_months'
 
@@ -28,14 +40,17 @@ export function toCategory(r: Record<string, unknown>): InvoiceCategory {
     color: String(r.color),
     sort_order: Number(r.sort_order ?? 0),
     archived: !!r.archived_at,
-    cost_spread: r.cost_spread === 'one_time' || r.cost_spread === 'monthly' || r.cost_spread === 'spread' ? r.cost_spread : null,
+    cost_spread:
+      r.cost_spread === 'one_time' || r.cost_spread === 'monthly' || r.cost_spread === 'spread' ? r.cost_spread : null,
     spread_months: r.spread_months == null ? null : Number(r.spread_months),
   }
 }
 
 export function cleanCategory(body: Record<string, unknown>) {
   const name = typeof body.name === 'string' ? body.name.trim().slice(0, 80) : ''
-  const color = CATEGORY_COLORS.includes(body.color as (typeof CATEGORY_COLORS)[number]) ? String(body.color) : undefined
+  const color = CATEGORY_COLORS.includes(body.color as (typeof CATEGORY_COLORS)[number])
+    ? String(body.color)
+    : undefined
   const n = Number(body.sort_order)
   return { name, color, sort_order: Number.isFinite(n) ? Math.max(0, Math.min(9999, Math.floor(n))) : undefined }
 }
@@ -62,11 +77,19 @@ export async function seedIndustryCategories(companyId: string): Promise<boolean
     .eq('invoice_categories_seeded', false)
     .select('id')
   if (!claimed?.length) return false
-  const { count } = await supabase.from('invoice_categories').select('id', { count: 'exact', head: true }).eq('company_id', companyId)
-  if (count) return false
-  await supabase
+  const { count } = await supabase
     .from('invoice_categories')
-    .insert(categoriesForIndustry(template).map((c, i) => ({ company_id: companyId, name: c.name, color: c.color, sort_order: (i + 1) * 10 })))
+    .select('id', { count: 'exact', head: true })
+    .eq('company_id', companyId)
+  if (count) return false
+  await supabase.from('invoice_categories').insert(
+    categoriesForIndustry(template).map((c, i) => ({
+      company_id: companyId,
+      name: c.name,
+      color: c.color,
+      sort_order: (i + 1) * 10,
+    })),
+  )
   await supabase.from('companies').update({ category_template: template, ai_categorize: true }).eq('id', companyId)
   return true
 }
@@ -88,18 +111,37 @@ export async function ensureIndustryCategories(companyId: string): Promise<void>
   const template = industryForCompany(company)
   if (template === 'ogolna') return
   const [{ count: used }, { count: usedLines }, { data: cats }] = await Promise.all([
-    supabase.from('ksef_imported_invoices').select('id', { count: 'exact', head: true }).eq('company_id', companyId).not('category_id', 'is', null),
-    supabase.from('invoice_line_allocations').select('id', { count: 'exact', head: true }).eq('company_id', companyId).not('category_id', 'is', null),
+    supabase
+      .from('ksef_imported_invoices')
+      .select('id', { count: 'exact', head: true })
+      .eq('company_id', companyId)
+      .not('category_id', 'is', null),
+    supabase
+      .from('invoice_line_allocations')
+      .select('id', { count: 'exact', head: true })
+      .eq('company_id', companyId)
+      .not('category_id', 'is', null),
     supabase.from('invoice_categories').select('id, name').eq('company_id', companyId),
   ])
   if (used || usedLines) return
-  const generic = categoriesForIndustry('ogolna').map(c => c.name.toLowerCase()).sort().join('|')
-  const current = (cats ?? []).map(c => String(c.name).toLowerCase()).sort().join('|')
+  const generic = categoriesForIndustry('ogolna')
+    .map(c => c.name.toLowerCase())
+    .sort()
+    .join('|')
+  const current = (cats ?? [])
+    .map(c => String(c.name).toLowerCase())
+    .sort()
+    .join('|')
   if (generic !== current) return
   await supabase.from('invoice_categories').delete().eq('company_id', companyId)
-  await supabase
-    .from('invoice_categories')
-    .insert(categoriesForIndustry(template).map((c, i) => ({ company_id: companyId, name: c.name, color: c.color, sort_order: (i + 1) * 10 })))
+  await supabase.from('invoice_categories').insert(
+    categoriesForIndustry(template).map((c, i) => ({
+      company_id: companyId,
+      name: c.name,
+      color: c.color,
+      sort_order: (i + 1) * 10,
+    })),
+  )
   await supabase.from('companies').update({ category_template: template }).eq('id', companyId)
 }
 
@@ -107,12 +149,14 @@ export async function ensureIndustryCategories(companyId: string): Promise<void>
 export async function listCategories(companyId: string): Promise<InvoiceCategory[]> {
   const supabase = createServiceRoleClient()
   await seedIndustryCategories(companyId)
-  const { data, error } = await supabase
-    .from('invoice_categories')
-    .select(CATEGORY_COLUMNS)
-    .eq('company_id', companyId)
-    .order('sort_order')
-    .order('name')
+  const { data, error } = await allRows(
+    supabase
+      .from('invoice_categories')
+      .select(CATEGORY_COLUMNS)
+      .eq('company_id', companyId)
+      .order('sort_order')
+      .order('name'),
+  )
   if (error) throw new Error(error.message)
   return (data ?? []).map(toCategory)
 }

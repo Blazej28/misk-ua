@@ -5,9 +5,15 @@ import { Download, FileText, Loader2, Lock, Printer, Trash2, Upload } from 'luci
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { api } from '@/components/invoicing/api'
+import { api } from '@/lib/http/client'
 import { browserSupabase } from '@/lib/supabase/lazy-client'
-import { KIND_LABELS, isExtraKind, canDeleteDocument, RETENTION_YEARS, WORKER_DATE_FIELD } from '@/lib/hr/documents/kinds'
+import {
+  KIND_LABELS,
+  isExtraKind,
+  canDeleteDocument,
+  RETENTION_YEARS,
+  WORKER_DATE_FIELD,
+} from '@/lib/hr/documents/kinds'
 import { ExtraDocuments, type WorkerDateField } from '@/components/hr/worker-extra-documents'
 
 interface FileRow {
@@ -42,20 +48,40 @@ export async function uploadWorkerFile(
   file: File,
   kind: string,
   signed?: boolean,
-  extra?: { title?: string | null; doc_number?: string | null; issued_on?: string | null; valid_until?: string | null; notes?: string | null; replaces?: string | null; register_id?: string | null },
+  extra?: {
+    title?: string | null
+    doc_number?: string | null
+    issued_on?: string | null
+    valid_until?: string | null
+    notes?: string | null
+    replaces?: string | null
+    register_id?: string | null
+  },
 ): Promise<FileRow & { synced?: WorkerDateField | null }> {
   if (file.size > 20 * 1024 * 1024) throw new Error('Plik może mieć najwyżej 20 MB')
   const prep = await api<{ path: string; token: string }>('/api/hr/attendance/documents', {
     method: 'POST',
     body: JSON.stringify({ worker_id: workerId, action: 'prepare', file_name: file.name, size: file.size }),
   })
-  const { error } = await (await browserSupabase())
-    .storage.from('invoice-attachments')
+  const { error } = await (
+    await browserSupabase()
+  ).storage
+    .from('invoice-attachments')
     .uploadToSignedUrl(prep.path, prep.token, file, { contentType: file.type || 'application/octet-stream' })
   if (error) throw new Error(`Nie udało się wysłać pliku: ${error.message}`)
   const res = await api<{ file: FileRow; synced?: WorkerDateField | null }>('/api/hr/attendance/documents', {
     method: 'POST',
-    body: JSON.stringify({ worker_id: workerId, action: 'confirm', path: prep.path, file_name: file.name, mime_type: file.type, size: file.size, kind, signed, ...extra }),
+    body: JSON.stringify({
+      worker_id: workerId,
+      action: 'confirm',
+      path: prep.path,
+      file_name: file.name,
+      mime_type: file.type,
+      size: file.size,
+      kind,
+      signed,
+      ...extra,
+    }),
   })
   return { ...res.file, synced: res.synced ?? null }
 }
@@ -65,7 +91,9 @@ export async function uploadWorkerFile(
  * `forSign` = plik do podpisu na podpis.gov.pl (starszy PDF z programu zostaje przepisany do zgodnego zapisu).
  */
 export async function downloadWorkerFile(id: string, forSign = false) {
-  const { url } = await api<{ url: string }>(`/api/hr/attendance/documents?id=${id}&download=1&attachment=1${forSign ? '&sign=1' : ''}`)
+  const { url } = await api<{ url: string }>(
+    `/api/hr/attendance/documents?id=${id}&download=1&attachment=1${forSign ? '&sign=1' : ''}`,
+  )
   const a = document.createElement('a')
   a.href = url
   a.rel = 'noopener'
@@ -87,7 +115,13 @@ export { KIND_LABELS } from '@/lib/hr/documents/kinds'
  * certyfikaty, dokumenty pobytowe), pozostałe wgrane pliki oraz listy obecności i rachunki z zapisanych miesięcy.
  * `onWorkerDate` – nowsza ważność badań / pobytu / pracy z dokumentu trafia od razu do formularza kartoteki.
  */
-export function WorkerDocuments({ workerId, onWorkerDate }: { workerId: string; onWorkerDate?: (field: WorkerDateField, value: string) => void }) {
+export function WorkerDocuments({
+  workerId,
+  onWorkerDate,
+}: {
+  workerId: string
+  onWorkerDate?: (field: WorkerDateField, value: string) => void
+}) {
   const [files, setFiles] = useState<FileRow[]>([])
   const [generated, setGenerated] = useState<Generated[]>([])
   const [loading, setLoading] = useState(true)
@@ -97,7 +131,9 @@ export function WorkerDocuments({ workerId, onWorkerDate }: { workerId: string; 
 
   const load = useCallback(async () => {
     try {
-      const r = await api<{ files: FileRow[]; generated: Generated[] }>(`/api/hr/attendance/documents?workerId=${workerId}`)
+      const r = await api<{ files: FileRow[]; generated: Generated[] }>(
+        `/api/hr/attendance/documents?workerId=${workerId}`,
+      )
       setFiles(r.files)
       setGenerated(r.generated)
     } catch (e) {
@@ -161,7 +197,15 @@ export function WorkerDocuments({ workerId, onWorkerDate }: { workerId: string; 
 
   return (
     <div className="space-y-3">
-      <ExtraDocuments workerId={workerId} files={extra} loading={loading} onChanged={load} onSaved={afterSave} onOpen={open} onRemove={remove} />
+      <ExtraDocuments
+        workerId={workerId}
+        files={extra}
+        loading={loading}
+        onChanged={load}
+        onSaved={afterSave}
+        onOpen={open}
+        onRemove={remove}
+      />
       <div className="space-y-3 rounded-lg border p-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="font-medium">Dokumenty</div>
@@ -181,7 +225,8 @@ export function WorkerDocuments({ workerId, onWorkerDate }: { workerId: string; 
             </Select>
             <input ref={input} type="file" className="hidden" onChange={e => upload(e.target.files)} />
             <Button size="sm" variant="outline" onClick={() => input.current?.click()} disabled={busy}>
-              {busy ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <Upload className="mr-1 h-4 w-4" />} {busy && kind === 'auto' ? 'Czytam…' : 'Dodaj plik'}
+              {busy ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <Upload className="mr-1 h-4 w-4" />}{' '}
+              {busy && kind === 'auto' ? 'Czytam…' : 'Dodaj plik'}
             </Button>
           </div>
         </div>
@@ -192,8 +237,13 @@ export function WorkerDocuments({ workerId, onWorkerDate }: { workerId: string; 
             {rest.map(f => (
               <div key={f.id} className="flex items-start justify-between gap-2 py-1.5">
                 <div className="min-w-0">
-                  <button className="flex min-w-0 max-w-full items-center gap-2 text-left hover:underline" onClick={() => open(f.id)}>
-                    <FileText className={`h-4 w-4 shrink-0 ${f.important && !f.handled_at ? 'text-amber-600' : 'text-muted-foreground'}`} />
+                  <button
+                    className="flex min-w-0 max-w-full items-center gap-2 text-left hover:underline"
+                    onClick={() => open(f.id)}
+                  >
+                    <FileText
+                      className={`h-4 w-4 shrink-0 ${f.important && !f.handled_at ? 'text-amber-700 dark:text-amber-400' : 'text-muted-foreground'}`}
+                    />
                     <span className="truncate">
                       <span className="text-muted-foreground">{KIND_LABELS[f.kind] ?? 'Inny'}:</span> {f.name}
                     </span>
@@ -201,7 +251,9 @@ export function WorkerDocuments({ workerId, onWorkerDate }: { workerId: string; 
                   {f.ai_summary && <p className="pl-6 text-xs text-muted-foreground">{f.ai_summary}</p>}
                   {f.important && !f.handled_at && (f.ai_actions?.length || f.ai_deadline) ? (
                     <div className="pl-6 text-xs">
-                      {f.ai_deadline && <p className="font-medium">Termin: {f.ai_deadline.split('-').reverse().join('.')}</p>}
+                      {f.ai_deadline && (
+                        <p className="font-medium">Termin: {f.ai_deadline.split('-').reverse().join('.')}</p>
+                      )}
                       {f.ai_actions?.length ? (
                         <ul className="list-disc pl-4">
                           {f.ai_actions.map((a, i) => (
@@ -216,15 +268,30 @@ export function WorkerDocuments({ workerId, onWorkerDate }: { workerId: string; 
                   ) : null}
                 </div>
                 <div className="flex shrink-0 items-center">
-                  <Button size="icon" variant="ghost" className="h-7 w-7" aria-label="Pobierz" onClick={() => open(f.id)}>
+                  <Button
+                    size="icon"
+                    variant="ghost"
+                    className="h-7 w-7"
+                    aria-label="Pobierz"
+                    onClick={() => open(f.id)}
+                  >
                     <Download className="h-4 w-4" />
                   </Button>
                   {canDeleteDocument(f) ? (
-                    <Button size="icon" variant="ghost" className="h-7 w-7" aria-label="Usuń" onClick={() => remove(f.id)}>
+                    <Button
+                      size="icon"
+                      variant="ghost"
+                      className="h-7 w-7"
+                      aria-label="Usuń"
+                      onClick={() => remove(f.id)}
+                    >
                       <Trash2 className="h-4 w-4" />
                     </Button>
                   ) : (
-                    <span className="flex h-7 w-7 items-center justify-center text-muted-foreground" title={`Dokumentacja pracownicza: przechowujemy ${RETENTION_YEARS} lat`}>
+                    <span
+                      className="flex h-7 w-7 items-center justify-center text-muted-foreground"
+                      title={`Dokumentacja pracownicza: przechowujemy ${RETENTION_YEARS} lat`}
+                    >
                       <Lock className="h-3.5 w-3.5" />
                     </span>
                   )}
@@ -234,23 +301,37 @@ export function WorkerDocuments({ workerId, onWorkerDate }: { workerId: string; 
             {generated.map(g => (
               <div key={g.period} className="flex flex-wrap items-center justify-between gap-2 py-1.5">
                 <span className="flex items-center gap-2">
-                  <Printer className="h-4 w-4 text-muted-foreground" /> {g.label}: lista obecności i rachunek nr {g.bill_number}
+                  <Printer className="h-4 w-4 text-muted-foreground" /> {g.label}: lista obecności i rachunek nr{' '}
+                  {g.bill_number}
                 </span>
                 <span className="flex gap-3 text-xs">
-                  <a className="underline" target="_blank" rel="noreferrer" href={`/hr/attendance/print?period=${g.period}&docs=lists&worker=${workerId}`}>
+                  <a
+                    className="underline"
+                    target="_blank"
+                    rel="noreferrer"
+                    href={`/hr/attendance/print?period=${g.period}&docs=lists&worker=${workerId}`}
+                  >
                     lista
                   </a>
-                  <a className="underline" target="_blank" rel="noreferrer" href={`/hr/attendance/print?period=${g.period}&docs=bills&worker=${workerId}`}>
+                  <a
+                    className="underline"
+                    target="_blank"
+                    rel="noreferrer"
+                    href={`/hr/attendance/print?period=${g.period}&docs=bills&worker=${workerId}`}
+                  >
                     rachunek
                   </a>
                 </span>
               </div>
             ))}
-            {!rest.length && !generated.length && <p className="py-1 text-muted-foreground">Brak dokumentów. Dodaj skan umowy, PIT-2 albo oświadczenie.</p>}
+            {!rest.length && !generated.length && (
+              <p className="py-1 text-muted-foreground">Brak dokumentów. Dodaj skan umowy, PIT-2 albo oświadczenie.</p>
+            )}
           </div>
         )}
         <p className="flex items-center gap-1 text-xs text-muted-foreground">
-          <Lock className="h-3 w-3" /> Umowy, aneksy, wypowiedzenia i świadectwa pracy przechowujemy co najmniej {RETENTION_YEARS} lat, także po zakończeniu współpracy.
+          <Lock className="h-3 w-3" /> Umowy, aneksy, wypowiedzenia i świadectwa pracy przechowujemy co najmniej{' '}
+          {RETENTION_YEARS} lat, także po zakończeniu współpracy.
         </p>
       </div>
     </div>

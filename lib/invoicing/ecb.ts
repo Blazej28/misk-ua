@@ -41,7 +41,11 @@ export async function getEcbRateOnOrAfter(currency: string, date: string): Promi
   if (!/^[A-Z]{3}$/.test(code)) throw new Error('Nieprawidłowy kod waluty')
   if (code === 'EUR') return { currency: 'EUR', rate: 1, date }
   const url = `https://data-api.ecb.europa.eu/service/data/EXR/D.${code}.EUR.SP00.A?startPeriod=${date}&endPeriod=${addDays(date, 10)}&format=csvdata`
-  const res = await fetch(url, { headers: { Accept: 'text/csv' }, cache: 'no-store', signal: AbortSignal.timeout(10000) })
+  const res = await fetch(url, {
+    headers: { Accept: 'text/csv' },
+    cache: 'no-store',
+    signal: AbortSignal.timeout(10000),
+  })
   if (!res.ok) throw new Error(`EBC nie podał kursu ${code} (HTTP ${res.status})`)
   const r = parseEcbCsv(await res.text())
   if (!r) throw new Error(`EBC nie ma jeszcze kursu ${code} z ${date}`)

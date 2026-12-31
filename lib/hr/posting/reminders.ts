@@ -2,8 +2,12 @@
  * Przypomnienia o delegowaniu za granicę (cron dzienny): koniec A1 przed końcem wyjazdu (30/14/7 dni)
  * i brak A1 albo zgłoszenia na 7 dni przed wyjazdem. Dzwonek + e-mail do osób z uprawnieniem Kadry.
  */
+import { outOfTime } from '@/lib/cron/partial'
+import { fetchAllByKey } from '@/lib/supabase/fetch-all'
 import { createServiceRoleClient } from '@/lib/supabase/server'
-import { emailConfigured, sendEmail, textToHtml } from '@/lib/email/send'
+import { logMailError } from '@/lib/email/log'
+import { emailConfigured, sendEmail } from '@/lib/email/send'
+import { notificationEmailHtml } from '@/lib/email/brand-layout'
 import { todayInPoland } from './today'
 import { companiesWithModuleDisabled } from '@/lib/modules/server'
 import { withCompany } from '@/lib/company-link'
@@ -26,25 +30,32 @@ export async function runPostingReminders(deadline?: number, today = todayInPola
   const supabase = createServiceRoleClient()
   const horizon = new Date(Date.parse(today + 'T12:00:00Z') + 31 * 86_400_000).toISOString().slice(0, 10)
   const soon = new Date(Date.parse(today + 'T12:00:00Z') + START_REMINDER_DAYS * 86_400_000).toISOString().slice(0, 10)
-  const { data, error } = await supabase
-    .from('hr_postings')
-    .select(
-      'id, company_id, person_name, host_country, kind, sector, start_date, end_date, a1_status, a1_valid_from, a1_valid_until, declaration_status, a1_reminder_month_sent_at, a1_reminder_2w_sent_at, a1_reminder_week_sent_at, start_reminder_sent_at',
-    )
-    .gte('end_date', today)
-    .or(
-      `and(a1_valid_until.gte.${today},a1_valid_until.lte.${horizon}),and(start_date.gte.${today},start_date.lte.${soon},start_reminder_sent_at.is.null)`,
-    )
-    .limit(1000)
-  if (error) return { skipped: error.message }
-  const rows = (data ?? []) as Row[]
+  let rows: Row[]
+  try {
+    rows = (await fetchAllByKey((after, size) => {
+      const q = supabase
+        .from('hr_postings')
+        .select(
+          'id, company_id, person_name, host_country, kind, sector, start_date, end_date, a1_status, a1_valid_from, a1_valid_until, declaration_status, a1_reminder_month_sent_at, a1_reminder_2w_sent_at, a1_reminder_week_sent_at, start_reminder_sent_at',
+        )
+        .gte('end_date', today)
+        .or(
+          `and(a1_valid_until.gte.${today},a1_valid_until.lte.${horizon}),and(start_date.gte.${today},start_date.lte.${soon},start_reminder_sent_at.is.null)`,
+        )
+        .order('id')
+        .limit(size)
+      return after ? q.gt('id', after) : q
+    }, 'id')) as unknown as Row[]
+  } catch (e) {
+    return { skipped: (e as Error).message }
+  }
   const out = { checked: rows.length, sent: 0, emailed: 0 }
   if (!rows.length) return out
   const hrOff = await companiesWithModuleDisabled([...new Set(rows.map(r => r.company_id))], 'hr')
   const baseUrl = (process.env.NEXT_PUBLIC_APP_URL || 'https://mojasuperksiegowa.pl').replace(/\/$/, '')
   const emailCache = new Map<string, string[]>()
-  for (const p of rows) {
-    if (deadline && Date.now() > deadline) break
+  for (const [i, p] of rows.entries()) {
+    if (outOfTime(deadline, 'delegowania', rows.length - i)) break
     if (hrOff.has(p.company_id)) continue
     const rule = hostRule(p.host_country)
     const a1Applies = A1_APPLIES && isA1Country(p.host_country)
@@ -105,9 +116,12 @@ export async function runPostingReminders(deadline?: number, today = todayInPola
             to,
             subject: m.title,
             text: m.body,
-            html: textToHtml(m.body, { label: REMINDER.button, url: withCompany(`${baseUrl}${link}`, p.company_id) }),
+            html: notificationEmailHtml(m.title, m.body, {
+              label: REMINDER.button,
+              url: withCompany(`${baseUrl}${link}`, p.company_id),
+            }),
           })
-          if ('error' in res) console.error('[posting-reminders] email failed:', res.error)
+          if ('error' in res) logMailError('[posting-reminders] email failed:', res.error)
           else out.emailed++
         }
       }

@@ -13,7 +13,10 @@ export async function checkOfferProject(companyId: string, projectId: unknown): 
 /** Błąd bazy; brak tabeli ofert = podpowiedź, który skrypt SQL uruchomić. */
 export function offerDbError(message: string) {
   if (/sales_offers/.test(message) && /does not exist|schema cache|Could not find/i.test(message)) {
-    return NextResponse.json({ error: 'Brak tabeli ofert w bazie. Uruchom w Supabase skrypt scripts/061-cennik-uslug-oferty.sql.' }, { status: 500 })
+    return NextResponse.json(
+      { error: 'Brak tabeli ofert w bazie. Uruchom w Supabase skrypt scripts/061-cennik-uslug-oferty.sql.' },
+      { status: 500 },
+    )
   }
   return dbError(message)
 }

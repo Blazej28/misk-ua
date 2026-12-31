@@ -2,8 +2,8 @@ import { getNbuRate } from './nbu'
 import { FT_RATE_SOURCE } from './foreign-trade-country'
 
 /**
- * Курс валюти для рахунку та для оплати у валюті – джерело залежить від країни версії.
- * UA: офіційний курс НБУ на дату (п. 188.1 ст. 188 ПКУ; курсові різниці – П(С)БО 21). Викликати на сервері.
+ * Kurs waluty do faktury i do wpłaty w walucie – źródło właściwe dla kraju wersji.
+ * PL: kurs średni NBP (tabela A) z ostatniego dnia roboczego przed datą. Wywoływać po stronie serwera.
  */
 export interface HomeRate {
   rate: number

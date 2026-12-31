@@ -1,8 +1,8 @@
-/**
- * Prowizja MiSK od faktur biur – napisy i waluta wersji krajowej (UA, po ukraińsku). Panel superadmina po polsku.
- */
 import { DEFAULT_VAT, HOME_CURRENCY } from '@/lib/invoicing/home-currency'
-
+/**
+ * Opłata biur za program MiSK (11% od ich faktur dla klientów) – napisy i waluta wersji krajowej (PL). W SK/UA ten plik jest przetłumaczony.
+ * Panel superadmina zostaje po polsku.
+ */
 export const OC_HOME_CURRENCY = HOME_CURRENCY
 export const OC_DEFAULT_VAT = DEFAULT_VAT
 export const OC_UNIT = 'посл.'

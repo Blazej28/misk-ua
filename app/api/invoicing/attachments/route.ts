@@ -1,26 +1,23 @@
+import { apiError } from '@/lib/http/api-errors'
 import crypto from 'crypto'
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { guardCompany, dbError } from '@/lib/invoicing/api-guard'
 import { loadTarget, parseRef, refColumn } from '@/lib/invoicing/payments'
+import { safeFileName } from '@/lib/utils'
 
 export const dynamic = 'force-dynamic'
 
 const ATTACHMENTS_BUCKET = 'invoice-attachments'
 const MAX_BYTES = 20 * 1024 * 1024
 
-function safeName(name: string) {
-  const base = name.normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^\w.-]+/g, '_')
-  return base.slice(-120) || 'plik'
-}
-
 /** GET /api/invoicing/attachments?source&id — załączniki faktury sprzedaży. */
 export async function GET(request: NextRequest) {
   const sp = request.nextUrl.searchParams
   const ref = parseRef(sp.get('source'), sp.get('id'))
-  if (!ref || ref.source === 'archive') return NextResponse.json({ error: 'Brak faktury' }, { status: 400 })
+  if (!ref || ref.source === 'archive') return apiError(400, 'invoice_missing')
   const t = await loadTarget(ref)
-  if (!t) return NextResponse.json({ error: 'Nie znaleziono faktury sprzedaży' }, { status: 404 })
+  if (!t) return apiError(404, 'sales_invoice_not_found')
   const g = await guardCompany(t.company_id)
   if (g.error) return g.error
   const supabase = createServiceRoleClient()
@@ -42,18 +39,18 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   const body = (await request.json().catch(() => ({}))) as Record<string, unknown>
   const ref = parseRef(body.source, body.id)
-  if (!ref || ref.source === 'archive') return NextResponse.json({ error: 'Brak faktury' }, { status: 400 })
+  if (!ref || ref.source === 'archive') return apiError(400, 'invoice_missing')
   const t = await loadTarget(ref)
-  if (!t) return NextResponse.json({ error: 'Nie znaleziono faktury sprzedaży' }, { status: 404 })
-  const g = await guardCompany(t.company_id, 'invoices')
+  if (!t) return apiError(404, 'sales_invoice_not_found')
+  const g = await guardCompany(t.company_id, 'invoices', undefined, undefined, true)
   if (g.error) return g.error
   const supabase = createServiceRoleClient()
   const prefix = `${t.company_id}/${ref.source}/${ref.id}/`
   const size = Number(body.size ?? 0)
-  if (size > MAX_BYTES) return NextResponse.json({ error: 'Plik może mieć najwyżej 20 MB' }, { status: 400 })
+  if (size > MAX_BYTES) return apiError(400, 'file_max_20mb')
 
   if (body.action === 'prepare') {
-    const path = prefix + crypto.randomUUID().slice(0, 8) + '/' + safeName(String(body.file_name ?? 'plik'))
+    const path = prefix + crypto.randomUUID().slice(0, 8) + '/' + safeFileName(String(body.file_name ?? 'plik'), 'plik')
     const { data, error } = await supabase.storage.from(ATTACHMENTS_BUCKET).createSignedUploadUrl(path)
     if (error || !data) return dbError(error?.message ?? 'Nie udało się przygotować wysyłki')
     return NextResponse.json({ path: data.path, token: data.token })
@@ -61,7 +58,7 @@ export async function POST(request: NextRequest) {
 
   if (body.action === 'confirm') {
     const path = String(body.path ?? '')
-    if (!path.startsWith(prefix) || path.includes('..')) return NextResponse.json({ error: 'Nieprawidłowa ścieżka pliku' }, { status: 400 })
+    if (!path.startsWith(prefix) || path.includes('..')) return apiError(400, 'file_path_invalid')
     const { data, error } = await supabase
       .from('sales_invoice_attachments')
       .insert({
@@ -80,5 +77,5 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ attachment: data })
   }
 
-  return NextResponse.json({ error: 'Nieznana akcja' }, { status: 400 })
+  return apiError(400, 'unknown_action')
 }

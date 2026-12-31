@@ -15,9 +15,25 @@ export async function countUnread(
   const ids = mine.map(m => m.thread_id as string)
   const readAt = new Map(mine.map(m => [m.thread_id as string, (m.last_read_at as string | null) ?? null]))
 
+  // Licznik jest odpytywany w tle: wiadomości starsze niż najdawniejsze odczytanie i tak są przeczytane, więc nie czytamy
+  // całej historii rozmów. Gdy którejś rozmowy nikt jeszcze nie otworzył, potrzebna jest całość.
+  const reads = [...readAt.values()]
+  const oldestRead = reads.every(Boolean) ? (reads as string[]).reduce((a, b) => (b < a ? b : a)) : null
+  let recent = supabase
+    .from('messages')
+    .select('thread_id, sender_id, created_at')
+    .in('thread_id', ids)
+    .neq('sender_id', userId)
+  if (oldestRead) recent = recent.gt('created_at', oldestRead)
+
   const [{ data: msgs }, { data: atts }, { data: sigs }] = await Promise.all([
-    supabase.from('messages').select('thread_id, sender_id, created_at').in('thread_id', ids).neq('sender_id', userId).order('created_at', { ascending: false }).limit(1000),
-    supabase.from('message_attachments').select('id, uploaded_by').in('thread_id', ids).eq('needs_signature', true).neq('uploaded_by', userId),
+    recent.order('created_at', { ascending: false }).limit(1000),
+    supabase
+      .from('message_attachments')
+      .select('id, uploaded_by')
+      .in('thread_id', ids)
+      .eq('needs_signature', true)
+      .neq('uploaded_by', userId),
     supabase.from('message_signatures').select('attachment_id').in('thread_id', ids).eq('user_id', userId),
   ])
   const unread = (msgs ?? []).filter(m => {

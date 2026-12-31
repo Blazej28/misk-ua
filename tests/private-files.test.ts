@@ -2,12 +2,16 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { NextRequest } from 'next/server'
 
 // Pliki klientów w prywatnym Blob: zapis access 'private', odczyt tylko przez /api/files z kontrolą dostępu
+const registered: Record<string, unknown>[] = []
 const putCalls: { path: string; opts: Record<string, unknown> }[] = []
 let memberships: { user_id: string; company_id: string; role: string }[] = []
 let waRows: { company_id: string | null; user_phone?: string }[] = []
 let me: { id: string; role: string; email: string; name: string } | null = null
 
-vi.mock('next/server', async importOriginal => ({ ...(await importOriginal<typeof import('next/server')>()), after: () => {} }))
+vi.mock('next/server', async importOriginal => ({
+  ...(await importOriginal<typeof import('next/server')>()),
+  after: () => {},
+}))
 vi.mock('@vercel/blob', () => ({
   put: async (path: string, _b: unknown, opts: Record<string, unknown>) => {
     putCalls.push({ path, opts })
@@ -36,9 +40,18 @@ vi.mock('@/lib/supabase/server', () => ({
           return q
         }
       }
+      q.upsert = (row: Record<string, unknown>) => {
+        registered.push({ table, ...row })
+        return q
+      }
       q.then = (res: (v: unknown) => void) => {
         if (table === 'company_users') {
-          res({ data: memberships.filter(m => (!f.user_id || m.user_id === f.user_id) && (!f.company_id || m.company_id === f.company_id)), error: null })
+          res({
+            data: memberships.filter(
+              m => (!f.user_id || m.user_id === f.user_id) && (!f.company_id || m.company_id === f.company_id),
+            ),
+            error: null,
+          })
         } else if (table === 'whatsapp_messages') res({ data: waRows, error: null })
         else res({ data: [], error: null })
       }
@@ -49,6 +62,7 @@ vi.mock('@/lib/supabase/server', () => ({
 
 beforeEach(() => {
   putCalls.length = 0
+  registered.length = 0
   waRows = []
   memberships = [
     { user_id: 'own', company_id: 'company-A', role: 'company_owner' },
@@ -58,7 +72,9 @@ beforeEach(() => {
 
 const call = async (path: string) => {
   const { GET } = await import('@/app/api/files/[...path]/route')
-  return GET(new NextRequest(new URL('/api/files/' + path, 'https://x')), { params: Promise.resolve({ path: path.split('/') }) })
+  return GET(new NextRequest(new URL('/api/files/' + path, 'https://x')), {
+    params: Promise.resolve({ path: path.split('/') }),
+  })
 }
 
 describe('putPrivateFile', () => {
@@ -67,6 +83,15 @@ describe('putPrivateFile', () => {
     const r = await putPrivateFile('documents/company-A/2026/11/1-f.pdf', new Blob(['x']), 'application/pdf')
     expect(putCalls[0].opts.access).toBe('private')
     expect(r.url).toBe('/api/files/documents/company-A/2026/11/1-f.pdf')
+  })
+  it('plik firmy trafia do rejestru zajętego miejsca z rozmiarem, plik WhatsApp bez firmy nie', async () => {
+    const { putPrivateFile } = await import('@/lib/storage/private-blob')
+    const path = 'documents/company-A/budowy/2026/12/1.jpg'
+    await putPrivateFile(path, Buffer.from('12345'), 'image/jpeg')
+    await putPrivateFile('whatsapp/1.jpg', Buffer.from('12345'), 'image/jpeg')
+    expect(registered).toEqual([
+      { table: 'company_files', path, company_id: 'company-A', bytes: 5, mime_type: 'image/jpeg' },
+    ])
   })
   it('odrzuca ścieżki z ".." i spoza documents/ i whatsapp/', async () => {
     const { putPrivateFile, isSafeBlobPath } = await import('@/lib/storage/private-blob')

@@ -9,13 +9,20 @@ export const dynamic = 'force-dynamic'
 
 async function load(id: string) {
   const supabase = createServiceRoleClient()
-  const { data } = await supabase.from('invoice_stores').select('id, company_id, archived_at').eq('id', id).maybeSingle()
+  const { data } = await supabase
+    .from('invoice_stores')
+    .select('id, company_id, archived_at')
+    .eq('id', id)
+    .maybeSingle()
   return data as { id: string; company_id: string; archived_at: string | null } | null
 }
 
 async function usage(id: string): Promise<number> {
   const supabase = createServiceRoleClient()
-  const { count } = await supabase.from('ksef_imported_invoices').select('id', { count: 'exact', head: true }).eq('store_id', id)
+  const { count } = await supabase
+    .from('ksef_imported_invoices')
+    .select('id', { count: 'exact', head: true })
+    .eq('store_id', id)
   return count ?? 0
 }
 
@@ -35,12 +42,21 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
   }
   if (c.color) update.color = c.color
   if (c.sort_order !== undefined && body.sort_order !== undefined) update.sort_order = c.sort_order
-  if (typeof body.archived === 'boolean') update.archived_at = body.archived ? s.archived_at ?? new Date().toISOString() : null
+  if (typeof body.archived === 'boolean')
+    update.archived_at = body.archived ? (s.archived_at ?? new Date().toISOString()) : null
   const supabase = createServiceRoleClient()
-  const { data, error } = await supabase.from('invoice_stores').update(update).eq('id', id).select(STORE_COLUMNS).single()
+  const { data, error } = await supabase
+    .from('invoice_stores')
+    .update(update)
+    .eq('id', id)
+    .select(STORE_COLUMNS)
+    .single()
   if (error) {
     const dup = /duplicate key|uq_invoice_stores_name/i.test(error.message)
-    return NextResponse.json({ error: dup ? 'Sklep o tej nazwie już istnieje' : error.message }, { status: 400 })
+    return NextResponse.json(
+      { error: dup ? 'Sklep o tej nazwie już istnieje' : safeErrorText(error.message) },
+      { status: 400 },
+    )
   }
   return NextResponse.json({ category: toStore(data) })
 }
@@ -72,14 +88,22 @@ export async function DELETE(request: NextRequest, { params }: { params: Promise
   if (replaceWith) {
     if (replaceWith === id) return NextResponse.json({ error: 'Wybierz inny sklep' }, { status: 400 })
     const target = await load(replaceWith)
-    if (!target || target.company_id !== s.company_id) return NextResponse.json({ error: 'Nie znaleziono sklepu docelowego' }, { status: 400 })
-    const { error } = await supabase.from('ksef_imported_invoices').update({ store_id: replaceWith }).eq('store_id', id).eq('company_id', s.company_id)
+    if (!target || target.company_id !== s.company_id)
+      return NextResponse.json({ error: 'Nie znaleziono sklepu docelowego' }, { status: 400 })
+    const { error } = await supabase
+      .from('ksef_imported_invoices')
+      .update({ store_id: replaceWith })
+      .eq('store_id', id)
+      .eq('company_id', s.company_id)
     if (error) return NextResponse.json({ error: safeErrorText(error?.message) }, { status: 400 })
   }
 
   const used = await usage(id)
   if (used > 0) {
-    return NextResponse.json({ error: 'Sklep jest przypisany do faktur. Zamień go na inny albo zarchiwizuj.', in_use: used }, { status: 409 })
+    return NextResponse.json(
+      { error: 'Sklep jest przypisany do faktur. Zamień go na inny albo zarchiwizuj.', in_use: used },
+      { status: 409 },
+    )
   }
   const { error } = await supabase.from('invoice_stores').delete().eq('id', id)
   if (error) return NextResponse.json({ error: safeErrorText(error?.message) }, { status: 400 })

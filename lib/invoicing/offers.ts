@@ -1,8 +1,9 @@
+import { DEFAULT_VAT } from '@/lib/invoicing/home-currency'
+import { APP_LOCALE } from '@/lib/country'
 import { calcInvoice, num, round2 } from './calc'
 import { isVatRateCode } from './vat'
 import { calcCosting, cleanItemCosting, cleanOfferCosting, type ItemCosting, type OfferCosting } from './costing'
 import { cleanMatch, type OfferItemMatch } from './offer-match'
-import { DEFAULT_VAT } from '@/lib/invoicing/home-currency'
 
 /** Pozycja oferty (zapisana w sales_offers.items). Cena zawsze netto. */
 export interface OfferItem {
@@ -73,7 +74,9 @@ export function cleanOfferVehicle(v: unknown): OfferVehicle | null | { error: st
 /** Krótki opis auta: „Toyota RAV4 · PO 1DEMO · VIN …” */
 export function vehicleLabel(v: OfferVehicle | null | undefined): string {
   if (!v) return ''
-  return [[v.make, v.model].filter(Boolean).join(' '), v.registration, v.vin ? `VIN ${v.vin}` : null].filter(Boolean).join(' · ')
+  return [[v.make, v.model].filter(Boolean).join(' '), v.registration, v.vin ? `VIN ${v.vin}` : null]
+    .filter(Boolean)
+    .join(' · ')
 }
 
 export interface Offer {
@@ -176,7 +179,9 @@ export function cleanOfferItems(v: unknown): OfferItem[] | { error: string } {
 /** Cena netto pozycji z kalkulacją liczona od nowa ze składników (serwer nie ufa cenie z formularza). */
 export function applyOfferCosting(items: OfferItem[], costing: OfferCosting | null): OfferItem[] {
   if (!costing) return items.map(({ costing: _c, ...rest }) => rest)
-  return items.map(it => (it.costing ? { ...it, unit_price: String(round2(calcCosting(it.costing, costing).price)) } : it))
+  return items.map(it =>
+    it.costing ? { ...it, unit_price: String(round2(calcCosting(it.costing, costing).price)) } : it,
+  )
 }
 
 export function offerTotals(items: OfferItem[]) {
@@ -184,9 +189,9 @@ export function offerTotals(items: OfferItem[]) {
   return { net_total: c.net_total, vat_total: c.vat_total, gross_total: c.gross_total }
 }
 
-/** Rodzaj dokumentu w tabeli ofert: oferta, zamówienie (tylko SK), видаткова накладна (sql: scripts/163). */
+/** Rodzaj dokumentu w tabeli ofert: oferta, zamówienie (tylko SK), WZ – wydanie zewnętrzne (sql: scripts/163). */
 export type DocKind = 'offer' | 'order' | 'delivery'
-/** Zakładki w wersji UA: oferty i видаткові накладні (zamówienia ma na razie tylko wersja SK). */
+/** Zakładki w wersji PL: oferty i WZ (zamówienia ma na razie tylko wersja SK). */
 export const DOC_KINDS: readonly DocKind[] = ['offer', 'delivery']
 export const DOC_KIND_PREFIX: Record<DocKind, string> = { offer: 'OF', order: 'ZAM', delivery: 'ВН' }
 export const DOC_KIND_LABEL: Record<DocKind, { one: string; many: string; new: string }> = {
@@ -201,12 +206,12 @@ export const DOC_STATUS_LABEL: Record<DocKind, Record<OfferStatus, string>> = {
   delivery: { draft: 'Чернетка', sent: 'Відвантажено', accepted: 'Отримано покупцем', rejected: 'Анульовано' },
 }
 
-/** Adres listy dokumentów danego rodzaju: WZ / dodacie listy / видаткові накладні mają własny ekran i moduł (/invoices/wz). */
+/** Adres listy dokumentów danego rodzaju: WZ mają własny ekran i moduł (/invoices/wz), reszta jest w Ofertach. */
 export function docBase(kind: DocKind | null | undefined): string {
   return kind === 'delivery' ? '/invoices/wz' : '/invoices/offers'
 }
 
-/** Moduł programu, do którego należy dokument (dokumenty wydania można włączać i wyłączać osobno od Ofert). */
+/** Moduł programu, do którego należy dokument (WZ można włączać i wyłączać osobno od Ofert). */
 export function docModule(kind: DocKind | null | undefined): 'wz' | 'offers' {
   return kind === 'delivery' ? 'wz' : 'offers'
 }
@@ -215,7 +220,7 @@ export function docKindOf(v: unknown): DocKind {
   return v === 'order' || v === 'delivery' ? v : 'offer'
 }
 
-/** Numer dokumentu: OF/7/2026, ВН/12/2026 */
+/** Numer dokumentu: OF/7/2026, WZ/12/2026 */
 export function offerNumber(seq: number, year: number, kind: DocKind = 'offer') {
   return `${DOC_KIND_PREFIX[kind]}/${seq}/${year}`
 }
@@ -223,7 +228,16 @@ export function offerNumber(seq: number, year: number, kind: DocKind = 'offer') 
 /** Pola nagłówka oferty z body żądania (tylko podane pola). */
 export function offerFieldsFromBody(body: Record<string, unknown>): Record<string, unknown> | { error: string } {
   const row: Record<string, unknown> = {}
-  for (const k of ['title', 'buyer_name', 'buyer_nip', 'buyer_address', 'buyer_postal_code', 'buyer_city', 'buyer_email', 'buyer_phone'] as const) {
+  for (const k of [
+    'title',
+    'buyer_name',
+    'buyer_nip',
+    'buyer_address',
+    'buyer_postal_code',
+    'buyer_city',
+    'buyer_email',
+    'buyer_phone',
+  ] as const) {
     if (k in body) row[k] = str(body[k], 300)
   }
   if ('notes' in body) row.notes = str(body.notes, 5000)
@@ -238,10 +252,12 @@ export function offerFieldsFromBody(body: Record<string, unknown>): Record<strin
     row.valid_until = v || null
   }
   if ('status' in body) {
-    if (!['draft', 'sent', 'accepted', 'rejected'].includes(String(body.status))) return { error: 'Nieznany status oferty' }
+    if (!['draft', 'sent', 'accepted', 'rejected'].includes(String(body.status)))
+      return { error: 'Nieznany status oferty' }
     row.status = body.status
   }
-  if ('project_id' in body) row.project_id = typeof body.project_id === 'string' && body.project_id ? body.project_id : null
+  if ('project_id' in body)
+    row.project_id = typeof body.project_id === 'string' && body.project_id ? body.project_id : null
   if ('currency' in body) row.currency = (str(body.currency, 3) ?? 'UAH').toUpperCase()
   if ('vehicle' in body) {
     const vehicle = cleanOfferVehicle(body.vehicle)
@@ -261,7 +277,9 @@ export function offerFieldsFromBody(body: Record<string, unknown>): Record<strin
 }
 
 /** Wiersz wklejony z Excela lub notatek: nazwa; jednostka; cena netto; [VAT]; [kategoria] */
-export function parsePriceLine(line: string): { name: string; unit: string; net_price: string; vat_rate: string; category: string } | null {
+export function parsePriceLine(
+  line: string,
+): { name: string; unit: string; net_price: string; vat_rate: string; category: string } | null {
   const parts = line.split(/\t|;/).map(p => p.trim())
   if (parts.length < 3 || !parts[0]) return null
   const price = parts[2].replace(/\s|грн|₴|zł|pln|uah/gi, '').replace(',', '.')
@@ -289,9 +307,9 @@ export interface InquiryDraft {
   missing: string | null
 }
 
-/** Krótkie podsumowanie szkicu (WhatsApp, MiSKA). */
+/** Krótkie podsumowanie szkicu (WhatsApp, MiSKa). */
 export function inquiryDraftSummary(d: InquiryDraft): string {
-  const zl = (v: number) => v.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+  const zl = (v: number) => v.toLocaleString(APP_LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
   return [
     `📝 Szkic oferty ${d.number}${d.buyer ? ` dla: ${d.buyer}` : ''}`,
     `Pozycji: ${d.items} (z cennika: ${d.matched}${d.to_price ? `, do wyceny: ${d.to_price}` : ''})`,
@@ -303,9 +321,17 @@ export function inquiryDraftSummary(d: InquiryDraft): string {
     .join('\n')
 }
 
-/** Czy tekst prosi o ofertę / wycenę (WhatsApp, MiSKA). Tekst znormalizowany: małe litery, bez polskich znaków. */
+/** Czy tekst prosi o ofertę / wycenę (WhatsApp, MiSKa). Tekst znormalizowany: małe litery, bez polskich znaków. */
 export function looksLikeOfferRequest(normalized: string): boolean {
-  return /\b(przygotuj|zrob|stworz|przygotowac|zrobic|wystaw|utworz)\w* (\w+ )?(oferte|wycene|kosztorys)|\bzapytani\w* ofertow|\bzapytanie o (oferte|wycene)|^\s*(oferta|wycena)\b/.test(normalized)
+  if (
+    /(?:підготу|зроб|створ|склад|вистав|підготов|сдела)[\p{L}]* (?:[\p{L}]+ )?(?:комерціин[\p{L}]* |комерційн[\p{L}]* )?(?:пропозиці|кошторис|розрахунок вартості)|запит[\p{L}]* (?:на |про )?(?:пропозиці|комерц)|^\s*(?:пропозиція|комерційна пропозиція|кошторис)/u.test(
+      normalized,
+    )
+  )
+    return true
+  return /\b(przygotuj|zrob|stworz|przygotowac|zrobic|wystaw|utworz)\w* (\w+ )?(oferte|wycene|kosztorys)|\bzapytani\w* ofertow|\bzapytanie o (oferte|wycene)|^\s*(oferta|wycena)\b/.test(
+    normalized,
+  )
 }
 
 /** Klucz odbiorcy dokumentu: NIP (same cyfry) albo nazwa. Faktura z kilku WZ musi mieć jednego odbiorcę. */
@@ -318,7 +344,8 @@ export function docBuyerKey(d: Pick<Offer, 'buyer_nip' | 'buyer_name'>): string 
 export function sourceDocsNote(docs: Pick<Offer, 'number' | 'title' | 'doc_kind'>[]): string {
   if (!docs.length) return ''
   const vn = docs.filter(d => d.doc_kind === 'delivery')
-  if (vn.length === docs.length) return `${vn.length > 1 ? 'Згідно з видатковими накладними №' : 'Згідно з видатковою накладною №'} ${vn.map(d => d.number).join(', ')}`
+  if (vn.length === docs.length)
+    return `${vn.length > 1 ? 'Згідно з видатковими накладними №' : 'Згідно з видатковою накладною №'} ${vn.map(d => d.number).join(', ')}`
   const of = docs[0]
   return `Згідно з комерційною пропозицією № ${of.number}${of.title ? ` (${of.title})` : ''}`
 }
@@ -327,20 +354,35 @@ export function sourceDocsNote(docs: Pick<Offer, 'number' | 'title' | 'doc_kind'
  * Faktura z jednej lub kilku WZ (albo z oferty): wspólne pozycje. Te same pozycje (nazwa, j.m., cena,
  * rabat, VAT) z różnych dokumentów łączą się w jedną linię z sumą ilości.
  */
-export function mergeSourceDocs(docs: Pick<Offer, 'number' | 'buyer_nip' | 'buyer_name' | 'currency' | 'items' | 'invoice_id'>[]): {
+export function mergeSourceDocs(
+  docs: Pick<Offer, 'number' | 'buyer_nip' | 'buyer_name' | 'currency' | 'items' | 'invoice_id'>[],
+): {
   items: OfferItem[]
   error: string | null
   alreadyInvoiced: string[]
 } {
   if (!docs.length) return { items: [], error: 'Не вибрано жодного документа', alreadyInvoiced: [] }
-  if (new Set(docs.map(docBuyerKey)).size > 1) return { items: [], error: 'Вибрані накладні мають різних покупців. Рахунок виставляється за накладними одного покупця.', alreadyInvoiced: [] }
-  if (new Set(docs.map(d => d.currency || 'UAH')).size > 1) return { items: [], error: 'Вибрані накладні в різних валютах.', alreadyInvoiced: [] }
+  if (new Set(docs.map(docBuyerKey)).size > 1)
+    return {
+      items: [],
+      error: 'Вибрані накладні мають різних покупців. Рахунок виставляється за накладними одного покупця.',
+      alreadyInvoiced: [],
+    }
+  if (new Set(docs.map(d => d.currency || 'UAH')).size > 1)
+    return { items: [], error: 'Вибрані накладні в різних валютах.', alreadyInvoiced: [] }
   const out: OfferItem[] = []
   const byKey = new Map<string, OfferItem>()
   for (const d of docs) {
     for (const it of d.items ?? []) {
       if (!it.name?.trim()) continue
-      const key = [it.product_id ?? '', it.name.trim().toLowerCase(), it.unit, num(it.unit_price), num(it.discount_pct), it.vat_rate].join('|')
+      const key = [
+        it.product_id ?? '',
+        it.name.trim().toLowerCase(),
+        it.unit,
+        num(it.unit_price),
+        num(it.discount_pct),
+        it.vat_rate,
+      ].join('|')
       const prev = byKey.get(key)
       if (prev) {
         prev.quantity = String(Math.round((num(prev.quantity) + num(it.quantity)) * 1000) / 1000)

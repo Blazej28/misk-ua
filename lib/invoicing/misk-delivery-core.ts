@@ -1,7 +1,8 @@
+import { isCorrectionKind } from './kinds'
 /**
  * Faktury między firmami w MiSK – czyste funkcje (bez bazy), testy w tests/misk-delivery.test.ts.
  *
- * Firma A wystawia w aplikacji fakturę sprzedaży, a nabywca (po ЄДРПОУ / РНОКПП) to firma B, która też używa MiSK:
+ * Firma A wystawia w aplikacji fakturę sprzedaży, a nabywca (po NIP) to firma B, która też używa MiSK:
  * faktura od razu trafia do Zakupów firmy B (wiersz ksef_imported_invoices, origin 'misk'), tak jak faktura z KSeF –
  * także gdy A nie wysyła faktur do KSeF. Numer techniczny „MISK-<id faktury sprzedaży>” odróżnia ją od numeru KSeF.
  */
@@ -15,14 +16,18 @@ export const outsideKsef = (origin: string | null | undefined) => origin === 'ph
 
 const digits = (v: string | null | undefined) => String(v ?? '').replace(/\D/g, '')
 
-/** UA: покупець за кодом ЄДРПОУ (8 цифр) або РНОКПП (10 цифр) – kolumna buyer_tax_id (OTHER) albo buyer_nip. Zagraniczny (EU) – nie. */
-export function buyerIdentifiers(inv: { buyer_id_type?: string | null; buyer_nip?: string | null; buyer_tax_id?: string | null }): string[] {
+/** PL: identyfikator nabywcy = NIP (10 cyfr). Nabywca z UE / zagraniczny / osoba prywatna – brak dostarczenia. */
+export function buyerIdentifiers(inv: {
+  buyer_id_type?: string | null
+  buyer_nip?: string | null
+  buyer_tax_id?: string | null
+}): string[] {
   if (inv.buyer_id_type === 'EU') return []
   const ok = (v: string) => v.length === 8 || v.length === 10
   return [...new Set([digits(inv.buyer_tax_id), digits(inv.buyer_nip)].filter(ok))]
 }
 
-/** UA: kody firmy z kartoteki – nip i regon (ЄДРПОУ / РНОКПП). */
+/** PL: identyfikatory firmy z kartoteki – NIP. */
 export function companyIdentifiers(c: { nip?: string | null; regon?: string | null }): string[] {
   const ok = (v: string) => v.length === 8 || v.length === 10
   return [...new Set([digits(c.nip), digits(c.regon)].filter(ok))]
@@ -46,7 +51,6 @@ export interface SalesForDelivery {
   paid_at?: string | null
   buyer_id_type?: string | null
   buyer_nip?: string | null
-  buyer_tax_id?: string | null
   buyer_name?: string | null
   seller?: { name?: string | null; nip?: string | null } | null
   corrected_number?: string | null
@@ -60,7 +64,12 @@ export function isDeliverable(inv: Pick<SalesForDelivery, 'status' | 'kind' | 'n
 const n = (v: unknown) => (v === null || v === undefined || v === '' ? 0 : Number(v) || 0)
 
 /** Dane faktury do wiersza Zakupów firmy B (bez kolumn opisu, płatności i księgowania – te należą do B). */
-export function purchaseData(inv: SalesForDelivery, sellerName: string, sellerNip: string | null, buyer: { name: string; nip: string | null }) {
+export function purchaseData(
+  inv: SalesForDelivery,
+  sellerName: string,
+  sellerNip: string | null,
+  buyer: { name: string; nip: string | null },
+) {
   return {
     invoice_number: String(inv.number),
     issue_date: inv.issue_date,
@@ -73,7 +82,7 @@ export function purchaseData(inv: SalesForDelivery, sellerName: string, sellerNi
     vat_amount: n(inv.vat_total),
     gross_amount: n(inv.gross_total),
     currency: inv.currency || 'UAH',
-    invoice_type: inv.kind === 'KOR' ? 'KOR' : inv.kind || 'VAT',
+    invoice_type: isCorrectionKind(inv.kind) ? 'KOR' : inv.kind || 'VAT',
     form_code: 'FA',
     due_date: inv.due_date ?? null,
   }
@@ -121,10 +130,20 @@ export interface SalesItemForDelivery {
 export function readingFromSales(
   inv: SalesForDelivery & { bank_account?: string | null },
   items: SalesItemForDelivery[],
-  o: { sellerName: string; sellerNip: string | null; buyerName: string; buyerNip: string | null; correctionLine: (nr: string | null) => string; accountLabel: string },
+  o: {
+    sellerName: string
+    sellerNip: string | null
+    buyerName: string
+    buyerNip: string | null
+    correctionLine: (nr: string | null) => string
+    accountLabel: string
+  },
 ) {
   const after = items.filter(i => !i.is_before)
-  const rate = (r: string | null | undefined) => String(r ?? '').replace('%', '').trim() || 'zw'
+  const rate = (r: string | null | undefined) =>
+    String(r ?? '')
+      .replace('%', '')
+      .trim() || 'zw'
   const line = (name: string, unit: string, q: number, r: string, net: number, vat: number, gross: number) => ({
     name,
     unit,
@@ -137,9 +156,29 @@ export function readingFromSales(
     unitGross: q ? Math.round((gross / q) * 100) / 100 : gross,
   })
   const lines =
-    inv.kind === 'KOR' || !after.length
-      ? [line(inv.kind === 'KOR' ? o.correctionLine(inv.corrected_number ?? null) : String(inv.number), 'шт.', 1, rate(after[0]?.vat_rate), n(inv.net_total), n(inv.vat_total), n(inv.gross_total))]
-      : after.map(i => line(String(i.name ?? '—'), String(i.unit ?? 'шт.'), n(i.quantity) || 1, rate(i.vat_rate), n(i.net), n(i.vat), n(i.gross)))
+    isCorrectionKind(inv.kind) || !after.length
+      ? [
+          line(
+            isCorrectionKind(inv.kind) ? o.correctionLine(inv.corrected_number ?? null) : String(inv.number),
+            'шт.',
+            1,
+            rate(after[0]?.vat_rate),
+            n(inv.net_total),
+            n(inv.vat_total),
+            n(inv.gross_total),
+          ),
+        ]
+      : after.map(i =>
+          line(
+            String(i.name ?? '—'),
+            String(i.unit ?? 'шт.'),
+            n(i.quantity) || 1,
+            rate(i.vat_rate),
+            n(i.net),
+            n(i.vat),
+            n(i.gross),
+          ),
+        )
   const paid = paidOnIssue(inv)
   return {
     isPurchase: true,
@@ -147,7 +186,7 @@ export function readingFromSales(
     number: inv.number,
     issueDate: inv.issue_date,
     saleDate: inv.sale_date ?? null,
-    dueDate: paid ? null : inv.due_date ?? null,
+    dueDate: paid ? null : (inv.due_date ?? null),
     sellerName: o.sellerName,
     sellerNip: o.sellerNip ? digits(o.sellerNip) || o.sellerNip : null,
     sellerAddress: null,
@@ -155,7 +194,7 @@ export function readingFromSales(
     buyerNip: o.buyerNip,
     paymentMethod: 'transfer' as const,
     paid,
-    paidDate: paid ? inv.paid_at ?? inv.issue_date : null,
+    paidDate: paid ? (inv.paid_at ?? inv.issue_date) : null,
     lines,
     net: n(inv.net_total),
     vat: n(inv.vat_total),

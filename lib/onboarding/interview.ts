@@ -1,14 +1,14 @@
 /**
- * Wywiad z nowym klientem (MISK-005, rozbudowa): tematy, które MiSKA musi poznać, zanim dobierze moduły.
+ * Wywiad z nowym klientem (MISK-005, rozbudowa): tematy, które MiSKa musi poznać, zanim dobierze moduły.
  * Czysta logika (bez bazy i AI), testowana w tests/onboarding-interview.test.ts.
  *
  * - pierwszy opis musi mieć co najmniej MIN_DESCRIPTION_CHARS znaków,
  * - tematy wymagane (czynności i problemy) muszą paść w rozmowie, zanim da się pominąć pytania,
- * - MiSKA zadaje najwyżej MAX_QUESTIONS pytań, każde o jeden brakujący temat,
+ * - MiSKa zadaje najwyżej MAX_QUESTIONS pytań, każde o jeden brakujący temat,
  * - gdy AI nie odpowie, pytania o brakujące tematy idą z gotowej listy (wywiad działa bez AI).
  */
 
-export const MIN_DESCRIPTION_CHARS = 200
+export const MIN_DESCRIPTION_CHARS = 20
 export const MAX_QUESTIONS = 6
 /** Po tylu pytaniach „Pomiń pytania” działa nawet bez wymaganych tematów (klient nie utknie). */
 export const SKIP_AFTER_QUESTIONS = 3
@@ -38,7 +38,8 @@ export const TOPICS: Topic[] = [
     key: 'customers',
     label: 'Клієнти',
     hint: 'хто ваші клієнти: компанії, приватні особи, клієнти з-за кордону; скільки їх на місяць',
-    question: 'Хто ваші клієнти: компанії, приватні особи, а може, клієнти з-за кордону? Приблизно скільки їх на місяць?',
+    question:
+      'Хто ваші клієнти: компанії, приватні особи, а може, клієнти з-за кордону? Приблизно скільки їх на місяць?',
     required: false,
   },
   {
@@ -59,7 +60,8 @@ export const TOPICS: Topic[] = [
     key: 'problems',
     label: 'Проблеми',
     hint: 'з чим ви зараз стикаєтеся: що забирає найбільше часу, про що забуваєте, що робите вручну в Excel або на папері',
-    question: 'З чим у фірмі найважче? Що забирає найбільше часу, про що легко забути, що зараз робите вручну в Excel чи на папері?',
+    question:
+      'З чим у фірмі найважче? Що забирає найбільше часу, про що легко забути, що зараз робите вручну в Excel чи на папері?',
     required: true,
   },
   {
@@ -81,16 +83,18 @@ export function isTopicKey(v: unknown): v is TopicKey {
   return typeof v === 'string' && TOPICS.some(t => t.key === v)
 }
 
-const norm = (s: string) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
+const norm = (s: string) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/ł/g, 'l')
 
 /** Słowa świadczące, że temat padł w rozmowie (zapas, gdy AI nie oceni). */
 const TOPIC_WORDS: Record<TopicKey, RegExp> = {
   // Без \b (не працює з кирилицею); „й” і „ї” після norm() стають „и” та „і”
-  activities: /(спочатку|потім|далі|крок|замовлен|виконуєм|робимо|роблю|монтуєм|ремонтуєм|продаю|продаєм|відправля|доставля|виставля|реалізу)/,
+  activities:
+    /(спочатку|потім|далі|крок|замовлен|виконуєм|робимо|роблю|монтуєм|ремонтуєм|продаю|продаєм|відправля|доставля|виставля|реалізу)/,
   customers: /(клієнт|замовник|покупц|контрагент|приватн[іи] особ|компані[іїя]|з-за кордону|закордон)/,
   people: /(працівник|найман|співробітник|субпідряд|бригад|сам(?![а-яіїєґ])|сама(?![а-яіїєґ])|цпх|фоп без працівн)/,
   assets: /(склад|автомобіл|машин|авто(?![а-яіїєґ])|обладнан|приміщен|майстерн|магазин|сайт|prom|rozetka)/,
-  problems: /(проблем|складн|важк|забува|бракує|не вистача|дратує|забирає|втрача|вручну|excel|ексел|папер|хаос|не встига|запізню|не плат)/,
+  problems:
+    /(проблем|складн|важк|забува|бракує|не вистача|дратує|забирає|втрача|вручну|excel|ексел|папер|хаос|не встига|запізню|не плат)/,
   wishes: /(хотів|хотіла|хочу|потрібн|очікую|знадоб|важливо щоб|щоб програма|від програми)/,
 }
 
@@ -127,7 +131,7 @@ export function nextTopic(coverage: Coverage): Topic | null {
 }
 
 /**
- * Czy MiSKA musi dopytać mimo odpowiedzi AI „wystarczy”: wymagany temat nie padł,
+ * Czy MiSKa musi dopytać mimo odpowiedzi AI „wystarczy”: wymagany temat nie padł,
  * limit pytań nie minął i klient nie kliknął „Pomiń pytania”.
  */
 export function mustAskMore(coverage: Coverage, asked: number, force: boolean): boolean {

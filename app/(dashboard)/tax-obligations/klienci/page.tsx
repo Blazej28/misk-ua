@@ -1,5 +1,6 @@
 'use client'
 
+import { APP_LOCALE, HOME_CURRENCY } from '@/lib/country'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { BellRing, Calculator, Loader2, Save, Search, Send, Settings2 } from 'lucide-react'
@@ -10,12 +11,30 @@ import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { api } from '@/components/invoicing/api'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
+import { api } from '@/lib/http/client'
 import { currentMonth, monthLabel, monthLabelLower, recentMonths, shiftMonth } from '@/lib/months'
-import { OBLIGATION_LABEL, OBLIGATION_TYPES, STATE_LABEL, dueDateFor, obligationState, templateApplies, type CellState, type Template } from '@/lib/office/core'
+import {
+  OBLIGATION_LABEL,
+  OBLIGATION_TYPES,
+  STATE_LABEL,
+  dueDateFor,
+  obligationState,
+  templateApplies,
+  type CellState,
+  type Template,
+} from '@/lib/office/core'
 import { ClientSettingsDialog, type OfficeSettings, type StaffMember } from '@/components/office/client-settings-dialog'
 import { InfoTip } from '@/components/personal/info-tip'
+import { ClientsPageTabs } from '@/components/nav/page-tabs'
+import { todayInCountry } from '@/lib/today'
 
 interface Obligation {
   id: string
@@ -49,8 +68,8 @@ const STATE_CLS: Partial<Record<CellState, string>> = {
   overdue: 'border-red-200 bg-red-50 text-red-700',
   paid: 'border-emerald-200 bg-emerald-50 text-emerald-700',
 }
-const pln = (v: number) => (Number(v) || 0).toLocaleString('pl-PL', { style: 'currency', currency: 'UAH' })
-const today = () => new Date().toISOString().slice(0, 10)
+const pln = (v: number) => (Number(v) || 0).toLocaleString('uk-UA', { style: 'currency', currency: 'UAH' })
+const today = () => todayInCountry()
 const order = (t: string) => OBLIGATION_TYPES.findIndex(x => x.type === t)
 
 /** Pozycje klienta w okresie: z szablonu (kwartalne tylko w miesiącu kończącym kwartał) i już zapisane. */
@@ -99,8 +118,12 @@ export default function OfficeObligationsPage() {
         const t = c.templates.find(x => x.tax_type === type)
         const day = t?.due_day ?? OBLIGATION_TYPES.find(x => x.type === type)?.day ?? 20
         d[c.id][type] = {
-          amount: o ? String(o.amount).replace('.', ',') : t?.default_amount != null ? String(t.default_amount).replace('.', ',') : '',
-          due_date: o?.due_date ?? dueDateFor(period, day),
+          amount: o
+            ? String(o.amount).replace('.', ',')
+            : t?.default_amount != null
+              ? String(t.default_amount).replace('.', ',')
+              : '',
+          due_date: o?.due_date ?? dueDateFor(period, day, type),
           account_number: o?.account_number ?? t?.account_number ?? '',
         }
       }
@@ -115,7 +138,8 @@ export default function OfficeObligationsPage() {
 
   const filled = (id: string) => Object.entries(draft[id] ?? {}).filter(([, v]) => v.amount.trim() !== '')
   const toSend = [...selected].filter(id => filled(id).length > 0)
-  const total = (id: string) => filled(id).reduce((s, [, v]) => s + (Number(v.amount.replace(/\s/g, '').replace(',', '.')) || 0), 0)
+  const total = (id: string) =>
+    filled(id).reduce((s, [, v]) => s + (Number(v.amount.replace(/\s/g, '').replace(',', '.')) || 0), 0)
 
   const submit = async (send: boolean, ids: string[]) => {
     const entries = ids
@@ -130,7 +154,12 @@ export default function OfficeObligationsPage() {
       })
       const errors = r.results.filter(x => x.error)
       const ok = r.results.length - errors.length
-      if (ok) toast.success(send ? `Wysłano kwoty ${ok} klientom. Zobaczą je w powiadomieniach i na pulpicie.` : `Zapisano szkice u ${ok} klientów. Klienci ich nie widzą, dopóki nie wyślesz.`)
+      if (ok)
+        toast.success(
+          send
+            ? `Wysłano kwoty ${ok} klientom. Zobaczą je w powiadomieniach i na pulpicie.`
+            : `Zapisano szkice u ${ok} klientów. Klienci ich nie widzą, dopóki nie wyślesz.`,
+        )
       for (const e of errors) toast.error(`${rows?.find(c => c.id === e.company_id)?.name ?? e.company_id}: ${e.error}`)
       setConfirmOpen(false)
       await load()
@@ -147,9 +176,17 @@ export default function OfficeObligationsPage() {
     try {
       await api('/api/office/obligations', {
         method: 'POST',
-        body: JSON.stringify({ action: 'settings', company_ids: [...selected], patch: { tax_reminder_days: bulkDays.trim() === '' ? null : Number(bulkDays) } }),
+        body: JSON.stringify({
+          action: 'settings',
+          company_ids: [...selected],
+          patch: { tax_reminder_days: bulkDays.trim() === '' ? null : Number(bulkDays) },
+        }),
       })
-      toast.success(bulkDays.trim() ? `Przypomnienie ${bulkDays} dni po terminie włączone u ${selected.size} klientów` : `Przypomnienie wyłączone u ${selected.size} klientów`)
+      toast.success(
+        bulkDays.trim()
+          ? `Przypomnienie ${bulkDays} dni po terminie włączone u ${selected.size} klientów`
+          : `Przypomnienie wyłączone u ${selected.size} klientów`,
+      )
       await load()
     } catch (e) {
       toast.error((e as Error).message)
@@ -169,12 +206,16 @@ export default function OfficeObligationsPage() {
 
   return (
     <div className="space-y-5">
+      <ClientsPageTabs />
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <h1 className="flex items-center gap-2 text-2xl font-bold">
             <Calculator className="h-6 w-6" />
             Składki i podatki klientów
-           <InfoTip icon="help" label="Co tu widać?">ЄСВ, ПДВ, податки та рахунки за бухгалтерію всіх клієнтів в одному місці</InfoTip></h1>
+            <InfoTip icon="help" label="Co tu widać?">
+              ЄСВ, ПДВ, податки та рахунки за бухгалтерію всіх клієнтів в одному місці
+            </InfoTip>
+          </h1>
         </div>
         <div className="flex flex-wrap gap-2">
           <Select value={period} onValueChange={setPeriod}>
@@ -198,18 +239,41 @@ export default function OfficeObligationsPage() {
       <Card className="sticky top-2 z-10">
         <CardContent className="flex flex-col gap-3 p-3 lg:flex-row lg:items-center">
           <label className="flex items-center gap-2 text-sm">
-            <Checkbox checked={allOn} onCheckedChange={v => setSelected(v ? new Set(visible.map(c => c.id)) : new Set())} />
+            <Checkbox
+              checked={allOn}
+              onCheckedChange={v => setSelected(v ? new Set(visible.map(c => c.id)) : new Set())}
+            />
             Zaznacz wszystkich ({selected.size})
           </label>
           <div className="relative lg:w-64">
             <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-            <Input className="pl-8" placeholder="Szukaj klienta lub NIP" value={query} onChange={e => setQuery(e.target.value)} />
+            <Input
+              className="pl-8"
+              placeholder="Szukaj klienta lub NIP"
+              value={query}
+              onChange={e => setQuery(e.target.value)}
+            />
           </div>
           <div className="flex flex-wrap items-center gap-2 lg:ml-auto">
             <div className="flex items-center gap-1">
-              <Input className="h-9 w-16" inputMode="numeric" placeholder="dni" value={bulkDays} onChange={e => setBulkDays(e.target.value.replace(/\D/g, '').slice(0, 2))} />
-              <Button variant="outline" onClick={setReminders} disabled={!!busy || !selected.size} title="Przypomnienie dla klienta X dni po terminie, gdy nie zapłacił">
-                {busy === 'remind' ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <BellRing className="mr-2 h-4 w-4" />}
+              <Input
+                className="h-9 w-16"
+                inputMode="numeric"
+                placeholder="dni"
+                value={bulkDays}
+                onChange={e => setBulkDays(e.target.value.replace(/\D/g, '').slice(0, 2))}
+              />
+              <Button
+                variant="outline"
+                onClick={setReminders}
+                disabled={!!busy || !selected.size}
+                title="Przypomnienie dla klienta X dni po terminie, gdy nie zapłacił"
+              >
+                {busy === 'remind' ? (
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                ) : (
+                  <BellRing className="mr-2 h-4 w-4" />
+                )}
                 Ustaw przypomnienie
               </Button>
             </div>
@@ -217,7 +281,12 @@ export default function OfficeObligationsPage() {
               {busy === 'save' ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
               Zapisz szkice
             </Button>
-            <Button onClick={() => (toSend.length ? setConfirmOpen(true) : toast.error('Zaznacz klientów z wpisanymi kwotami'))} disabled={!!busy}>
+            <Button
+              onClick={() =>
+                toSend.length ? setConfirmOpen(true) : toast.error('Zaznacz klientów z wpisanymi kwotami')
+              }
+              disabled={!!busy}
+            >
               <Send className="mr-2 h-4 w-4" />
               Надіслати податки ({toSend.length})
             </Button>
@@ -248,7 +317,11 @@ export default function OfficeObligationsPage() {
                         {STATE_LABEL[st]}
                       </Badge>
                     )}
-                    {!c.template_saved && <Badge variant="outline" className="text-muted-foreground">pozycje podpowiedziane</Badge>}
+                    {!c.template_saved && (
+                      <Badge variant="outline" className="text-muted-foreground">
+                        pozycje podpowiedziane
+                      </Badge>
+                    )}
                     {c.settings?.tax_reminder_days ? (
                       <Badge variant="outline" className="text-muted-foreground">
                         <BellRing className="mr-1 h-3 w-3" /> po {c.settings.tax_reminder_days} dn.
@@ -260,7 +333,9 @@ export default function OfficeObligationsPage() {
                     </Button>
                   </div>
                   {types.length === 0 ? (
-                    <p className="text-sm text-muted-foreground">Brak pozycji w tym okresie. Włącz je w „Ustawienia”.</p>
+                    <p className="text-sm text-muted-foreground">
+                      Brak pozycji w tym okresie. Włącz je w „Ustawienia”.
+                    </p>
                   ) : (
                     <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-3">
                       {types.map(type => {
@@ -268,7 +343,8 @@ export default function OfficeObligationsPage() {
                         const d = draft[c.id]?.[type]
                         if (!d) return null
                         const s = o ? obligationState([o], today()) : null
-                        const upd = (patch: Partial<typeof d>) => setDraft(v => ({ ...v, [c.id]: { ...v[c.id], [type]: { ...v[c.id][type], ...patch } } }))
+                        const upd = (patch: Partial<typeof d>) =>
+                          setDraft(v => ({ ...v, [c.id]: { ...v[c.id], [type]: { ...v[c.id][type], ...patch } } }))
                         return (
                           <div key={type} className="space-y-1.5 rounded-lg border p-2">
                             <div className="flex items-center gap-2">
@@ -280,10 +356,27 @@ export default function OfficeObligationsPage() {
                               )}
                             </div>
                             <div className="grid grid-cols-[1fr_130px] gap-1.5">
-                              <Input className="h-8" inputMode="decimal" placeholder="kwota" value={d.amount} onChange={e => upd({ amount: e.target.value })} />
-                              <Input className="h-8" type="date" value={d.due_date} onChange={e => upd({ due_date: e.target.value })} />
+                              <Input
+                                className="h-8"
+                                inputMode="decimal"
+                                placeholder="kwota"
+                                value={d.amount}
+                                onChange={e => upd({ amount: e.target.value })}
+                              />
+                              <Input
+                                className="h-8"
+                                type="date"
+                                aria-label="Termin płatności"
+                                value={d.due_date}
+                                onChange={e => upd({ due_date: e.target.value })}
+                              />
                             </div>
-                            <Input className="h-8 font-mono text-xs" placeholder="rachunek" value={d.account_number} onChange={e => upd({ account_number: e.target.value })} />
+                            <Input
+                              className="h-8 font-mono text-xs"
+                              placeholder="rachunek"
+                              value={d.account_number}
+                              onChange={e => upd({ account_number: e.target.value })}
+                            />
                           </div>
                         )
                       })}
@@ -296,7 +389,8 @@ export default function OfficeObligationsPage() {
         </div>
       )}
       <p className="text-xs text-muted-foreground">
-        Okres {monthLabel(period)}: podatki i składki za ten miesiąc płaci się w następnym. Zapłatę rozpoznajemy z wyciągów (Zobowiązania podatkowe), a klient może też kliknąć „Zapłaciłem”.
+        Okres {monthLabel(period)}: podatki i składki za ten miesiąc płaci się w następnym. Zapłatę rozpoznajemy z
+        wyciągów („Wyślij podatki klientowi”), a klient może też kliknąć „Zapłacone”.
       </p>
 
       <Dialog open={confirmOpen} onOpenChange={setConfirmOpen}>
@@ -304,7 +398,8 @@ export default function OfficeObligationsPage() {
           <DialogHeader>
             <DialogTitle>Wysłać kwoty za {monthLabelLower(period)}?</DialogTitle>
             <DialogDescription>
-              {toSend.length} {toSend.length === 1 ? 'klient dostanie' : 'klientów dostanie'} powiadomienie w aplikacji z kwotami, terminami i rachunkami. Miesiąc przejdzie w status „Podatki do zapłaty”.
+              {toSend.length} {toSend.length === 1 ? 'klient dostanie' : 'klientów dostanie'} powiadomienie w aplikacji
+              z kwotami, terminami i rachunkami. Miesiąc przejdzie w status „Podatki do zapłaty”.
             </DialogDescription>
           </DialogHeader>
           <ul className="max-h-60 space-y-1 overflow-y-auto text-sm">

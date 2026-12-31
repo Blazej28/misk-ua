@@ -1,5 +1,6 @@
 'use client'
 
+import { APP_LOCALE } from '@/lib/country'
 import { useState, useEffect, useCallback } from 'react'
 import { useApp } from '@/lib/context'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -8,7 +9,15 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Badge } from '@/components/ui/badge'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from '@/components/ui/dialog'
 import { Copy, Plus, Link2, Users, Trash2, Check, Building2, UserPlus, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { InfoTip } from '@/components/personal/info-tip'
@@ -45,7 +54,7 @@ const formatDate = (value?: string | null): string => {
   if (!value) return 'Brak daty'
   const date = new Date(value)
   if (Number.isNaN(date.getTime())) return 'Brak daty'
-  return date.toLocaleDateString('pl-PL')
+  return date.toLocaleDateString(APP_LOCALE)
 }
 
 export default function MyLinkPage() {
@@ -112,7 +121,7 @@ export default function MyLinkPage() {
         setReferralCodes(prev => [...prev, data.code])
         setNewCodeName('')
         setIsCreateDialogOpen(false)
-        toast.success('Kod referral został utworzony')
+        toast.success('Link został utworzony')
       } else {
         toast.error('Nie udało się utworzyć kodu')
       }
@@ -176,7 +185,7 @@ export default function MyLinkPage() {
 
   const copyToClipboard = async (code: string) => {
     const link = `${REFERRAL_BASE_URL}/register?ref=${code}`
-    
+
     try {
       // Try modern Clipboard API first
       if (navigator.clipboard && window.isSecureContext) {
@@ -211,7 +220,12 @@ export default function MyLinkPage() {
   return (
     <div className="flex flex-col gap-6 p-6">
       <div>
-        <h1 className="text-2xl font-bold text-foreground">Mój link <InfoTip icon="help" label="Co tu widać?">Udostępnij link klientom - po rejestracji zostaną automatycznie przypisani do Ciebie jako głównej księgowej</InfoTip></h1>
+        <h1 className="text-2xl font-bold text-foreground">
+          Mój link{' '}
+          <InfoTip icon="help" label="Co tu widać?">
+            Udostępnij link klientom - po rejestracji zostaną automatycznie przypisani do Ciebie jako głównej księgowej
+          </InfoTip>
+        </h1>
       </div>
 
       {/* Referral Links Section */}
@@ -220,7 +234,7 @@ export default function MyLinkPage() {
           <div>
             <CardTitle className="flex items-center gap-2">
               <Link2 className="h-5 w-5" />
-              Moje linki referral
+              Linki dla klientów
             </CardTitle>
             <CardDescription>
               Klienci, którzy zarejestrują się przez te linki będą automatycznie przypisani do Ciebie
@@ -235,9 +249,10 @@ export default function MyLinkPage() {
             </DialogTrigger>
             <DialogContent>
               <DialogHeader>
-                <DialogTitle>Utwórz nowy link referral</DialogTitle>
+                <DialogTitle>Nowy link dla klientów</DialogTitle>
                 <DialogDescription>
-                  Nadaj nazwę linkowi, żeby łatwo go rozpoznać (np. &quot;Kampania Facebook&quot;, &quot;Strona WWW&quot;)
+                  Nadaj nazwę linkowi, żeby łatwo go rozpoznać (np. &quot;Kampania Facebook&quot;, &quot;Strona
+                  WWW&quot;)
                 </DialogDescription>
               </DialogHeader>
               <div className="grid gap-4 py-4">
@@ -247,7 +262,7 @@ export default function MyLinkPage() {
                     id="name"
                     placeholder="np. Link główny, Kampania 2024..."
                     value={newCodeName}
-                    onChange={(e) => setNewCodeName(e.target.value)}
+                    onChange={e => setNewCodeName(e.target.value)}
                   />
                 </div>
               </div>
@@ -267,7 +282,7 @@ export default function MyLinkPage() {
             <div className="text-center py-8 text-muted-foreground">Ładowanie...</div>
           ) : referralCodes.length === 0 ? (
             <div className="text-center py-8 text-muted-foreground">
-              Nie masz jeszcze żadnych linków referral. Kliknij &quot;Nowy link&quot;, żeby utworzyć pierwszy.
+              Nie masz jeszcze żadnych linków. Kliknij &quot;Nowy link&quot;, żeby utworzyć pierwszy.
             </div>
           ) : (
             <Table>
@@ -281,7 +296,7 @@ export default function MyLinkPage() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {referralCodes.map((code) => (
+                {referralCodes.map(code => (
                   <TableRow key={code.id}>
                     <TableCell className="font-medium">{code.name || 'Link główny'}</TableCell>
                     <TableCell>
@@ -300,29 +315,19 @@ export default function MyLinkPage() {
                     </TableCell>
                     <TableCell>
                       {code.is_active ? (
-                        <Badge variant="default" className="bg-green-500">Aktywny</Badge>
+                        <Badge variant="default" className="bg-green-500">
+                          Aktywny
+                        </Badge>
                       ) : (
                         <Badge variant="secondary">Nieaktywny</Badge>
                       )}
                     </TableCell>
                     <TableCell className="text-right">
                       <div className="flex items-center justify-end gap-2">
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => copyToClipboard(code.code)}
-                        >
-                          {copiedCode === code.code ? (
-                            <Check className="h-4 w-4" />
-                          ) : (
-                            <Copy className="h-4 w-4" />
-                          )}
+                        <Button variant="outline" size="sm" onClick={() => copyToClipboard(code.code)}>
+                          {copiedCode === code.code ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
                         </Button>
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => handleDeleteCode(code.id)}
-                        >
+                        <Button aria-label="Usuń" variant="outline" size="sm" onClick={() => handleDeleteCode(code.id)}>
                           <Trash2 className="h-4 w-4" />
                         </Button>
                       </div>
@@ -342,9 +347,7 @@ export default function MyLinkPage() {
             <Users className="h-5 w-5" />
             Moi klienci ({clients.length})
           </CardTitle>
-          <CardDescription>
-            Klienci, którzy zarejestrowali się przez Twoje linki referral
-          </CardDescription>
+          <CardDescription>Klienci, którzy zarejestrowali się przez Twoje linki</CardDescription>
         </CardHeader>
         <CardContent>
           {clients.length === 0 ? (
@@ -362,14 +365,14 @@ export default function MyLinkPage() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {clients.map((client) => (
+                {clients.map(client => (
                   <TableRow key={client.id}>
                     <TableCell className="font-medium">{client.name}</TableCell>
                     <TableCell>{client.email}</TableCell>
                     <TableCell>
                       {client.companies && client.companies.length > 0 ? (
                         <div className="flex flex-wrap gap-1">
-                          {client.companies.map((company) => (
+                          {client.companies.map(company => (
                             <Badge key={company.id} variant="outline">
                               {company.name}
                             </Badge>
@@ -379,9 +382,7 @@ export default function MyLinkPage() {
                         <span className="text-muted-foreground">Brak firm</span>
                       )}
                     </TableCell>
-                    <TableCell>
-                      {formatDate(client.created_at)}
-                    </TableCell>
+                    <TableCell>{formatDate(client.created_at)}</TableCell>
                   </TableRow>
                 ))}
               </TableBody>
@@ -414,7 +415,7 @@ export default function MyLinkPage() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {unassignedCompanies.map((company) => (
+                {unassignedCompanies.map(company => (
                   <TableRow key={company.id}>
                     <TableCell className="font-medium">{company.name}</TableCell>
                     <TableCell>{company.nip || 'Brak'}</TableCell>
@@ -426,9 +427,7 @@ export default function MyLinkPage() {
                         )}
                       </div>
                     </TableCell>
-                    <TableCell>
-                      {formatDate(company.created_at)}
-                    </TableCell>
+                    <TableCell>{formatDate(company.created_at)}</TableCell>
                     <TableCell className="text-right">
                       <Button
                         size="sm"

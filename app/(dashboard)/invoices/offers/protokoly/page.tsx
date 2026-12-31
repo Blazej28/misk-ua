@@ -11,14 +11,17 @@ import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent } from '@/components/ui/card'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { api } from '@/components/invoicing/api'
+import { api } from '@/lib/http/client'
 import { ListHeader } from '@/components/invoicing/list-layout'
 import { matchesSearch } from '@/lib/search-text'
 import { vehicleLabel } from '@/lib/invoicing/offers'
 import { PROTOCOL_STATUS_LABEL, type WorkProtocol } from '@/lib/invoicing/work-protocols'
 import { useUrlState } from '@/lib/use-url-state'
 
-type Row = Pick<WorkProtocol, 'id' | 'offer_id' | 'number' | 'status' | 'work_date' | 'buyer_name' | 'vehicle' | 'photos' | 'works'>
+type Row = Pick<
+  WorkProtocol,
+  'id' | 'offer_id' | 'number' | 'status' | 'work_date' | 'buyer_name' | 'vehicle' | 'photos' | 'works'
+>
 const pl = (iso: string) => iso.split('-').reverse().join('.')
 
 export default function ProtocolsPage() {
@@ -40,14 +43,23 @@ export default function ProtocolsPage() {
   }, [companyId])
 
   const shown = useMemo(
-    () => (rows ?? []).filter(r => matchesSearch([r.number, r.buyer_name, r.vehicle?.registration, r.vehicle?.vin, r.vehicle?.make, r.vehicle?.model], q)),
+    () =>
+      (rows ?? []).filter(r =>
+        matchesSearch(
+          [r.number, r.buyer_name, r.vehicle?.registration, r.vehicle?.vin, r.vehicle?.make, r.vehicle?.model],
+          q,
+        ),
+      ),
     [rows, q],
   )
 
   const create = async () => {
     if (!companyId) return
     try {
-      const r = await api<{ id: string }>('/api/invoicing/work-protocols', { method: 'POST', body: JSON.stringify({ company_id: companyId }) })
+      const r = await api<{ id: string }>('/api/invoicing/work-protocols', {
+        method: 'POST',
+        body: JSON.stringify({ company_id: companyId }),
+      })
       router.push(`/invoices/offers/protokoly/${r.id}`)
     } catch (e) {
       toast.error((e as Error).message)
@@ -74,7 +86,12 @@ export default function ProtocolsPage() {
       />
       <div className="relative max-w-sm">
         <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-        <Input className="pl-8" placeholder="Szukaj: numer, klient, rejestracja, VIN" value={q} onChange={e => setQ(e.target.value)} />
+        <Input
+          className="pl-8"
+          placeholder="Szukaj: numer, klient, rejestracja, VIN"
+          value={q}
+          onChange={e => setQ(e.target.value)}
+        />
       </div>
       {!rows ? (
         <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
@@ -101,7 +118,11 @@ export default function ProtocolsPage() {
               </TableHeader>
               <TableBody>
                 {shown.map(r => (
-                  <TableRow key={r.id} className="cursor-pointer" onClick={() => router.push(`/invoices/offers/protokoly/${r.id}`)}>
+                  <TableRow
+                    key={r.id}
+                    className="cursor-pointer"
+                    onClick={() => router.push(`/invoices/offers/protokoly/${r.id}`)}
+                  >
                     <TableCell className="whitespace-nowrap font-medium">{r.number}</TableCell>
                     <TableCell className="whitespace-nowrap">{pl(r.work_date)}</TableCell>
                     <TableCell className="max-w-[14rem] truncate">{r.buyer_name}</TableCell>
@@ -115,7 +136,9 @@ export default function ProtocolsPage() {
                       </span>
                     </TableCell>
                     <TableCell>
-                      <Badge variant={r.status === 'done' ? 'default' : 'secondary'}>{PROTOCOL_STATUS_LABEL[r.status]}</Badge>
+                      <Badge variant={r.status === 'done' ? 'default' : 'secondary'}>
+                        {PROTOCOL_STATUS_LABEL[r.status]}
+                      </Badge>
                     </TableCell>
                   </TableRow>
                 ))}

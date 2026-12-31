@@ -9,11 +9,20 @@ import { createServiceRoleClient } from '@/lib/supabase/server'
  */
 export type TransferKind = 'original' | 'preview'
 
-export async function recordFileTransfer(companyId: string | null | undefined, kind: TransferKind, bytes: number): Promise<void> {
+export async function recordFileTransfer(
+  companyId: string | null | undefined,
+  kind: TransferKind,
+  bytes: number,
+): Promise<void> {
   if (!companyId || !(bytes > 0)) return
   try {
-    const { error } = await createServiceRoleClient().rpc('record_file_transfer', { p_company: companyId, p_kind: kind, p_bytes: Math.round(bytes) })
-    if (error && !/does not exist|Could not find the function|schema cache/i.test(error.message)) console.error('[files] transfer log error:', error.message)
+    const { error } = await createServiceRoleClient().rpc('record_file_transfer', {
+      p_company: companyId,
+      p_kind: kind,
+      p_bytes: Math.round(bytes),
+    })
+    if (error && !/does not exist|Could not find the function|schema cache/i.test(error.message))
+      console.error('[files] transfer log error:', error.message)
   } catch (e) {
     console.error('[files] transfer log error:', (e as Error).message)
   }

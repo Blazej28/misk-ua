@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server'
+import { safeErrorStatus, safeErrorText } from '@/lib/security/safe-error'
 import { isMissingTable } from '@/lib/db-missing'
 import { UI } from './posting-texts'
 
@@ -6,5 +7,5 @@ import { UI } from './posting-texts'
 export function postingDbError(err: { code?: string; message?: string }) {
   if (isMissingTable(err) || /column .* does not exist/i.test(err.message ?? ''))
     return NextResponse.json({ error: UI.missingTable, missing: true }, { status: 503 })
-  return NextResponse.json({ error: err.message }, { status: 500 })
+  return NextResponse.json({ error: safeErrorText(err.message) }, { status: safeErrorStatus(err.message) })
 }

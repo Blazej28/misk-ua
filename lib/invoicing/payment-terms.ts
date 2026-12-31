@@ -87,7 +87,11 @@ export function dueDateByRule(issueDate: string, rule: PaymentRule): string {
  * Klucz kontrahenta – ten sam co na liście Kontrahenci i w kartotece (/invoices/contractors/[klucz]):
  * nip:cyfry, gdy jest NIP/DIČ; tax:…, gdy tylko inny identyfikator; name:…, gdy sama nazwa.
  */
-export function contractorKey(nip: string | null | undefined, taxId: string | null | undefined, name: string | null | undefined): string | null {
+export function contractorKey(
+  nip: string | null | undefined,
+  taxId: string | null | undefined,
+  name: string | null | undefined,
+): string | null {
   const digits = nip ? String(nip).replace(/\D/g, '') : ''
   if (digits) return `nip:${digits}`
   if (taxId && String(taxId).trim()) return `tax:${String(taxId).trim()}`

@@ -14,22 +14,46 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Textarea } from '@/components/ui/textarea'
 import { StickyXScroll } from '@/components/ui/sticky-x-scroll'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { ExternalLink, FileText, Loader2, MoreHorizontal, RefreshCw, Search, Sparkles } from 'lucide-react'
 import { FlowStatusBadge, postFlowStatus } from '@/components/documents/flow-status'
 import { FLOW_STATUSES, type FlowItem, type FlowSource, type FlowStatus } from '@/lib/documents/flow'
-import { FLOW_CURRENCY, FLOW_LOCALE, FLOW_SOURCE_LABELS, FLOW_STATUS_LABELS, FLOW_TEXTS, E_INVOICE_SYSTEM, MANUAL_E_INVOICE_BOOKING, purchaseInvoiceHref } from '@/lib/documents/flow-texts'
+import {
+  FLOW_CURRENCY,
+  FLOW_LOCALE,
+  FLOW_SOURCE_LABELS,
+  FLOW_STATUS_LABELS,
+  FLOW_TEXTS,
+  E_INVOICE_SYSTEM,
+  MANUAL_E_INVOICE_BOOKING,
+  purchaseInvoiceHref,
+} from '@/lib/documents/flow-texts'
 import { formatDate } from '@/lib/utils'
 
 type Counts = Record<FlowStatus, number> & { open: number; all: number }
 type Filter = 'open' | 'all' | FlowStatus
 
-const SOURCES: FlowSource[] = ['upload', 'whatsapp', 'email', ...(E_INVOICE_SYSTEM ? (['ksef'] as FlowSource[]) : []), 'other']
+const SOURCES: FlowSource[] = [
+  'upload',
+  'whatsapp',
+  'email',
+  ...(E_INVOICE_SYSTEM ? (['ksef'] as FlowSource[]) : []),
+  'other',
+]
 
 const money = (v: number | null, cur: string | null) =>
-  v === null ? '—' : `${v.toLocaleString(FLOW_LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${cur || FLOW_CURRENCY}`
+  v === null
+    ? '—'
+    : `${v.toLocaleString(FLOW_LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${cur || FLOW_CURRENCY}`
 
 /**
  * „Wszystkie dokumenty” (panel księgowej): dokumenty klientów z panelu WWW, WhatsApp, e-maila i faktury
@@ -111,8 +135,14 @@ function AllDocumentsView() {
     if (!targets.length) return
     setBusy(true)
     try {
-      const j = await postFlowStatus(targets.map(t => ({ kind: t.kind, id: t.id })), status, note)
-      toast.success(`${FLOW_TEXTS.saved}: ${FLOW_STATUS_LABELS[status]}${targets.length > 1 ? ` (${j.updated ?? 0})` : ''}`)
+      const j = await postFlowStatus(
+        targets.map(t => ({ kind: t.kind, id: t.id })),
+        status,
+        note,
+      )
+      toast.success(
+        `${FLOW_TEXTS.saved}: ${FLOW_STATUS_LABELS[status]}${targets.length > 1 ? ` (${j.updated ?? 0})` : ''}`,
+      )
       await load()
     } catch (e) {
       toast.error((e as Error).message)
@@ -121,7 +151,7 @@ function AllDocumentsView() {
     }
   }
 
-  // ⋯ → „Przeanalizuj ponownie (AI)”: nowy odczyt pliku (rodzaj, kwoty; faktura → Zakupy)
+  // ⋯ → „Przeanalizuj ponownie (AI)”: nowy odczyt pliku (rodzaj, kwoty; lista płac → Kadry, faktura → Zakupy)
   const reanalyze = async (i: FlowItem) => {
     setBusy(true)
     const t = toast.loading(FLOW_TEXTS.reanalyzeBusy)
@@ -131,7 +161,10 @@ function AllDocumentsView() {
       toast.dismiss(t)
       if (!res.ok || !j.success) throw new Error(j.error || FLOW_TEXTS.reanalyzeError)
       if (j.read_failed) toast.error(FLOW_TEXTS.reanalyzeStillFailed, { duration: 10000 })
-      else toast.success(j.message || FLOW_TEXTS.reanalyzeDone, { duration: 9000 })
+      else
+        toast.success(j.message ? `${FLOW_TEXTS.reanalyzeDone}. ${j.message}` : FLOW_TEXTS.reanalyzeDone, {
+          duration: 9000,
+        })
       if (j.warning) toast.warning(j.warning, { duration: 12000 })
       await load()
     } catch (e) {
@@ -182,9 +215,15 @@ function AllDocumentsView() {
 
   const statusMenu = (targets: FlowItem[]) =>
     FLOW_STATUSES.filter(s => targets.length > 1 || s !== targets[0]?.status).map(s => {
-      const ksefBooked = !MANUAL_E_INVOICE_BOOKING && s === 'booked' && targets.some(t => t.kind === 'ksef' || t.ksef_invoice_id)
+      const ksefBooked =
+        !MANUAL_E_INVOICE_BOOKING && s === 'booked' && targets.some(t => t.kind === 'ksef' || t.ksef_invoice_id)
       return (
-        <DropdownMenuItem key={s} disabled={busy || !reviewer || ksefBooked} title={ksefBooked ? FLOW_TEXTS.bookedOnlyInBooks : undefined} onClick={() => ask(targets, s)}>
+        <DropdownMenuItem
+          key={s}
+          disabled={busy || !reviewer || ksefBooked}
+          title={ksefBooked ? FLOW_TEXTS.bookedOnlyInBooks : undefined}
+          onClick={() => ask(targets, s)}
+        >
           {FLOW_STATUS_LABELS[s]}
         </DropdownMenuItem>
       )
@@ -218,9 +257,18 @@ function AllDocumentsView() {
 
       <div className="flex flex-wrap gap-2">
         {tabs.map(t => (
-          <Button key={t.key} size="sm" variant={filter === t.key ? 'default' : 'outline'} onClick={() => setFilter(t.key)}>
+          <Button
+            key={t.key}
+            size="sm"
+            variant={filter === t.key ? 'default' : 'outline'}
+            onClick={() => setFilter(t.key)}
+          >
             {t.label}
-            {t.count !== undefined && <Badge variant="secondary" className="ml-2">{t.count}</Badge>}
+            {t.count !== undefined && (
+              <Badge variant="secondary" className="ml-2">
+                {t.count}
+              </Badge>
+            )}
           </Button>
         ))}
       </div>
@@ -228,7 +276,12 @@ function AllDocumentsView() {
       <div className="flex flex-col gap-2 sm:flex-row">
         <div className="relative flex-1">
           <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-          <Input className="pl-8" placeholder={FLOW_TEXTS.search} value={search} onChange={e => setSearch(e.target.value)} />
+          <Input
+            className="pl-8"
+            placeholder={FLOW_TEXTS.search}
+            value={search}
+            onChange={e => setSearch(e.target.value)}
+          />
         </div>
         <Select value={source} onValueChange={setSource}>
           <SelectTrigger className="w-[200px]">
@@ -265,112 +318,126 @@ function AllDocumentsView() {
           <CardContent className="p-0">
             {/* Jedno przewijanie strony; poziomy pasek przyklejony do dołu ekranu */}
             <StickyXScroll>
-            <Table containerClassName="overflow-visible">
-              <TableHeader>
-                <TableRow>
-                  {reviewer && (
-                    <TableHead className="w-8">
-                      <Checkbox
-                        checked={shown.length > 0 && selectedItems.length === shown.length}
-                        onCheckedChange={v => setSelected(v ? new Set(shown.map(keyOf)) : new Set())}
-                      />
-                    </TableHead>
-                  )}
-                  <TableHead>{FLOW_TEXTS.colDate}</TableHead>
-                  {scope === 'mine' && <TableHead>{FLOW_TEXTS.colCompany}</TableHead>}
-                  <TableHead>{FLOW_TEXTS.colDocument}</TableHead>
-                  <TableHead>{FLOW_TEXTS.colSource}</TableHead>
-                  <TableHead className="text-right">{FLOW_TEXTS.colAmount}</TableHead>
-                  <TableHead>{FLOW_TEXTS.colStatus}</TableHead>
-                  <TableHead className="w-10" />
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {loading ? (
+              <Table containerClassName="overflow-visible">
+                <TableHeader>
                   <TableRow>
-                    <TableCell colSpan={8} className="py-10 text-center">
-                      <Loader2 className="mx-auto h-5 w-5 animate-spin text-muted-foreground" />
-                    </TableCell>
+                    {reviewer && (
+                      <TableHead className="w-8">
+                        <Checkbox
+                          aria-label="Zaznacz wszystkie dokumenty"
+                          checked={shown.length > 0 && selectedItems.length === shown.length}
+                          onCheckedChange={v => setSelected(v ? new Set(shown.map(keyOf)) : new Set())}
+                        />
+                      </TableHead>
+                    )}
+                    <TableHead>{FLOW_TEXTS.colDate}</TableHead>
+                    {scope === 'mine' && <TableHead>{FLOW_TEXTS.colCompany}</TableHead>}
+                    <TableHead>{FLOW_TEXTS.colDocument}</TableHead>
+                    <TableHead>{FLOW_TEXTS.colSource}</TableHead>
+                    <TableHead className="text-right">{FLOW_TEXTS.colAmount}</TableHead>
+                    <TableHead>{FLOW_TEXTS.colStatus}</TableHead>
+                    <TableHead className="w-10" />
                   </TableRow>
-                ) : shown.length === 0 ? (
-                  <TableRow>
-                    <TableCell colSpan={8} className="py-10 text-center text-muted-foreground">
-                      {FLOW_TEXTS.empty}
-                    </TableCell>
-                  </TableRow>
-                ) : (
-                  shown.map(i => (
-                    <TableRow key={keyOf(i)}>
-                      {reviewer && (
-                        <TableCell>
-                          <Checkbox checked={selected.has(keyOf(i))} onCheckedChange={() => toggle(i)} />
-                        </TableCell>
-                      )}
-                      <TableCell className="whitespace-nowrap text-sm">{i.created_at ? formatDate(i.created_at) : '—'}</TableCell>
-                      {scope === 'mine' && <TableCell className="text-sm">{i.company_name ?? '—'}</TableCell>}
-                      <TableCell className="max-w-[360px]">
-                        <div className="flex items-start gap-2">
-                          <FileText className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
-                          <div className="min-w-0">
-                            <p className="truncate font-medium" title={i.name}>
-                              {i.name}
-                            </p>
-                            {i.status_note && (i.status === 'to_clarify' || i.status === 'to_verify') && (
-                              <p className="line-clamp-2 text-xs text-muted-foreground">
-                                {i.status === 'to_clarify' ? FLOW_TEXTS.noteFromAccountant : FLOW_TEXTS.answerFromClient}: {i.status_note}
-                              </p>
-                            )}
-                          </div>
-                        </div>
-                      </TableCell>
-                      <TableCell>
-                        <Badge variant="outline">{FLOW_SOURCE_LABELS[i.source]}</Badge>
-                      </TableCell>
-                      <TableCell className="whitespace-nowrap text-right text-sm">{money(i.amount, i.currency)}</TableCell>
-                      <TableCell>
-                        <FlowStatusBadge status={i.status} />
-                      </TableCell>
-                      <TableCell>
-                        <DropdownMenu>
-                          <DropdownMenuTrigger asChild>
-                            <Button variant="ghost" size="icon">
-                              <MoreHorizontal className="h-4 w-4" />
-                            </Button>
-                          </DropdownMenuTrigger>
-                          <DropdownMenuContent align="end">
-                            {i.file_url && (
-                              <DropdownMenuItem asChild>
-                                <a href={i.file_url} target="_blank" rel="noreferrer">
-                                  <ExternalLink className="mr-2 h-4 w-4" /> {FLOW_TEXTS.openFile}
-                                </a>
-                              </DropdownMenuItem>
-                            )}
-                            {i.kind === 'document' && (
-                              <DropdownMenuItem asChild>
-                                <Link href={`/client/documents?doc=${i.id}`}>{FLOW_TEXTS.open}</Link>
-                              </DropdownMenuItem>
-                            )}
-                            {i.kind === 'document' && i.file_url && (
-                              <DropdownMenuItem disabled={busy} onClick={() => reanalyze(i)}>
-                                <Sparkles className="mr-2 h-4 w-4" /> {FLOW_TEXTS.reanalyze}
-                              </DropdownMenuItem>
-                            )}
-                            {i.ksef_invoice_id && (
-                              <DropdownMenuItem asChild>
-                                <Link href={purchaseInvoiceHref(i.ksef_invoice_id)}>{FLOW_TEXTS.openInvoice}</Link>
-                              </DropdownMenuItem>
-                            )}
-                            <DropdownMenuSeparator />
-                            <DropdownMenuLabel>{reviewer ? FLOW_TEXTS.setStatus : FLOW_TEXTS.onlyAccountant}</DropdownMenuLabel>
-                            {reviewer && statusMenu([i])}
-                          </DropdownMenuContent>
-                        </DropdownMenu>
+                </TableHeader>
+                <TableBody>
+                  {loading ? (
+                    <TableRow>
+                      <TableCell colSpan={8} className="py-10 text-center">
+                        <Loader2 className="mx-auto h-5 w-5 animate-spin text-muted-foreground" />
                       </TableCell>
                     </TableRow>
-                  ))
-                )}
-              </TableBody>
-            </Table>
+                  ) : shown.length === 0 ? (
+                    <TableRow>
+                      <TableCell colSpan={8} className="py-10 text-center text-muted-foreground">
+                        {FLOW_TEXTS.empty}
+                      </TableCell>
+                    </TableRow>
+                  ) : (
+                    shown.map(i => (
+                      <TableRow key={keyOf(i)}>
+                        {reviewer && (
+                          <TableCell>
+                            <Checkbox
+                              aria-label={`Zaznacz dokument ${i.name}`}
+                              checked={selected.has(keyOf(i))}
+                              onCheckedChange={() => toggle(i)}
+                            />
+                          </TableCell>
+                        )}
+                        <TableCell className="whitespace-nowrap text-sm">
+                          {i.created_at ? formatDate(i.created_at) : '—'}
+                        </TableCell>
+                        {scope === 'mine' && <TableCell className="text-sm">{i.company_name ?? '—'}</TableCell>}
+                        <TableCell className="max-w-[360px]">
+                          <div className="flex items-start gap-2">
+                            <FileText className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
+                            <div className="min-w-0">
+                              <p className="truncate font-medium" title={i.name}>
+                                {i.name}
+                              </p>
+                              {i.status_note && (i.status === 'to_clarify' || i.status === 'to_verify') && (
+                                <p className="line-clamp-2 text-xs text-muted-foreground">
+                                  {i.status === 'to_clarify'
+                                    ? FLOW_TEXTS.noteFromAccountant
+                                    : FLOW_TEXTS.answerFromClient}
+                                  : {i.status_note}
+                                </p>
+                              )}
+                            </div>
+                          </div>
+                        </TableCell>
+                        <TableCell>
+                          <Badge variant="outline">{FLOW_SOURCE_LABELS[i.source]}</Badge>
+                        </TableCell>
+                        <TableCell className="whitespace-nowrap text-right text-sm">
+                          {money(i.amount, i.currency)}
+                        </TableCell>
+                        <TableCell>
+                          <FlowStatusBadge status={i.status} />
+                        </TableCell>
+                        <TableCell>
+                          <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                              <Button aria-label="Więcej opcji" variant="ghost" size="icon">
+                                <MoreHorizontal className="h-4 w-4" />
+                              </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end">
+                              {i.file_url && (
+                                <DropdownMenuItem asChild>
+                                  <a href={i.file_url} target="_blank" rel="noreferrer">
+                                    <ExternalLink className="mr-2 h-4 w-4" /> {FLOW_TEXTS.openFile}
+                                  </a>
+                                </DropdownMenuItem>
+                              )}
+                              {i.kind === 'document' && (
+                                <DropdownMenuItem asChild>
+                                  <Link href={`/client/documents?doc=${i.id}`}>{FLOW_TEXTS.open}</Link>
+                                </DropdownMenuItem>
+                              )}
+                              {i.kind === 'document' && i.file_url && (
+                                <DropdownMenuItem disabled={busy} onClick={() => reanalyze(i)}>
+                                  <Sparkles className="mr-2 h-4 w-4" /> {FLOW_TEXTS.reanalyze}
+                                </DropdownMenuItem>
+                              )}
+                              {i.ksef_invoice_id && (
+                                <DropdownMenuItem asChild>
+                                  <Link href={purchaseInvoiceHref(i.ksef_invoice_id)}>{FLOW_TEXTS.openInvoice}</Link>
+                                </DropdownMenuItem>
+                              )}
+                              <DropdownMenuSeparator />
+                              <DropdownMenuLabel>
+                                {reviewer ? FLOW_TEXTS.setStatus : FLOW_TEXTS.onlyAccountant}
+                              </DropdownMenuLabel>
+                              {reviewer && statusMenu([i])}
+                            </DropdownMenuContent>
+                          </DropdownMenu>
+                        </TableCell>
+                      </TableRow>
+                    ))
+                  )}
+                </TableBody>
+              </Table>
             </StickyXScroll>
           </CardContent>
         </Card>
@@ -383,7 +450,12 @@ function AllDocumentsView() {
             <DialogTitle>{FLOW_TEXTS.clarifyTitle}</DialogTitle>
           </DialogHeader>
           <p className="text-sm text-muted-foreground">{FLOW_TEXTS.clarifyPrompt}</p>
-          <Textarea value={clarifyNote} maxLength={2000} placeholder={FLOW_TEXTS.clarifyPlaceholder} onChange={e => setClarifyNote(e.target.value)} />
+          <Textarea
+            value={clarifyNote}
+            maxLength={2000}
+            placeholder={FLOW_TEXTS.clarifyPlaceholder}
+            onChange={e => setClarifyNote(e.target.value)}
+          />
           <DialogFooter>
             <Button variant="outline" onClick={() => setClarify(null)}>
               {FLOW_TEXTS.cancel}

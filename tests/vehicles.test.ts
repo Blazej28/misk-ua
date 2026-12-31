@@ -1,7 +1,24 @@
 import { describe, expect, it } from 'vitest'
-import { consumption, findRegistrationInText, formatRegistration, inspectionState, looksLikeFuelMessage, matchVehicle, normalizeRegistration, oilStatus } from '@/lib/vehicles/core'
+import {
+  consumption,
+  findRegistrationInText,
+  formatRegistration,
+  inspectionState,
+  looksLikeFuelMessage,
+  matchVehicle,
+  normalizeRegistration,
+  oilStatus,
+} from '@/lib/vehicles/core'
 
-const ev = (id: string, odometer: number, liters: number, full = true) => ({ id, kind: 'fuel' as const, status: 'done' as const, event_date: '2026-11-01', odometer, liters, full_tank: full })
+const ev = (id: string, odometer: number, liters: number, full = true) => ({
+  id,
+  kind: 'fuel' as const,
+  status: 'done' as const,
+  event_date: '2026-11-01',
+  odometer,
+  liters,
+  full_tank: full,
+})
 
 describe('rejestracja', () => {
   it('normalizuje i formatuje', () => {
@@ -33,13 +50,20 @@ describe('spalanie do pełna', () => {
 })
 
 describe('olej i przegląd', () => {
-  const v = { last_oil_change_km: 100000, last_oil_change_date: '2026-01-10', oil_interval_km: 15000, oil_interval_months: 12 }
+  const v = {
+    last_oil_change_km: 100000,
+    last_oil_change_date: '2026-01-10',
+    oil_interval_km: 15000,
+    oil_interval_months: 12,
+  }
   it('ok, wkrótce, po terminie', () => {
     expect(oilStatus(v, 105000, '2026-06-01').state).toBe('ok')
     expect(oilStatus(v, 114200, '2026-06-01').state).toBe('soon')
     expect(oilStatus(v, 115100, '2026-06-01').state).toBe('overdue')
     expect(oilStatus(v, 101000, '2027-01-11').state).toBe('overdue')
-    expect(oilStatus({ ...v, last_oil_change_km: null, last_oil_change_date: null }, 1, '2026-01-01').state).toBe('unknown')
+    expect(oilStatus({ ...v, last_oil_change_km: null, last_oil_change_date: null }, 1, '2026-01-01').state).toBe(
+      'unknown',
+    )
   })
   it('przegląd', () => {
     expect(inspectionState('2026-12-01', '2026-11-23').state).toBe('soon')
@@ -70,15 +94,47 @@ import { vehicleCosts } from '@/lib/vehicles/costs'
 
 describe('koszty auta', () => {
   it('nie liczy dwa razy faktury powiązanej z tankowaniem', () => {
-    const r = vehicleCosts({
-      events: [{ id: 'e1', kind: 'fuel', status: 'done', event_date: '2026-11-02', amount: 300, currency: 'UAH', station: 'Orlen', notes: null, document_id: null, ksef_invoice_id: 'k1' }],
-      ksef: [
-        { id: 'k1', issue_date: '2026-11-02', seller_name: 'ORLEN S.A.', invoice_number: 'F1', gross_amount: 300, currency: 'UAH' },
-        { id: 'k2', issue_date: '2026-11-05', seller_name: 'Wulkanizacja Kowalski', invoice_number: 'F2', gross_amount: 400, currency: 'UAH' },
-      ],
-      documents: [],
-      policies: [{ id: 'p1', start_date: '2026-03-01', policy_number: 'OC1', insurer_name: 'PZU', premium_amount: 1200 }],
-    }, { from: '2026-01-01', to: '2026-12-31' })
+    const r = vehicleCosts(
+      {
+        events: [
+          {
+            id: 'e1',
+            kind: 'fuel',
+            status: 'done',
+            event_date: '2026-11-02',
+            amount: 300,
+            currency: 'UAH',
+            station: 'Orlen',
+            notes: null,
+            document_id: null,
+            ksef_invoice_id: 'k1',
+          },
+        ],
+        ksef: [
+          {
+            id: 'k1',
+            issue_date: '2026-11-02',
+            seller_name: 'ORLEN S.A.',
+            invoice_number: 'F1',
+            gross_amount: 300,
+            currency: 'UAH',
+          },
+          {
+            id: 'k2',
+            issue_date: '2026-11-05',
+            seller_name: 'Wulkanizacja Kowalski',
+            invoice_number: 'F2',
+            gross_amount: 400,
+            currency: 'UAH',
+          },
+        ],
+        documents: [],
+        policies: [
+          { id: 'p1', start_date: '2026-03-01', policy_number: 'OC1', insurer_name: 'PZU', premium_amount: 1200 },
+        ],
+      },
+      { from: '2026-01-01', to: '2026-12-31' },
+    )
     expect(r.totals).toEqual({ fuel: 300, service: 0, tires: 400, insurance: 1200, leasing: 0, other: 0 })
     expect(r.total).toBe(1900)
   })

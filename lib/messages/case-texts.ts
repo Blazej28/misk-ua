@@ -1,7 +1,8 @@
 /**
- * Teksty spraw w Wiadomościach (statusy, przyciski, wiadomości systemowe i WhatsApp) – wersja ukraińska.
+ * Teksty spraw w Wiadomościach (statusy, przyciski, wiadomości systemowe i WhatsApp).
  * Jedyny plik różniący się między PL / SK / UA – reszta kodu spraw jest wspólna.
  */
+import { APP_LOCALE } from '@/lib/country'
 import type { AuthorKind, CaseChannel, CaseStatus } from './case-core'
 
 export const CASE_LOCALE = 'uk-UA'
@@ -51,7 +52,8 @@ export const CASE_UI = {
   waWindowOpen: 'Відповідь піде клієнту у WhatsApp і залишиться в історії.',
   appReply: 'Відповідь клієнт побачить у панелі MiSK (Повідомлення) і в сповіщенні.',
   conflictTitle: 'У розмові з’явилося нове повідомлення',
-  conflictBody: 'Відколи ви відкрили розмову, написав клієнт, MiSKA або інший бухгалтер. Прочитайте його, перш ніж надсилати відповідь.',
+  conflictBody:
+    'Відколи ви відкрили розмову, написав клієнт, MiSKA або інший бухгалтер. Прочитайте його, перш ніж надсилати відповідь.',
   sendAnyway: 'Усе одно надіслати',
   delivery: {
     sent: 'WhatsApp: надіслано',
@@ -62,11 +64,12 @@ export const CASE_UI = {
   clientCaseInfo: (status: string) => `Статус вашого звернення: ${status}`,
 }
 
-/** Системні повідомлення в історії звернення. */
+/** Wiadomości systemowe zapisywane w historii sprawy. */
 export const CASE_SYSTEM = {
   forwardedByAi: 'MiSKA не мала певної відповіді й передала звернення бухгалтеру.',
   proposal: (p: string) => `Пропозиція відповіді MiSKA (перевірте перед надсиланням):\n${p}`,
-  takenOver: (name: string) => `${name} перейняв(ла) розмову. MiSKA не відповідає клієнту, доки розмову не повернуть або не закриють звернення.`,
+  takenOver: (name: string) =>
+    `${name} перейняв(ла) розмову. MiSKA не відповідає клієнту, доки розмову не повернуть або не закриють звернення.`,
   released: (name: string) => `${name} повернув(ла) розмову MiSKA.`,
   status: (name: string, status: string) => `${name} змінив(ла) статус звернення на «${status}».`,
   closed: (name: string) => `${name} закрив(ла) звернення.`,
@@ -74,20 +77,22 @@ export const CASE_SYSTEM = {
   answeredInAiCenter: 'Відповідь надіслано з Центру ШІ → Питання клієнтів.',
 }
 
-/** WhatsApp клієнту, коли розмову веде бухгалтер (MiSKA сама не відповідає). */
+/** WhatsApp do klienta, gdy księgowa prowadzi rozmowę (MiSKa nie odpowiada sama). */
 export const CASE_WA = {
   heldByAccountant: (company: string) =>
     `✉️ Вашим зверненням (${company}) зараз займається бухгалтер. Я передала йому повідомлення – відповідь надійде сюди у WhatsApp.`,
+  /** Nagłówek odpowiedzi księgowej wysłanej na WhatsApp */
   replyHeader: (sender: string, company: string | null) => `💬 ${sender}${company ? ` (${company})` : ''}:`,
   attachments: (n: number) => `📎 Вкладення: ${n} – дивіться в застосунку, вкладка «Повідомлення».`,
   senderFallback: 'Бухгалтер',
   templateSender: 'вашого бухгалтера',
 }
 
-/** Сповіщення для бухгалтера. */
+/** Powiadomienia dla księgowej. */
 export const CASE_NOTIFY = {
   newTitle: 'Нове звернення клієнта чекає на відповідь',
   newBody: (client: string, company: string, preview: string) => `${client} (${company}): «${preview}»`,
   overdueTitle: 'Не опрацьоване звернення клієнта',
-  overdueBody: (client: string, company: string, waited: string) => `${client} (${company}) чекає на відповідь ${waited}.`,
+  overdueBody: (client: string, company: string, waited: string) =>
+    `${client} (${company}) чекає на відповідь ${waited}.`,
 }

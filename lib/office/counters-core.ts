@@ -36,24 +36,91 @@ export interface CounterDef {
 }
 
 export const COUNTERS: CounterDef[] = [
-  { key: 'sales', label: 'Faktury sprzedaży', hint: 'Faktury wystawione w programie (bez szkiców i proform) i faktury sprzedaży z KSeF, wg daty wystawienia; ta sama faktura liczy się raz.', document: true },
-  { key: 'purchases', label: 'Faktury zakupu', hint: 'Faktury kosztowe z KSeF i ze zdjęć oraz papierowe faktury kosztowe dodane w dokumentach, wg daty wystawienia.', document: true },
-  { key: 'corrections', label: 'Korekty', hint: 'Faktury korygujące sprzedaży i zakupu (są też wliczone w faktury sprzedaży i zakupu).', document: false },
-  { key: 'other_docs', label: 'Inne dokumenty', hint: 'Pozostałe dokumenty klienta: paragony, umowy, polisy, pisma i skany dodane w miesiącu.', document: true },
-  { key: 'book_entries', label: 'Zapisy w księgach', hint: 'Wpisy w KPiR / ewidencji przychodów i zapisy w księdze głównej (pełna księgowość) w miesiącu.', document: false },
-  { key: 'bank', label: 'Operacje bankowe', hint: 'Operacje z wyciągów bankowych zaksięgowane w miesiącu.', document: false },
-  { key: 'cash_reports', label: 'Raporty kasy fiskalnej', hint: 'Raporty dobowe i miesięczne z kasy fiskalnej za miesiąc.', document: true },
-  { key: 'employees', label: 'Pracownicy (UoP)', hint: 'Aktywni pracownicy na umowę o pracę w kadrach klienta.', document: false },
-  { key: 'contractors', label: 'Zleceniobiorcy', hint: 'Osoby na umowach zlecenie / o dzieło z umową trwającą w miesiącu (ewidencja obecności).', document: false },
+  {
+    key: 'sales',
+    label: 'Faktury sprzedaży',
+    hint: 'Faktury wystawione w programie (bez szkiców i proform) i faktury sprzedaży z KSeF, wg daty wystawienia; ta sama faktura liczy się raz.',
+    document: true,
+  },
+  {
+    key: 'purchases',
+    label: 'Faktury zakupu',
+    hint: 'Faktury kosztowe z KSeF i ze zdjęć oraz papierowe faktury kosztowe dodane w dokumentach, wg daty wystawienia.',
+    document: true,
+  },
+  {
+    key: 'corrections',
+    label: 'Korekty',
+    hint: 'Faktury korygujące sprzedaży i zakupu (są też wliczone w faktury sprzedaży i zakupu).',
+    document: false,
+  },
+  {
+    key: 'other_docs',
+    label: 'Inne dokumenty',
+    hint: 'Pozostałe dokumenty klienta: paragony, umowy, polisy, pisma i skany dodane w miesiącu.',
+    document: true,
+  },
+  {
+    key: 'book_entries',
+    label: 'Zapisy w księgach',
+    hint: 'Wpisy w KPiR / ewidencji przychodów i zapisy w księdze głównej (pełna księgowość) w miesiącu.',
+    document: false,
+  },
+  {
+    key: 'bank',
+    label: 'Operacje bankowe',
+    hint: 'Operacje z wyciągów bankowych zaksięgowane w miesiącu.',
+    document: false,
+  },
+  {
+    key: 'cash_reports',
+    label: 'Raporty kasy fiskalnej',
+    hint: 'Raporty dobowe i miesięczne z kasy fiskalnej za miesiąc.',
+    document: true,
+  },
+  {
+    key: 'employees',
+    label: 'Pracownicy (UoP)',
+    hint: 'Aktywni pracownicy na umowę o pracę w kadrach klienta.',
+    document: false,
+  },
+  {
+    key: 'contractors',
+    label: 'Zleceniobiorcy',
+    hint: 'Osoby na umowach zlecenie / o dzieło z umową trwającą w miesiącu (ewidencja obecności).',
+    document: false,
+  },
   { key: 'payroll_lists', label: 'Listy płac', hint: 'Listy płac za okres w miesiącu.', document: false },
-  { key: 'zus_declarations', label: 'Deklaracje ZUS', hint: 'Deklaracje rozliczeniowe ZUS za miesiąc (DRA, RCA, RSA, RZA; wysłana paczka KEDU liczy się co najmniej jako jedna).', document: false },
-  { key: 'zus_registrations', label: 'Zgłoszenia ZUS', hint: 'Zgłoszenia i wyrejestrowania ZUS (ZUA, ZZA, ZWUA) przygotowane w miesiącu.', document: false },
+  {
+    key: 'zus_declarations',
+    label: 'Deklaracje ZUS',
+    hint: 'Deklaracje rozliczeniowe ZUS za miesiąc (DRA, RCA, RSA, RZA; wysłana paczka KEDU liczy się co najmniej jako jedna).',
+    document: false,
+  },
+  {
+    key: 'zus_registrations',
+    label: 'Zgłoszenia ZUS',
+    hint: 'Zgłoszenia i wyrejestrowania ZUS (ZUA, ZZA, ZWUA) przygotowane w miesiącu.',
+    document: false,
+  },
   { key: 'jpk', label: 'JPK_V7', hint: 'Pliki JPK_V7 (z deklaracją VAT) za miesiąc, z korektami.', document: false },
-  { key: 'tax_declarations', label: 'Deklaracje PIT/CIT', hint: 'Deklaracje i informacje podatkowe (PIT-11, PIT-4R, PIT-8AR) oraz zeznania roczne przygotowane w miesiącu.', document: false },
-  { key: 'fixed_assets', label: 'Środki trwałe', hint: 'Środki trwałe i wartości niematerialne w ewidencji, amortyzowane w miesiącu.', document: false },
+  {
+    key: 'tax_declarations',
+    label: 'Deklaracje PIT/CIT',
+    hint: 'Deklaracje i informacje podatkowe (PIT-11, PIT-4R, PIT-8AR) oraz zeznania roczne przygotowane w miesiącu.',
+    document: false,
+  },
+  {
+    key: 'fixed_assets',
+    label: 'Środki trwałe',
+    hint: 'Środki trwałe i wartości niematerialne w ewidencji, amortyzowane w miesiącu.',
+    document: false,
+  },
 ]
 
-export const COUNTER_LABEL: Record<CounterKey, string> = Object.fromEntries(COUNTERS.map(c => [c.key, c.label])) as Record<CounterKey, string>
+export const COUNTER_LABEL: Record<CounterKey, string> = Object.fromEntries(
+  COUNTERS.map(c => [c.key, c.label]),
+) as Record<CounterKey, string>
 
 export type Counts = Record<CounterKey, number>
 
@@ -68,7 +135,10 @@ export function sanitizeHidden(list: unknown): CounterKey[] {
 }
 
 /** Wiersze z bazy (firma, licznik, liczba) → liczniki każdej firmy; firmy bez dokumentów mają same zera. */
-export function countsByCompany(companyIds: string[], rows: { company_id: string; counter: string; n: number | string }[]): Record<string, Counts> {
+export function countsByCompany(
+  companyIds: string[],
+  rows: { company_id: string; counter: string; n: number | string }[],
+): Record<string, Counts> {
   const out: Record<string, Counts> = Object.fromEntries(companyIds.map(id => [id, emptyCounts()]))
   for (const r of rows) {
     const c = out[r.company_id]

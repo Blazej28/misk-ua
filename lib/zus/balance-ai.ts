@@ -1,7 +1,9 @@
 import { z } from 'zod'
+import { assertAiBudget } from '@/lib/ai/budget'
 import { generateText } from '@/lib/ai/private'
 import { recordAiTokens } from '@/lib/billing/usage'
 import { parseAmount } from './status'
+import { AI_MODELS } from '@/lib/ai/models'
 
 /**
  * Odczyt salda płatnika z wydruku / zrzutu ekranu eZUS („Stan rozliczeń”, „Informacja o stanie konta”,
@@ -11,7 +13,7 @@ import { parseAmount } from './status'
 export const ZUS_FILE_TYPES = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp']
 export const ZUS_FILE_MAX = 4 * 1024 * 1024
 
-const MODELS = [process.env.DOCUMENT_AI_MODEL, 'anthropic/claude-sonnet-5.5', 'anthropic/claude-haiku-5.5'].filter(
+const MODELS = [process.env.DOCUMENT_AI_MODEL, AI_MODELS.smart, AI_MODELS.fast].filter(
   (m, i, a): m is string => !!m && a.indexOf(m) === i,
 )
 
@@ -54,7 +56,16 @@ export function toBalanceRead(raw: unknown): BalanceRead | null {
   const p = AiOut.safeParse(raw)
   if (!p.success) return null
   const d = p.data
-  if (!d.is_zus) return { ok: false, note: 'To nie wygląda na dokument z ZUS (stan rozliczeń albo zaświadczenie).', as_of: null, payer_name: null, nip: null, arrears: null, overpayment: null }
+  if (!d.is_zus)
+    return {
+      ok: false,
+      note: 'To nie wygląda na dokument z ZUS (stan rozliczeń albo zaświadczenie).',
+      as_of: null,
+      payer_name: null,
+      nip: null,
+      arrears: null,
+      overpayment: null,
+    }
   return {
     ok: true,
     note: d.note?.slice(0, 300) ?? '',
@@ -66,10 +77,15 @@ export function toBalanceRead(raw: unknown): BalanceRead | null {
   }
 }
 
-export async function readZusBalanceFile(opts: { bytes: Uint8Array; mime: string; companyId: string }): Promise<BalanceRead> {
+export async function readZusBalanceFile(opts: {
+  bytes: Uint8Array
+  mime: string
+  companyId: string
+}): Promise<BalanceRead> {
   const isPdf = opts.mime === 'application/pdf'
   for (const model of MODELS) {
     try {
+      await assertAiBudget(opts.companyId)
       const { text, usage } = await generateText({
         model,
         abortSignal: AbortSignal.timeout(50_000),
@@ -78,7 +94,9 @@ export async function readZusBalanceFile(opts: { bytes: Uint8Array; mime: string
           {
             role: 'user',
             content: [
-              isPdf ? { type: 'file', data: opts.bytes, mediaType: 'application/pdf' } : { type: 'image', image: opts.bytes, mediaType: opts.mime },
+              isPdf
+                ? { type: 'file', data: opts.bytes, mediaType: 'application/pdf' }
+                : { type: 'image', image: opts.bytes, mediaType: opts.mime },
               { type: 'text', text: PROMPT },
             ],
           },
@@ -92,5 +110,13 @@ export async function readZusBalanceFile(opts: { bytes: Uint8Array; mime: string
       console.error('[zus-balance]', model, e instanceof Error ? e.message : e)
     }
   }
-  return { ok: false, note: 'Nie udało się odczytać dokumentu. Wgraj wyraźniejszy wydruk albo wpisz saldo ręcznie.', as_of: null, payer_name: null, nip: null, arrears: null, overpayment: null }
+  return {
+    ok: false,
+    note: 'Nie udało się odczytać dokumentu. Wgraj wyraźniejszy wydruk albo wpisz saldo ręcznie.',
+    as_of: null,
+    payer_name: null,
+    nip: null,
+    arrears: null,
+    overpayment: null,
+  }
 }

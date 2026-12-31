@@ -1,3 +1,5 @@
+import { apiError } from '@/lib/http/api-errors'
+import { unverifiedBlock } from '@/lib/company-verify/server'
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import {
@@ -8,13 +10,15 @@ import {
   INVITE_TTL_DAYS,
   newInviteToken,
   trySendEmail,
+  INVITE_TAKEN,
+  isInviteTaken,
 } from '@/lib/team-server'
+import { logAccessEvent } from '@/lib/access-history'
 import { grantError } from '@/lib/team-guard'
 import { accessToSave, isAssignableRole, roleLabel, type Permission } from '@/lib/team'
 import { sendPushToUser } from '@/lib/push/send'
 import { sendWhatsAppText, whatsappConfigured } from '@/lib/whatsapp/send'
-import { logAccessEvent } from '@/lib/access-history'
-import { safeErrorText } from '@/lib/security/safe-error'
+import { safeErrorStatus, safeErrorText } from '@/lib/security/safe-error'
 
 /**
  * POST /api/team/requests/[id]
@@ -29,17 +33,19 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   try {
     body = await request.json()
   } catch {
-    return NextResponse.json({ success: false, error: 'Nieprawidłowe żądanie' }, { status: 400 })
+    return apiError(400, 'invalid_request')
   }
 
   const supabase = createServiceRoleClient()
   const { data: req } = await supabase
     .from('company_invitations')
-    .select('id, company_id, kind, email, user_id, status, requester_name, requester_phone, created_at, users:user_id (name, email, phone)')
+    .select(
+      'id, company_id, kind, email, user_id, status, requester_name, requester_phone, created_at, users:user_id (name, email, phone)',
+    )
     .eq('id', id)
     .eq('kind', 'request')
     .maybeSingle()
-  if (!req) return NextResponse.json({ success: false, error: 'Nie znaleziono prośby' }, { status: 404 })
+  if (!req) return apiError(404, 'request_not_found')
 
   const { access, error } = await getTeamAccess(req.company_id)
   if (error) return error
@@ -69,19 +75,28 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       .from('company_invitations')
       .update({ status: 'rejected', decided_by: access.user.id, decided_at: now, message: 'Zgłoszone nadużycie' })
       .eq('id', id)
-    await reportAbuse(access, req.company_id, person, req.user_id as string | null, typeof body.note === 'string' ? body.note : null)
+    await reportAbuse(
+      access,
+      req.company_id,
+      person,
+      req.user_id as string | null,
+      typeof body.note === 'string' ? body.note : null,
+    )
     return NextResponse.json({ success: true })
   }
 
   if (body.action !== 'approve') {
-    return NextResponse.json({ success: false, error: 'Nieznana akcja' }, { status: 400 })
+    return apiError(400, 'unknown_action')
   }
+  // niepotwierdzona firma nie przyjmuje osób (odrzucić i zgłosić nadużycie można)
+  const blocked = await unverifiedBlock(access.company.id, 'invite', { isSuperAdmin: access.isSuperAdmin })
+  if (blocked) return forbidden(blocked)
   // Lista ról jak w superadminie: przypisywalne + Właściciel (grantError pilnuje, kto może go nadać)
   if (!isAssignableRole(body.role) && body.role !== 'company_owner') {
     return NextResponse.json({ success: false, error: 'Wybierz rolę' }, { status: 400 })
   }
   const role = body.role
-  const permissions = role === 'company_owner' ? [] : accessToSave(role, body.permissions) as Permission[]
+  const permissions = role === 'company_owner' ? [] : (accessToSave(role, body.permissions) as Permission[])
   const ge = grantError(access, role, permissions)
   if (ge) return forbidden(ge)
 
@@ -131,7 +146,12 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     created_by: access.user.id,
     expires_at: new Date(Date.now() + INVITE_TTL_DAYS * 86400000).toISOString(),
   })
-  if (invErr) return NextResponse.json({ success: false, error: safeErrorText(invErr?.message) }, { status: 500 })
+  if (isInviteTaken(invErr)) return NextResponse.json({ success: false, error: INVITE_TAKEN }, { status: 409 })
+  if (invErr)
+    return NextResponse.json(
+      { success: false, error: safeErrorText(invErr?.message) },
+      { status: safeErrorStatus(invErr?.message) },
+    )
   await logAccessEvent({
     companyId: req.company_id,
     action: 'invited',
@@ -193,9 +213,12 @@ async function notifyAccepted(
     whatsappSent = r.ok
   }
   if (userId) {
-    await sendPushToUser(userId, { title: 'Prośba zatwierdzona', body: `Sprawdź e-mail – link do dołączenia do ${company.name}`, url: '/join', tag: 'join-accepted' }).catch(
-      () => 0,
-    )
+    await sendPushToUser(userId, {
+      title: 'Prośba zatwierdzona',
+      body: `Sprawdź e-mail – link do dołączenia do ${company.name}`,
+      url: '/join',
+      tag: 'join-accepted',
+    }).catch(() => 0)
   }
   return { emailSent, whatsappSent }
 }
@@ -214,7 +237,9 @@ async function notifyRejected(
   const text =
     `Właściciel ${firm} nie przyznał Ci dostępu w aplikacji MiSK. Twoja prośba została odrzucona i nie masz dostępu do danych tej firmy.\n\n` +
     `Jeśli to pomyłka, skontaktuj się bezpośrednio z właścicielem firmy – może Cię zaprosić w aplikacji.`
-  const emailSent = person.email ? await trySendEmail([person.email], `Prośba o dostęp odrzucona – ${firm}`, text) : false
+  const emailSent = person.email
+    ? await trySendEmail([person.email], `Prośba o dostęp odrzucona – ${firm}`, text)
+    : false
   let whatsappSent = false
   if (person.phone && whatsappConfigured()) {
     const r = await sendWhatsAppText({
@@ -227,9 +252,12 @@ async function notifyRejected(
     whatsappSent = r.ok
   }
   if (userId) {
-    await sendPushToUser(userId, { title: 'Prośba o dostęp odrzucona', body: `Właściciel ${firm} nie przyznał dostępu`, url: '/join', tag: 'join-rejected' }).catch(
-      () => 0,
-    )
+    await sendPushToUser(userId, {
+      title: 'Prośba o dostęp odrzucona',
+      body: `Właściciel ${firm} nie przyznał dostępu`,
+      url: '/join',
+      tag: 'join-rejected',
+    }).catch(() => 0)
   }
   return { emailSent, whatsappSent }
 }
@@ -292,15 +320,18 @@ async function reportAbuse(
     `IP: ${last.ip ?? 'nieznane'}\nUrządzenie: ${last.device ?? 'nieznane'}\nLiczba prób: ${mine.length}` +
     (note ? `\nUwagi właściciela: ${note}` : '') +
     `\n\nWszystkie zgłoszenia: panel superadmina → „Próby NIP”.`
-  await trySendEmail(
-    (admins ?? []).map(a => a.email as string).filter(Boolean),
-    title,
-    text,
-    { label: 'Otwórz panel superadmina', url: `${appUrl()}/nimda` },
-  )
+  await trySendEmail((admins ?? []).map(a => a.email as string).filter(Boolean), title, text, {
+    label: 'Otwórz panel superadmina',
+    url: `${appUrl()}/nimda`,
+  })
   await Promise.all(
     (admins ?? []).map(a =>
-      sendPushToUser(a.id as string, { title, body: `${person.name || person.email}`, url: '/nimda', tag: 'abuse-report' }).catch(() => 0),
+      sendPushToUser(a.id as string, {
+        title,
+        body: `${person.name || person.email}`,
+        url: '/nimda',
+        tag: 'abuse-report',
+      }).catch(() => 0),
     ),
   )
 }

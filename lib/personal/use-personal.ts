@@ -1,7 +1,9 @@
 'use client'
 
-import { useCallback, useEffect, useSyncExternalStore } from 'react'
 import { PRIVATE_ACCOUNT_ENABLED } from '@/lib/country/ua/pl-only'
+
+import { useCallback, useEffect, useSyncExternalStore } from 'react'
+import { onSessionReset } from '@/lib/session-reset'
 
 export interface PersonalAccount {
   user_id: string
@@ -16,13 +18,27 @@ export interface PersonalState {
   ready: boolean
   account: PersonalAccount | null
   introSeen: boolean
+  /** Pora przypomnieć o „Paragonach i gwarancjach” (co 7 dni, dopóki osoba tam nie zajrzy). */
+  receiptsReminder: boolean
 }
 
 /** Wspólny stan konta prywatnego dla nagłówka, menu i okienka (jedno zapytanie na kartę przeglądarki). */
-let state: PersonalState = { loaded: !PRIVATE_ACCOUNT_ENABLED, ready: false, account: null, introSeen: true }
+const EMPTY: PersonalState = {
+  loaded: !PRIVATE_ACCOUNT_ENABLED,
+  ready: false,
+  account: null,
+  introSeen: true,
+  receiptsReminder: false,
+}
+let state: PersonalState = EMPTY
 let inflight: Promise<void> | null = null
 const subs = new Set<() => void>()
 const emit = () => subs.forEach(f => f())
+onSessionReset(() => {
+  state = EMPTY
+  inflight = null
+  emit()
+})
 
 export function refreshPersonal(): Promise<void> {
   // MiSK Україна: konta prywatnego (polski PIT) nie ma, więc nie pytamy serwera i nie pokazujemy przełącznika
@@ -30,7 +46,15 @@ export function refreshPersonal(): Promise<void> {
   inflight ??= fetch('/api/konto-prywatne', { cache: 'no-store' })
     .then(r => (r.ok ? r.json() : null))
     .then(j => {
-      state = j ? { loaded: true, ready: !!j.ready, account: j.account ?? null, introSeen: !!j.introSeen } : { ...state, loaded: true }
+      state = j
+        ? {
+            loaded: true,
+            ready: !!j.ready,
+            account: j.account ?? null,
+            introSeen: !!j.introSeen,
+            receiptsReminder: !!j.receiptsReminder,
+          }
+        : { ...state, loaded: true }
       emit()
     })
     .catch(() => {
@@ -83,5 +107,15 @@ export function usePersonal() {
     }).catch(() => undefined)
   }, [])
 
-  return { ...snap, create, markIntroSeen }
+  /** „shown” – pokazane, wróci za tydzień; „opened” – osoba była w przechowalni, więcej nie przypominamy. */
+  const markReceipts = useCallback(async (what: 'shown' | 'opened') => {
+    if (what === 'opened') setPersonalState({ receiptsReminder: false })
+    await fetch('/api/konto-prywatne', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: `receipts_${what}` }),
+    }).catch(() => undefined)
+  }, [])
+
+  return { ...snap, create, markIntroSeen, markReceipts }
 }

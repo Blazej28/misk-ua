@@ -1,6 +1,8 @@
 import crypto from 'crypto'
 import { createServiceRoleClient } from '@/lib/supabase/server'
+import { deliveryNumbersOf } from './offer-store'
 import { buildFa3Xml, checkFa3Invoice, type Fa3Invoice, type Fa3Item } from './fa3-xml'
+import { isCorrectionKind } from './kinds'
 
 /**
  * XML FA(3) dla faktury z bazy. Faktura wysłana do KSeF ma zapisany XML (xml_content),
@@ -24,14 +26,22 @@ export async function getInvoiceXml(
     .eq('invoice_id', invoiceId)
     .order('is_before', { ascending: false })
     .order('position')
-  if (inv.kind === 'KOR' && inv.corrected_invoice_id) {
+  if (isCorrectionKind(inv.kind) && inv.corrected_invoice_id) {
     const { data: orig } = await supabase
       .from('sales_invoices')
-      .select('buyer_id_type, buyer_nip, buyer_eu_code, buyer_tax_id, buyer_name, buyer_address, buyer_postal_code, buyer_city, buyer_country')
+      .select(
+        'buyer_id_type, buyer_nip, buyer_eu_code, buyer_tax_id, buyer_name, buyer_address, buyer_postal_code, buyer_city, buyer_country',
+      )
       .eq('id', inv.corrected_invoice_id)
       .maybeSingle()
     if (orig) inv.corrected_buyer = orig
+  } else if (isCorrectionKind(inv.kind) && inv.corrected_ksef_number) {
+    const { ksefOriginalBuyer } = await import('./ksef-correction')
+    const buyer = await ksefOriginalBuyer(inv.company_id, inv.corrected_ksef_number)
+    if (buyer) inv.corrected_buyer = buyer
   }
+  // Faktura z WZ: numery WZ w polu Fa/WZ
+  if (!isCorrectionKind(inv.kind)) inv.wz_numbers = await deliveryNumbersOf(invoiceId)
   const errors = checkFa3Invoice(inv as Fa3Invoice, (items ?? []) as Fa3Item[])
   if (errors.length) return { errors }
   const xml = buildFa3Xml(inv as Fa3Invoice, (items ?? []) as Fa3Item[])

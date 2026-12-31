@@ -4,7 +4,14 @@ vi.mock('@/lib/supabase/server', () => ({ createServiceRoleClient: () => ({}) })
 
 import { cleanPolicyInput, cleanFileUrl } from '@/lib/insurance/policy-input'
 import { fillEmpty } from '@/components/insurance/policy-files'
-import { dueReminder, daysUntil, reminderMessage, todayInPoland, paymentReminderMessage } from '@/lib/insurance/reminders'
+import {
+  daysUntil,
+  outboxMessage,
+  reminderKind,
+  reminderMessage,
+  todayInPoland,
+  paymentReminderMessage,
+} from '@/lib/insurance/reminders'
 
 describe('cleanPolicyInput (Dodaj polisę)', () => {
   const clientForm = {
@@ -12,7 +19,8 @@ describe('cleanPolicyInput (Dodaj polisę)', () => {
     policy_number: 'OC/1',
     policy_type: 'oc_auto',
     insurer_name: 'PZU',
-    end_date: '2027-01-31',
+    // Rok od dziś: stała data po czasie byłaby wcześniejsza niż domyślny początek polisy
+    end_date: new Date(Date.now() + 365 * 86_400_000).toISOString().slice(0, 10),
     premium_amount: '',
     source: 'manual',
     payment_confirmation_url: '/api/files/documents/c1/polisy/1-platnosc-x.pdf',
@@ -26,7 +34,13 @@ describe('cleanPolicyInput (Dodaj polisę)', () => {
   })
 
   it('puste daty i kwoty z formularza zamienia na NULL, a nie na ""', () => {
-    const r = cleanPolicyInput({ ...clientForm, start_date: '2026-02-01', next_payment_date: '', next_payment_amount: null, agent_name: '' })
+    const r = cleanPolicyInput({
+      ...clientForm,
+      start_date: '2026-02-01',
+      next_payment_date: '',
+      next_payment_amount: null,
+      agent_name: '',
+    })
     expect(r.error).toBeUndefined()
     expect(r.fields.next_payment_date).toBeNull()
     expect(r.fields.next_payment_amount).toBeNull()
@@ -41,7 +55,7 @@ describe('cleanPolicyInput (Dodaj polisę)', () => {
 
   it('wymaga daty końca i poprawnej kolejności dat', () => {
     expect(cleanPolicyInput({ ...clientForm, end_date: '' }).error).toContain('data końca')
-    expect(cleanPolicyInput({ ...clientForm, start_date: '2027-02-01' }).error).toContain('wcześniejsza')
+    expect(cleanPolicyInput({ ...clientForm, start_date: '2099-02-01' }).error).toContain('wcześniejsza')
   })
 
   it('potwierdzenie płatności: plik albo „dołączę później (do 7 dni)”', () => {
@@ -51,7 +65,11 @@ describe('cleanPolicyInput (Dodaj polisę)', () => {
     expect(later.error).toBeUndefined()
     expect(later.fields.payment_due_date).toMatch(/^\d{4}-\d{2}-\d{2}$/)
     expect(daysUntil(String(later.fields.payment_due_date), todayInPoland())).toBe(7)
-    const ok = cleanPolicyInput({ ...noPayment, payment_confirmation_url: '/api/files/documents/c1/polisy/1-platnosc-x.pdf' }, false, 'c1')
+    const ok = cleanPolicyInput(
+      { ...noPayment, payment_confirmation_url: '/api/files/documents/c1/polisy/1-platnosc-x.pdf' },
+      false,
+      'c1',
+    )
     expect(ok.error).toBeUndefined()
     expect(ok.fields.payment_confirmed_at).toBeTruthy()
   })
@@ -61,11 +79,21 @@ describe('cleanPolicyInput (Dodaj polisę)', () => {
     expect(cleanFileUrl('/api/files/documents/c2/polisy/a.pdf', 'c1')).toBeNull()
     expect(cleanFileUrl('https://evil.example/a.pdf', 'c1')).toBeNull()
     expect(cleanFileUrl('/api/files/documents/c1/../c2/a.pdf', 'c1')).toBeNull()
-    expect(cleanPolicyInput({ ...clientForm, payment_confirmation_url: '/api/files/documents/c2/x.pdf' }, false, 'c1').error).toContain('Nieprawidłowy plik')
+    expect(
+      cleanPolicyInput({ ...clientForm, payment_confirmation_url: '/api/files/documents/c2/x.pdf' }, false, 'c1').error,
+    ).toContain('Nieprawidłowy plik')
   })
 
   it('edycja: dołączenie potwierdzenia później', () => {
-    const r = cleanPolicyInput({ id: 'p1', payment_confirmation_url: '/api/files/documents/c1/polisy/p.pdf', payment_confirmation_name: 'p.pdf' }, true, 'c1')
+    const r = cleanPolicyInput(
+      {
+        id: 'p1',
+        payment_confirmation_url: '/api/files/documents/c1/polisy/p.pdf',
+        payment_confirmation_name: 'p.pdf',
+      },
+      true,
+      'c1',
+    )
     expect(r.error).toBeUndefined()
     expect(r.fields.payment_confirmation_url).toBe('/api/files/documents/c1/polisy/p.pdf')
     expect(r.fields.payment_confirmation_name).toBe('p.pdf')
@@ -73,12 +101,36 @@ describe('cleanPolicyInput (Dodaj polisę)', () => {
   })
 
   it('AI uzupełnia tylko puste pola formularza', () => {
-    const form = { policy_number: 'MOJ/1', policy_type: 'oc_auto', insurer_name: '', start_date: '2026-11-23', end_date: '', premium_amount: '' }
-    const r = fillEmpty(form, {
-      policy_number: 'AI/9', policy_type: 'oc_firm', insurer_name: 'Allianz', insured_object: null,
-      start_date: '2026-12-01', end_date: '2027-11-30', premium_amount: 1234.5, premium_frequency: 'annual',
-    }, { policy_type: 'oc_auto', start_date: '2026-11-23' })
-    expect(r.form).toEqual({ policy_number: 'MOJ/1', policy_type: 'oc_firm', insurer_name: 'Allianz', start_date: '2026-12-01', end_date: '2027-11-30', premium_amount: '1234.5' })
+    const form = {
+      policy_number: 'MOJ/1',
+      policy_type: 'oc_auto',
+      insurer_name: '',
+      start_date: '2026-11-23',
+      end_date: '',
+      premium_amount: '',
+    }
+    const r = fillEmpty(
+      form,
+      {
+        policy_number: 'AI/9',
+        policy_type: 'oc_firm',
+        insurer_name: 'Allianz',
+        insured_object: null,
+        start_date: '2026-12-01',
+        end_date: '2027-11-30',
+        premium_amount: 1234.5,
+        premium_frequency: 'annual',
+      },
+      { policy_type: 'oc_auto', start_date: '2026-11-23' },
+    )
+    expect(r.form).toEqual({
+      policy_number: 'MOJ/1',
+      policy_type: 'oc_firm',
+      insurer_name: 'Allianz',
+      start_date: '2026-12-01',
+      end_date: '2027-11-30',
+      premium_amount: '1234.5',
+    })
     expect(r.filled).toBe(5)
   })
 
@@ -91,22 +143,46 @@ describe('cleanPolicyInput (Dodaj polisę)', () => {
 
 describe('przypomnienia o polisie', () => {
   const today = '2026-11-23'
-  it('miesiąc przed końcem', () => {
-    expect(dueReminder({ end_date: '2026-12-23' }, today)).toBe('month')
-    expect(dueReminder({ end_date: '2026-12-24' }, today)).toBeNull()
-    expect(dueReminder({ end_date: '2026-12-23', reminder_month_sent_at: 'x' }, today)).toBeNull()
-  })
-  it('tydzień przed końcem, nawet gdy miesięczne poszło', () => {
-    expect(dueReminder({ end_date: '2026-11-30', reminder_month_sent_at: 'x' }, today)).toBe('week')
-    expect(dueReminder({ end_date: '2026-11-30', reminder_week_sent_at: 'x' }, today)).toBeNull()
+  it('miesiąc i tydzień przed końcem', () => {
+    expect(reminderKind('2026-12-23', today)).toBe('month')
+    expect(reminderKind('2026-12-24', today)).toBeNull()
+    expect(reminderKind('2026-12-01', today)).toBe('month')
+    expect(reminderKind('2026-11-30', today)).toBe('week')
+    expect(reminderKind('2026-11-23', today)).toBe('week')
   })
   it('polisa już wygasła: bez przypomnień', () => {
-    expect(dueReminder({ end_date: '2026-11-22' }, today)).toBeNull()
+    expect(reminderKind('2026-11-22', today)).toBeNull()
+  })
+  it('wiersz z kolejki nieaktualny po zmianie polisy', () => {
+    const p = {
+      id: 'p1',
+      status: 'active',
+      policy_number: 'OC/1',
+      policy_type: 'oc_auto',
+      insurer_name: 'PZU',
+      end_date: '2026-11-30',
+      reminders_enabled: true,
+      payment_due_date: '2026-11-25',
+      payment_confirmation_url: null,
+    } as const
+    const week = { kind: 'week', period: '2026-11-30' } as const
+    expect(outboxMessage(week, p, today)?.title).toContain('через 7 дн.')
+    expect(outboxMessage(week, { ...p, end_date: '2027-11-30' }, today)).toBeNull()
+    expect(outboxMessage(week, { ...p, status: 'cancelled' }, today)).toBeNull()
+    expect(outboxMessage(week, { ...p, reminders_enabled: false }, today)).toBeNull()
+    expect(outboxMessage(week, undefined, today)).toBeNull()
+    const pay = { kind: 'payment_confirmation', period: today } as const
+    expect(outboxMessage(pay, p, today)?.title).toContain('залишилося 2 дн.')
+    expect(outboxMessage(pay, { ...p, payment_confirmation_url: '/x' }, today)).toBeNull()
+    expect(outboxMessage({ ...pay, period: '2026-11-22' }, p, today)).toBeNull()
   })
   it('liczy dni i treść', () => {
     expect(daysUntil('2026-11-30', today)).toBe(7)
-    const m = reminderMessage({ policy_number: 'OC/1', policy_type: 'oc_auto', insurer_name: 'PZU', end_date: '2026-11-30' }, today)
-    expect(m.title).toContain('za 7 dni')
+    const m = reminderMessage(
+      { policy_number: 'OC/1', policy_type: 'oc_auto', insurer_name: 'PZU', end_date: '2026-11-30' },
+      today,
+    )
+    expect(m.title).toContain('через 7 дн.')
     expect(m.body).toContain('30.11.2026')
   })
   it('data w Polsce', () => {
@@ -119,8 +195,14 @@ describe('jeden PDF: polisa + potwierdzenie', () => {
     const { PDFDocument } = await import('pdf-lib')
     const { buildPolicyBundle } = await import('@/lib/insurance/bundle')
     const src = await PDFDocument.create()
-    src.addPage(); src.addPage()
-    const png = Uint8Array.from(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'))
+    src.addPage()
+    src.addPage()
+    const png = Uint8Array.from(
+      Buffer.from(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+        'base64',
+      ),
+    )
     const out = await buildPolicyBundle([
       { label: 'Polisa', bytes: await src.save(), mime: 'application/pdf' },
       { label: 'Potwierdzenie', bytes: png, mime: 'image/png' },
@@ -135,12 +217,12 @@ describe('przypomnienie o potwierdzeniu płatności', () => {
   it('przed terminem: ile dni zostało', () => {
     const m = paymentReminderMessage(p, '2026-11-23')
     expect(m.overdue).toBe(false)
-    expect(m.title).toContain('zostało 7 dni')
-    expect(paymentReminderMessage(p, '2026-11-30').title).toContain('ostatni dzień')
+    expect(m.title).toContain('залишилося 7 дн.')
+    expect(paymentReminderMessage(p, '2026-11-30').title).toContain('останній день')
   })
   it('po terminie: ostrzeżenie', () => {
     const m = paymentReminderMessage(p, '2026-12-01')
     expect(m.overdue).toBe(true)
-    expect(m.title).toContain('Minął termin')
+    expect(m.title).toContain('Строк минув')
   })
 })

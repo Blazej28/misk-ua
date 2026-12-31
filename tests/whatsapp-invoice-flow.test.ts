@@ -34,7 +34,12 @@ function fakeClient() {
         },
         insert: (row: Row) => {
           op = 'insert'
-          db[table].push({ id: `id-${db[table].length + 1}`, status: 'pending', created_at: new Date().toISOString(), ...row })
+          db[table].push({
+            id: `id-${db[table].length + 1}`,
+            status: 'pending',
+            created_at: new Date().toISOString(),
+            ...row,
+          })
           return Promise.resolve({ data: null, error: null })
         },
         update: (p: Row) => {
@@ -81,7 +86,11 @@ const summary = {
 }
 
 const createProtocolDraft = vi.fn(async () => ({ invoiceId: 'inv-1', summary }))
-const issueProtocolInvoice = vi.fn(async () => ({ ok: true, number: 'FV/12/12/2026', message: '✅ Wystawiono fakturę *FV/12/12/2026*' }))
+const issueProtocolInvoice = vi.fn(async () => ({
+  ok: true,
+  number: 'FV/12/12/2026',
+  message: '✅ Wystawiono fakturę *FV/12/12/2026*',
+}))
 const setDraftBuyerId = vi.fn(async () => ({ ok: true }))
 vi.mock('@/lib/invoicing/protocol-draft', () => ({
   createProtocolDraft: (...a: unknown[]) => createProtocolDraft(...(a as [])),
@@ -135,13 +144,27 @@ describe('faktura przez WhatsApp – cały proces', () => {
 
   it('prośba → szkic z kwotą, terminem i oczekującym potwierdzeniem → NIP → ТАК wystawia raz', async () => {
     const state = newDraftState()
-    const t = invoiceDraftTool({ companyId: 'c-gold', companyName: 'Goldfish sp. z o.o.', companyNip: '5260250274', userId: 'u1', phone: '+380501002000', state })
+    const t = invoiceDraftTool({
+      companyId: 'c-gold',
+      companyName: 'Goldfish sp. z o.o.',
+      companyNip: '5260250274',
+      userId: 'u1',
+      phone: '+380501002000',
+      state,
+    })
     const out = await (t as unknown as { execute: (a: unknown, o: unknown) => Promise<string> }).execute(
-      { faktury: [{ nabywca_nazwa: 'ТОВ Ромашка', pozycje: [{ nazwa: 'Консультації', wartosc_netto: 5000 }], termin_dni: 14 }], firma_wystawcy: 'Goldfish' },
+      {
+        faktury: [
+          { nabywca_nazwa: 'ТОВ Ромашка', pozycje: [{ nazwa: 'Консультації', wartosc_netto: 5000 }], termin_dni: 14 },
+        ],
+        firma_wystawcy: 'Goldfish',
+      },
       { toolCallId: '1', messages: [] },
     )
     // szkic z danymi z prośby
-    const call = createProtocolDraft.mock.calls[0] as unknown as [{ reading: { items: { net: number }[] }; overrides: { dueDays: number }; via: string }]
+    const call = createProtocolDraft.mock.calls[0] as unknown as [
+      { reading: { items: { net: number }[] }; overrides: { dueDays: number }; via: string },
+    ]
     expect(call[0].reading.items[0].net).toBe(5000)
     expect(call[0].overrides.dueDays).toBe(14)
     expect(call[0].via).toBe('whatsapp')
@@ -173,7 +196,14 @@ describe('faktura przez WhatsApp – cały proces', () => {
 
   it('ta sama wiadomość przetworzona drugi raz w jednej odpowiedzi nie tworzy drugiego szkicu', async () => {
     const state = newDraftState()
-    const t = invoiceDraftTool({ companyId: 'c-gold', companyName: 'Goldfish sp. z o.o.', companyNip: null, userId: 'u1', phone: '+380501002000', state }) as unknown as {
+    const t = invoiceDraftTool({
+      companyId: 'c-gold',
+      companyName: 'Goldfish sp. z o.o.',
+      companyNip: null,
+      userId: 'u1',
+      phone: '+380501002000',
+      state,
+    }) as unknown as {
       execute: (a: unknown, o: unknown) => Promise<string>
     }
     const args = { faktury: [{ nabywca_nazwa: 'X', pozycje: [{ nazwa: 'Doradztwo', wartosc_netto: 5000 }] }] }
@@ -184,10 +214,23 @@ describe('faktura przez WhatsApp – cały proces', () => {
   })
 
   it('wystawca inny niż firma rozmowy → bez szkicu, prośba o właściwą firmę', async () => {
-    const t = invoiceDraftTool({ companyId: 'c-main', companyName: 'Fachowcy sp. z o.o.', companyNip: null, userId: 'u1', phone: '+380501002000', state: newDraftState() }) as unknown as {
+    const t = invoiceDraftTool({
+      companyId: 'c-main',
+      companyName: 'Fachowcy sp. z o.o.',
+      companyNip: null,
+      userId: 'u1',
+      phone: '+380501002000',
+      state: newDraftState(),
+    }) as unknown as {
       execute: (a: unknown, o: unknown) => Promise<string>
     }
-    const out = await t.execute({ faktury: [{ nabywca_nazwa: 'X', pozycje: [{ nazwa: 'Doradztwo', wartosc_netto: 5000 }] }], firma_wystawcy: 'Goldfish' }, { toolCallId: '1', messages: [] })
+    const out = await t.execute(
+      {
+        faktury: [{ nabywca_nazwa: 'X', pozycje: [{ nazwa: 'Doradztwo', wartosc_netto: 5000 }] }],
+        firma_wystawcy: 'Goldfish',
+      },
+      { toolCallId: '1', messages: [] },
+    )
     expect(out).toContain('Nie twórz szkicu')
     expect(createProtocolDraft).not.toHaveBeenCalled()
   })

@@ -37,20 +37,35 @@ export interface OverlapItem {
 }
 
 /** Link do osoby w Kadrach (karta na liście obecności albo w Pracownikach). */
-export const personHref = (kind: PersonKind, id: string) => (kind === 'attendance' ? `/hr/attendance?tab=workers&edit=${id}` : `/hr/employees/${id}`)
+export const personHref = (kind: PersonKind, id: string) =>
+  kind === 'attendance' ? `/hr/attendance?tab=workers&edit=${id}` : `/hr/employees/${id}`
 /** Faktury tego sprzedawcy w Zakupach (wszystkie miesiące). */
 export const sellerInvoicesHref = (o: Pick<OverlapItem, 'other_nip' | 'other_label'>) =>
   `/invoices?tab=purchases&m=all&q=${encodeURIComponent(o.other_nip || o.other_label || '')}`
 
 async function post(body: Record<string, unknown>) {
-  const r = await fetch('/api/hr/person-overlaps', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+  const r = await fetch('/api/hr/person-overlaps', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
   const j = await r.json().catch(() => ({}))
   if (!r.ok) throw new Error(j.error || 'Błąd')
   return j
 }
 
 /** „To w porządku – inna usługa” z krótkim opisem; po zapisie para nie jest już ostrzegana. */
-function OkForm({ companyId, id, label = PO.okButton, onDone }: { companyId: string; id: string; label?: string; onDone: () => void }) {
+function OkForm({
+  companyId,
+  id,
+  label = PO.okButton,
+  onDone,
+}: {
+  companyId: string
+  id: string
+  label?: string
+  onDone: () => void
+}) {
   const [open, setOpen] = useState(false)
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
@@ -62,7 +77,13 @@ function OkForm({ companyId, id, label = PO.okButton, onDone }: { companyId: str
     )
   return (
     <div className="w-full space-y-2">
-      <Textarea value={note} onChange={e => setNote(e.target.value)} placeholder={PO.okNotePlaceholder} rows={2} className="text-sm" />
+      <Textarea
+        value={note}
+        onChange={e => setNote(e.target.value)}
+        placeholder={PO.okNotePlaceholder}
+        rows={2}
+        className="text-sm"
+      />
       <div className="flex gap-2">
         <Button
           size="sm"
@@ -94,14 +115,32 @@ function OkForm({ companyId, id, label = PO.okButton, onDone }: { companyId: str
  * Ostrzeżenie przy fakturze zakupu (karta faktury, okno „Zapłać”): wystawca jest też w Kadrach.
  * Bez kwot z Kadr (te widzi tylko osoba z uprawnieniem Kadry na stronie „Te same osoby”).
  */
-export function PersonOverlapBanner({ companyId, invoiceId, pay = false }: { companyId: string | null | undefined; invoiceId: string; pay?: boolean }) {
-  const [items, setItems] = useState<{ id: string; person_label: string | null; contract_type: string | null; match_kinds: MatchKind[]; strength: Strength }[]>([])
+export function PersonOverlapBanner({
+  companyId,
+  invoiceId,
+  pay = false,
+}: {
+  companyId: string | null | undefined
+  invoiceId: string
+  pay?: boolean
+}) {
+  const [items, setItems] = useState<
+    {
+      id: string
+      person_label: string | null
+      contract_type: string | null
+      match_kinds: MatchKind[]
+      strength: Strength
+    }[]
+  >([])
   const [canDecide, setCanDecide] = useState(false)
   const [tick, setTick] = useState(0)
   useEffect(() => {
     if (!companyId || !invoiceId) return
     let off = false
-    fetch(`/api/hr/person-overlaps?companyId=${encodeURIComponent(companyId)}&invoiceId=${invoiceId}`, { cache: 'no-store' })
+    fetch(`/api/hr/person-overlaps?companyId=${encodeURIComponent(companyId)}&invoiceId=${invoiceId}`, {
+      cache: 'no-store',
+    })
       .then(r => (r.ok ? r.json() : { overlaps: [] }))
       .then(d => {
         if (off) return
@@ -117,11 +156,16 @@ export function PersonOverlapBanner({ companyId, invoiceId, pay = false }: { com
   return (
     <div className="space-y-2 print:hidden">
       {items.map(o => (
-        <div key={o.id} className="rounded-lg border border-red-300 bg-red-50 p-3 text-sm dark:border-red-900 dark:bg-red-950/30">
+        <div
+          key={o.id}
+          className="rounded-lg border border-red-300 bg-red-50 p-3 text-sm dark:border-red-900 dark:bg-red-950/30"
+        >
           <div className="flex items-start gap-2">
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />
             <div className="min-w-0 flex-1 space-y-1">
-              <p className="font-medium text-red-800 dark:text-red-300">{PO.bannerTitle(o.person_label ?? '', PO.contract(o.contract_type))}</p>
+              <p className="font-medium text-red-800 dark:text-red-300">
+                {PO.bannerTitle(o.person_label ?? '', PO.contract(o.contract_type))}
+              </p>
               <p className="text-red-900/80 dark:text-red-200/80">{pay ? PO.bannerPay : PO.bannerBody}</p>
               <p className="text-xs text-muted-foreground">
                 {PO.matchedBy(o.match_kinds)} · {PO.strength[o.strength]}
@@ -145,7 +189,9 @@ export function WorkerOverlapNote({ companyId, kind, id }: { companyId: string; 
   const [items, setItems] = useState<OverlapItem[]>([])
   useEffect(() => {
     let off = false
-    fetch(`/api/hr/person-overlaps?companyId=${encodeURIComponent(companyId)}&personKind=${kind}&personId=${id}`, { cache: 'no-store' })
+    fetch(`/api/hr/person-overlaps?companyId=${encodeURIComponent(companyId)}&personKind=${kind}&personId=${id}`, {
+      cache: 'no-store',
+    })
       .then(r => (r.ok ? r.json() : { overlaps: [] }))
       .then(d => !off && setItems(d.overlaps ?? []))
       .catch(() => undefined)
@@ -212,7 +258,14 @@ interface Summary {
   seller: string | null
   months: { period: string; hr: number; invoices: number; bank: number }[]
   totals: { hr: number; invoices: number; invoicesPaid: number; bank: number; bankCount: number }
-  invoices: { id: string; number: string | null; date: string | null; gross: number; currency: string | null; paid: boolean }[]
+  invoices: {
+    id: string
+    number: string | null
+    date: string | null
+    gross: number
+    currency: string | null
+    paid: boolean
+  }[]
 }
 
 /** Zestawienie kwot zapłaconych tej osobie z obu źródeł (Kadry i faktury) oraz przelewów z wyciągu, miesiąc po miesiącu. */
@@ -275,7 +328,11 @@ function SummaryDialog({ companyId, item, onClose }: { companyId: string; item: 
                   {data.months.map(r => {
                     const both = r.hr > 0 && r.invoices > 0
                     return (
-                      <TableRow key={r.period} className={both ? 'bg-red-50 dark:bg-red-950/30' : ''} title={both ? PO.summaryBoth : undefined}>
+                      <TableRow
+                        key={r.period}
+                        className={both ? 'bg-red-50 dark:bg-red-950/30' : ''}
+                        title={both ? PO.summaryBoth : undefined}
+                      >
                         <TableCell className="whitespace-nowrap">
                           {r.period.slice(5, 7)}.{r.period.slice(0, 4)}
                           {both && <AlertTriangle className="ml-1 inline h-3.5 w-3.5 text-red-600" />}
@@ -300,8 +357,11 @@ function SummaryDialog({ companyId, item, onClose }: { companyId: string; item: 
                         {i.number || '—'} · {PO.date(i.date)}
                       </Link>
                       <span className="whitespace-nowrap">
-                        {i.gross.toLocaleString(PO.locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {i.currency || ''}
-                        {i.paid && <CheckCircle2 className="ml-1 inline h-3.5 w-3.5 text-emerald-600" />}
+                        {i.gross.toLocaleString(PO.locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}{' '}
+                        {i.currency || ''}
+                        {i.paid && (
+                          <CheckCircle2 className="ml-1 inline h-3.5 w-3.5 text-emerald-700 dark:text-emerald-400" />
+                        )}
                       </span>
                     </li>
                   ))}
@@ -376,19 +436,27 @@ export function PersonOverlapsPanel({ companyId, focusId }: { companyId: string;
           </div>
           {o.kind === 'invoice_seller' ? (
             <div className="text-sm">
-              „{o.other_label}”{o.other_nip ? ` (${o.other_nip})` : ''} – {o.invoice_count} × {PO.money(o.invoice_total)}
+              „{o.other_label}”{o.other_nip ? ` (${o.other_nip})` : ''} – {o.invoice_count} ×{' '}
+              {PO.money(o.invoice_total)}
               {o.last_invoice_date ? ` · ${PO.date(o.last_invoice_date)}` : ''}
             </div>
           ) : (
             <div className="text-sm text-muted-foreground">{PO.duplicateBody}</div>
           )}
           <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-            <Badge variant={o.strength === 'sure' ? 'destructive' : 'outline'} className="px-1.5 py-0 text-[10px] font-normal">
+            <Badge
+              variant={o.strength === 'sure' ? 'destructive' : 'outline'}
+              className="px-1.5 py-0 text-[10px] font-normal"
+            >
               {PO.strength[o.strength]}
             </Badge>
             {PO.matchedBy(o.match_kinds)}
           </div>
-          {o.status === 'ok' && o.ok_at && <div className="text-xs text-emerald-700 dark:text-emerald-400">{PO.okBy(o.ok_by_name ?? '', o.ok_at, o.ok_note)}</div>}
+          {o.status === 'ok' && o.ok_at && (
+            <div className="text-xs text-emerald-700 dark:text-emerald-400">
+              {PO.okBy(o.ok_by_name ?? '', o.ok_at, o.ok_note)}
+            </div>
+          )}
         </div>
       </div>
       <div className="flex flex-wrap items-center gap-2">
@@ -411,7 +479,12 @@ export function PersonOverlapsPanel({ companyId, focusId }: { companyId: string;
           </Button>
         )}
         {o.status === 'open' ? (
-          <OkForm companyId={companyId} id={o.id} label={o.kind === 'duplicate' ? PO.duplicateOk : PO.okButton} onDone={load} />
+          <OkForm
+            companyId={companyId}
+            id={o.id}
+            label={o.kind === 'duplicate' ? PO.duplicateOk : PO.okButton}
+            onDone={load}
+          />
         ) : (
           <Button size="sm" variant="ghost" onClick={() => reopen(o.id)}>
             <RotateCcw className="mr-1.5 h-4 w-4" /> {PO.reopen}
@@ -457,7 +530,7 @@ export function PersonOverlapsPanel({ companyId, focusId }: { companyId: string;
             <Card>
               <CardHeader>
                 <CardTitle className="flex items-center gap-2 text-lg">
-                  <Users className="h-5 w-5 text-amber-600" /> {PO.sectionDuplicates} ({dup.length})
+                  <Users className="h-5 w-5 text-amber-700 dark:text-amber-400" /> {PO.sectionDuplicates} ({dup.length})
                 </CardTitle>
               </CardHeader>
               <CardContent>

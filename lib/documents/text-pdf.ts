@@ -36,7 +36,13 @@ function wrap(text: string, font: PDFFont, size: number, width: number): string[
  * PDF A4 z fragmentu tekstu (Poczta → zaznacz tekst → „Zrób PDF”): tytuł, linijka „skąd” i treść z zawijaniem.
  * Czcionki TTF z polskimi, słowackimi i ukraińskimi znakami.
  */
-export async function buildTextPdf(o: { title: string; meta: string[]; text: string; fonts: { regular: Uint8Array; bold: Uint8Array }; creator: string }): Promise<Uint8Array> {
+export async function buildTextPdf(o: {
+  title: string
+  meta: string[]
+  text: string
+  fonts: { regular: Uint8Array; bold: Uint8Array }
+  creator: string
+}): Promise<Uint8Array> {
   const fontkit = (await import('@pdf-lib/fontkit')).default
   const doc = await PDFDocument.create()
   doc.registerFontkit(fontkit)
@@ -57,9 +63,15 @@ export async function buildTextPdf(o: { title: string; meta: string[]; text: str
   }
   for (const l of wrap(o.title, bold, 15, width)) draw(l, bold, 15)
   y -= 4
-  for (const m of o.meta.filter(Boolean)) for (const l of wrap(m, regular, 9, width)) draw(l, regular, 9, rgb(0.4, 0.4, 0.4))
+  for (const m of o.meta.filter(Boolean))
+    for (const l of wrap(m, regular, 9, width)) draw(l, regular, 9, rgb(0.4, 0.4, 0.4))
   y -= 10
-  page.drawLine({ start: { x: M, y: y + 4 }, end: { x: A4[0] - M, y: y + 4 }, thickness: 0.5, color: rgb(0.8, 0.8, 0.8) })
+  page.drawLine({
+    start: { x: M, y: y + 4 },
+    end: { x: A4[0] - M, y: y + 4 },
+    thickness: 0.5,
+    color: rgb(0.8, 0.8, 0.8),
+  })
   y -= 6
   for (const l of wrap(o.text, regular, 11, width)) draw(l, regular, 11)
   return doc.save()

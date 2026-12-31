@@ -23,8 +23,13 @@ export interface ViesResult {
 }
 
 /** Rozdziela numer VAT UE na kod kraju i numer (np. „DE 811 569 869” → DE, 811569869). */
-export function splitVatNumber(country: string | null | undefined, number: string | null | undefined): { cc: string; num: string } | null {
-  let num = String(number ?? '').toUpperCase().replace(/[\s.\-]/g, '')
+export function splitVatNumber(
+  country: string | null | undefined,
+  number: string | null | undefined,
+): { cc: string; num: string } | null {
+  let num = String(number ?? '')
+    .toUpperCase()
+    .replace(/[\s.\-]/g, '')
   let cc = viesPrefix(country)
   const m = /^([A-Z]{2})(.+)$/.exec(num)
   if (m && (!cc || m[1] === cc || (m[1] === 'EL' && cc === 'EL'))) {
@@ -41,10 +46,23 @@ const clean = (v: unknown) => {
 }
 
 /** Odpowiedź VIES → wynik (osobno, żeby dało się przetestować bez sieci). */
-export function parseViesResponse(json: Record<string, unknown>, cc: string, num: string, now = new Date()): ViesResult {
-  const userError = typeof json.userError === 'string' ? json.userError : null
+export function parseViesResponse(
+  json: Record<string, unknown>,
+  cc: string,
+  num: string,
+  now = new Date(),
+): ViesResult {
+  // Przeciążenie rejestru przychodzi czasem w zwykłej odpowiedzi (HTTP 200) jako lista errorWrappers
+  const wrapped = Array.isArray(json.errorWrappers)
+    ? String((json.errorWrappers[0] as { error?: string } | undefined)?.error ?? 'UNKNOWN')
+    : null
+  const userError = typeof json.userError === 'string' && json.userError ? json.userError : wrapped
   const valid = json.valid === true || json.isValid === true
-  const unavailable = !valid && !!userError && userError !== 'VALID' && userError !== 'INVALID' && userError !== 'INVALID_INPUT'
+  // „Nieważny” tylko przy wyraźnej odpowiedzi rejestru; wszystko inne = nie wiadomo
+  const refused = userError
+    ? userError === 'INVALID' || userError === 'INVALID_INPUT'
+    : json.valid === false || json.isValid === false
+  const unavailable = !valid && !refused
   return {
     status: valid ? 'valid' : unavailable ? 'unavailable' : 'invalid',
     countryCode: cc,
@@ -53,7 +71,7 @@ export function parseViesResponse(json: Record<string, unknown>, cc: string, num
     address: clean(json.address ?? json.traderAddress),
     requestId: typeof json.requestIdentifier === 'string' && json.requestIdentifier ? json.requestIdentifier : null,
     checkedAt: now.toISOString(),
-    error: unavailable ? userError : null,
+    error: unavailable ? (userError ?? 'NO_ANSWER') : null,
   }
 }
 
@@ -81,8 +99,14 @@ export async function checkVies(
     })
     const json = (await res.json().catch(() => ({}))) as Record<string, unknown>
     if (!res.ok && json.valid === undefined) {
-      const err = Array.isArray(json.errorWrappers) ? String((json.errorWrappers[0] as { error?: string })?.error ?? res.status) : `HTTP ${res.status}`
-      return { ...parseViesResponse({ userError: err }, p.cc, p.num), status: err === 'INVALID_INPUT' ? 'invalid' : 'unavailable', error: err }
+      const err = Array.isArray(json.errorWrappers)
+        ? String((json.errorWrappers[0] as { error?: string })?.error ?? res.status)
+        : `HTTP ${res.status}`
+      return {
+        ...parseViesResponse({ userError: err }, p.cc, p.num),
+        status: err === 'INVALID_INPUT' ? 'invalid' : 'unavailable',
+        error: err,
+      }
     }
     return parseViesResponse(json, p.cc, p.num)
   } catch (e) {

@@ -1,5 +1,7 @@
 'use client'
 
+import Link from 'next/link'
+import { APP_LOCALE } from '@/lib/country'
 import { useCallback, useEffect, useState } from 'react'
 import {
   Briefcase,
@@ -10,6 +12,7 @@ import {
   Crown,
   Loader2,
   Mail,
+  MessageCircle,
   MoreHorizontal,
   Pencil,
   Phone,
@@ -33,7 +36,14 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -47,7 +57,10 @@ import {
   PERMISSIONS,
   TEAM_ROLE_HINTS,
   TEAM_ROLE_LABELS,
-  roleLabel,
+  memberRoleLabel,
+  accessLabel,
+  AGENCY_ROLE_LABELS,
+  type AgencyRole,
   MODULE_LEVEL_LABELS,
   PERSON_MODULES,
   effectiveModuleLevel,
@@ -55,15 +68,21 @@ import {
   type ModuleLevel,
   type Permission,
   type TeamRole,
-  cleanPermissions,
-  moduleLevels,
 } from '@/lib/team'
+import { inviteWhatsAppUrl } from '@/lib/team-invite-text'
 import type { ModuleFlags, ModuleKey } from '@/lib/modules'
 import { isAccountantHiddenModule } from '@/lib/auth/accountant-hidden'
 import { AccessMatrix, type MatrixMember } from '@/components/team/access-matrix'
+import { MailAccessPicker, mailGrants, useTeamMailAccess, type MailPicks } from '@/components/team/mail-access'
+import { TMT } from '@/lib/mail/team-access-texts'
 import { CustomRoles, type CustomRoleView } from '@/components/team/custom-roles'
+import { RolePicker } from '@/components/team/role-picker'
 import { RT } from '@/lib/team-roles-texts'
+import { roleTemplatesFor, templateIndustry, type RoleTemplate } from '@/lib/team-role-templates'
+import { isCustomRoleBase } from '@/lib/team-roles'
 import { MyAccess } from '@/components/team/my-access'
+import { HrSplit } from '@/components/team/hr-split'
+import { HR_SPLIT_TEXTS as HS } from '@/lib/hr-split-texts'
 import { MATRIX_TEXTS, MODULES_EDITOR_TEXTS as MT } from '@/lib/team-access-texts'
 import { useAppOptional } from '@/lib/context'
 import { readViewMode, writeViewMode } from '@/lib/view-mode'
@@ -79,6 +98,8 @@ interface Member {
   last_login_at: string | null
   role: string
   permissions: Permission[]
+  /** Brygadzista albo rekruter w agencji pracy */
+  agency?: { role: AgencyRole; projects: string[] } | null
   /** Poziomy modułów ustawione tej osobie osobno (brak wpisu = wg roli). */
   modules?: Partial<Record<ModuleKey, ModuleLevel>>
   is_me: boolean
@@ -92,11 +113,14 @@ interface Invitation {
   id: string
   email: string
   role: string
+  permissions?: string[]
   created_at: string
   expires_at: string | null
   expired: boolean
   link: string | null
   shared_by_name?: string | null
+  /** Skrzynki e-mail, które osoba dostanie po przyjęciu zaproszenia. */
+  mailboxes?: string[]
 }
 interface JoinRequest {
   id: string
@@ -139,6 +163,8 @@ const withCashier = (perms: Permission[], on: boolean): Permission[] =>
 interface TeamData {
   company: { id: string; name: string; nip: string | null }
   canManage: boolean
+  /** Główna księgowa: zarządza tylko dostępem księgowych. */
+  chiefOnly?: boolean
   isSuperAdmin: boolean
   myRole: string | null
   /** Ta osoba (Właściciel / Administrator) jest też księgową tej firmy. */
@@ -150,11 +176,22 @@ interface TeamData {
   requests: JoinRequest[]
   /** Własne role firmy z liczbą osób. */
   customRoles?: CustomRoleView[]
+  industry?: string | null
 }
 
 type Levels = Partial<Record<ModuleKey, ModuleLevel>>
 type Editor =
-  | { mode: 'invite'; email: string; role: TeamRole; permissions: Permission[]; modules?: Levels; accountant?: boolean; customRoleId?: string | null }
+  | {
+      mode: 'invite'
+      email: string
+      role: TeamRole
+      permissions: Permission[]
+      modules?: Levels
+      accountant?: boolean
+      customRoleId?: string | null
+      /** Wybrane gotowe stanowisko (szablon) – przy zapisie staje się rolą firmy. */
+      template?: RoleTemplate | null
+    }
   | {
       mode: 'edit'
       member: Member
@@ -162,12 +199,13 @@ type Editor =
       permissions: Permission[]
       modules?: Levels
       customRoleId?: string | null
+      template?: RoleTemplate | null
     }
 
 /** Uprawnienia i poziomy modułów w jednej liście (tak zapisuje je serwer). */
 const accessList = (permissions: Permission[], modules?: Levels) => [...permissions, ...moduleTokens(modules ?? {})]
 
-const fmt = (s: string) => new Date(s).toLocaleDateString('pl-PL')
+const fmt = (s: string) => new Date(s).toLocaleDateString(APP_LOCALE)
 
 async function call(url: string, init?: RequestInit) {
   const res = await fetch(url, {
@@ -188,7 +226,7 @@ function copy(text: string) {
 
 /**
  * Zespół firmy z bazy: członkowie, prośby o dostęp i zaproszenia.
- * Używane na stronach „Użytkownicy i uprawnienia”, „Dostępy firmy” oraz w panelu superadmina.
+ * Używane na stronie „Dostępy firmy” oraz w panelu superadmina.
  */
 export function TeamManager({ companyId }: { companyId: string }) {
   const { currentUser, refreshUser } = useAuth()
@@ -197,7 +235,11 @@ export function TeamManager({ companyId }: { companyId: string }) {
   const [editor, setEditor] = useState<Editor | null>(null)
   const [busy, setBusy] = useState(false)
   const [createdLink, setCreatedLink] = useState<{ link: string; email: string; emailSent: boolean } | null>(null)
-  const [phoneEdit, setPhoneEdit] = useState<{ member: Member; phone: string; pending?: PendingPhoneView | null } | null>(null)
+  const [phoneEdit, setPhoneEdit] = useState<{
+    member: Member
+    phone: string
+    pending?: PendingPhoneView | null
+  } | null>(null)
   // Oczekujące osoby: wybrana rola i zaznaczone uprawnienia (przed „Zatwierdź”)
   const [drafts, setDrafts] = useState<Record<string, Draft>>({})
   const [pendingBusy, setPendingBusy] = useState<string | null>(null)
@@ -205,11 +247,14 @@ export function TeamManager({ companyId }: { companyId: string }) {
   // „Sprawdź w KSeF” przy prośbie: czy ta osoba ma uprawnienia w KSeF tej firmy
   const [ksefChecks, setKsefChecks] = useState<Record<string, KsefCheck>>({})
   // Zakładki: „Osoby i uprawnienia” i osobno „Księgowe” (?tab=ksiegowe otwiera księgowe, np. z powiadomienia)
-  const [tab, setTab] = useState<'people' | 'accountants'>('people')
+  // ?tab=kadry: „Kadry i księgowość” (kadrowa z innego biura, kto co widzi)
+  const [tab, setTab] = useState<'people' | 'accountants' | 'hr'>('people')
   const [forbidden, setForbidden] = useState(false)
   const activeCompany = useAppOptional()?.activeCompany ?? null
   useEffect(() => {
-    if (new URLSearchParams(window.location.search).get('tab') === 'ksiegowe') setTab('accountants')
+    const t = new URLSearchParams(window.location.search).get('tab')
+    if (t === 'ksiegowe') setTab('accountants')
+    else if (t === 'kadry') setTab('hr')
   }, [])
 
   const checkKsef = async (r: JoinRequest) => {
@@ -272,11 +317,43 @@ export function TeamManager({ companyId }: { companyId: string }) {
 
   const strong = !!data && (data.isSuperAdmin || data.myRole === 'company_owner' || data.myRole === 'company_admin')
   const isOwnerActor = !!data && (data.isSuperAdmin || data.myRole === 'company_owner')
+  // Skrzynki e-mail (Poczta): kto je widzi, i zmiany wybrane w otwartym oknie
+  const mail = useTeamMailAccess(companyId, !!data?.canManage, isOwnerActor)
+  const [mailPicks, setMailPicks] = useState<MailPicks>({})
+  const editorOpen = !!editor
+  useEffect(() => {
+    if (!editorOpen) setMailPicks({})
+  }, [editorOpen])
+  // Gotowe stanowiska dla branży firmy (te, których firma jeszcze nie ma jako własnej roli)
+  const pickTemplates = data
+    ? roleTemplatesFor(templateIndustry(data.industry), { agency: !!data.companyModules?.work_agency }).filter(
+        t => !data.customRoles?.some(c => c.name.trim().toLowerCase() === t.name.toLowerCase()),
+      )
+    : []
+
+  /** Gotowe stanowisko wybrane w oknie: zapisujemy je jako rolę firmy (z uprawnieniami z okna) i zwracamy jej id. */
+  const templateRoleId = async (ed: Editor): Promise<string | null> => {
+    if (ed.customRoleId || !ed.template || !isCustomRoleBase(ed.role)) return ed.customRoleId ?? null
+    const existing = data?.customRoles?.find(c => c.name.trim().toLowerCase() === ed.template!.name.toLowerCase())
+    if (existing) return existing.id
+    const res = await call('/api/team/roles', {
+      method: 'POST',
+      body: JSON.stringify({
+        companyId,
+        name: ed.template.name,
+        description: ed.template.description,
+        base_role: ed.role,
+        access: accessList(ed.permissions, ed.role === 'employee' ? {} : ed.modules),
+      }),
+    })
+    return typeof res.id === 'string' ? res.id : null
+  }
 
   const saveEditor = async () => {
     if (!editor) return
     setBusy(true)
     try {
+      const customRoleId = await templateRoleId(editor)
       if (editor.mode === 'invite') {
         const res = await call('/api/team/invitations', {
           method: 'POST',
@@ -285,7 +362,8 @@ export function TeamManager({ companyId }: { companyId: string }) {
             email: editor.email,
             role: editor.role,
             permissions: accessList(editor.permissions, editor.modules),
-            custom_role_id: editor.customRoleId ?? null,
+            custom_role_id: customRoleId,
+            mailboxes: mailGrants(mailPicks),
           }),
         })
         if (res.selfAccountant) selfAccountantToast(res.already)
@@ -296,10 +374,16 @@ export function TeamManager({ companyId }: { companyId: string }) {
           body: JSON.stringify({
             role: editor.role,
             permissions: accessList(editor.permissions, editor.modules),
-            custom_role_id: editor.customRoleId ?? null,
+            custom_role_id: customRoleId,
           }),
         })
-        toast.success('Zapisano uprawnienia')
+        // Uprawnienia są już zapisane: błąd skrzynek zgłaszamy osobno, żeby nie wyglądał na brak zapisu całości
+        const mailError = await mail.save(editor.member.user_id, mailPicks).then(
+          () => null,
+          (e: Error) => e.message,
+        )
+        if (mailError) toast.error(TMT.savedWithError(mailError))
+        else toast.success('Zapisano uprawnienia')
       }
       setEditor(null)
       await load()
@@ -317,7 +401,8 @@ export function TeamManager({ companyId }: { companyId: string }) {
   }
   const selfAccountantToast = (already?: boolean) =>
     toast.success(already ? 'Już jesteś księgową tej firmy' : 'Jesteś teraz także księgową tej firmy', {
-      description: 'Firma jest w Trybie księgowej. Przełączasz się w menu bocznym: „Tryb użytkownika” / „Tryb księgowej”.',
+      description:
+        'Firma jest w Trybie księgowej. Przełączasz się strzałkami przy polu „Panel klienta” / „Panel księgowej” na górze menu bocznego.',
       duration: 12000,
       action: { label: 'Otwórz Tryb księgowej', onClick: openAccountantMode },
     })
@@ -344,7 +429,11 @@ export function TeamManager({ companyId }: { companyId: string }) {
     }
   }
 
-  const draftOf = (r: JoinRequest): Draft => drafts[r.id] ?? { role: 'viewer', permissions: [...DEFAULT_PERMISSIONS.viewer] }
+  const draftOf = (r: JoinRequest): Draft =>
+    drafts[r.id] ??
+    (data?.chiefOnly
+      ? { role: 'accountant', permissions: [...DEFAULT_PERMISSIONS.accountant] }
+      : { role: 'viewer', permissions: [...DEFAULT_PERMISSIONS.viewer] })
   const setDraft = (r: JoinRequest, d: Draft) => setDrafts(prev => ({ ...prev, [r.id]: d }))
 
   const decide = async (r: JoinRequest, action: 'approve' | 'reject' | 'report', note?: string) => {
@@ -353,7 +442,9 @@ export function TeamManager({ companyId }: { companyId: string }) {
       const d = draftOf(r)
       const res = await call(`/api/team/requests/${r.id}`, {
         method: 'POST',
-        body: JSON.stringify(action === 'approve' ? { action, role: d.role, permissions: d.permissions } : { action, note }),
+        body: JSON.stringify(
+          action === 'approve' ? { action, role: d.role, permissions: d.permissions } : { action, note },
+        ),
       })
       const who = r.name || r.email
       if (action === 'approve') {
@@ -387,7 +478,8 @@ export function TeamManager({ companyId }: { companyId: string }) {
 
   if (error) {
     // Osoba bez prawa zarządzania zespołem widzi swoje dostępy („Moje dostępy”)
-    if (forbidden) return <MyAccess companyId={companyId} companyName={activeCompany?.id === companyId ? activeCompany.name : ''} />
+    if (forbidden)
+      return <MyAccess companyId={companyId} companyName={activeCompany?.id === companyId ? activeCompany.name : ''} />
     return (
       <Card>
         <CardContent className="p-6 text-sm text-muted-foreground">{error}</CardContent>
@@ -402,14 +494,27 @@ export function TeamManager({ companyId }: { companyId: string }) {
     )
   }
 
-  const roleChoices: TeamRole[] = (ASSIGNABLE_ROLES as readonly TeamRole[]).filter(
-    r => (strong || r !== 'company_admin') && !(editor?.mode === 'invite' && r === 'accountant'),
-  )
-  const accTab = tab === 'accountants'
+  const roleChoices: TeamRole[] = data.chiefOnly
+    ? ['accountant']
+    : (ASSIGNABLE_ROLES as readonly TeamRole[]).filter(
+        r => (strong || r !== 'company_admin') && !(editor?.mode === 'invite' && r === 'accountant'),
+      )
+  // Główna księgowa (chiefOnly) zarządza tylko księgowymi: od razu zakładka „Księgowe”
+  const accTab = tab === 'accountants' || !!data.chiefOnly
+  const hrTab = tab === 'hr' && !data.chiefOnly
+  const peopleTab = !accTab && !hrTab
   const isAcc = (role: string) => role === 'accountant'
-  const visibleMembers = data.members.filter(m => isAcc(m.role) === accTab)
-  const visibleInvitations = data.invitations.filter(i => isAcc(i.role) === accTab)
+  // Zakładka „Kadry i księgowość”: osoby z rolą Kadry (one są też w „Osoby i uprawnienia”)
+  const visibleMembers = data.members.filter(m => (hrTab ? m.role === 'hr' : isAcc(m.role) === accTab))
+  const visibleInvitations = data.invitations.filter(i => (hrTab ? i.role === 'hr' : isAcc(i.role) === accTab))
   const permissionChoices = PERMISSIONS.filter(p => strong || p.key !== 'team')
+  // „Główna księgowa” tylko przy roli Księgowa
+  // Księgowa: bez „Pracowników na budowach” (narzędzie właściciela, nie da się go jej nadać)
+  const permsFor = (role: string) =>
+    permissionChoices.filter(
+      p =>
+        (p.key !== 'chief_accountant' || role === 'accountant') && (p.key !== 'site_workers' || role !== 'accountant'),
+    )
 
   return (
     <div className="space-y-6">
@@ -417,9 +522,12 @@ export function TeamManager({ companyId }: { companyId: string }) {
         <CardHeader className="flex flex-col gap-3 space-y-0 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
           <div>
             <CardTitle className="flex items-center gap-2 text-lg">
-              <Users className="h-5 w-5" /> {accTab ? ST.tabAccountants : 'Osoby z dostępem'} ({visibleMembers.length})
-              {data.canManage && !accTab && data.requests.length > 0 && (
-                <span className="text-sm font-normal text-amber-700">· {data.requests.length} czeka na zatwierdzenie</span>
+              <Users className="h-5 w-5" /> {accTab ? ST.tabAccountants : hrTab ? HS.listTitle : 'Osoby z dostępem'} (
+              {visibleMembers.length})
+              {data.canManage && peopleTab && data.requests.length > 0 && (
+                <span className="text-sm font-normal text-amber-700">
+                  · {data.requests.length} czeka na zatwierdzenie
+                </span>
               )}
             </CardTitle>
             <CardDescription>{data.company.name}</CardDescription>
@@ -427,20 +535,23 @@ export function TeamManager({ companyId }: { companyId: string }) {
           {data.canManage && (
             <div className="flex flex-wrap gap-2 sm:justify-end">
               {/* Firma rozliczana samodzielnie: Właściciel / Administrator jest też jej księgową (to samo konto) */}
-              {accTab && (data.isSuperAdmin || data.myRole === 'company_owner' || data.myRole === 'company_admin') && !data.meAccountant && (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={busy}
-                  onClick={becomeAccountant}
-                  title="Sam prowadzisz księgowość tej firmy? Dostaniesz też rolę Księgowa i przełączysz się do Trybu księgowej bez drugiego konta."
-                >
-                  <Briefcase className="h-4 w-4 mr-2" /> Zostań księgową tej firmy
-                </Button>
-              )}
+              {accTab &&
+                (data.isSuperAdmin || data.myRole === 'company_owner' || data.myRole === 'company_admin') &&
+                !data.meAccountant && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={busy}
+                    onClick={becomeAccountant}
+                    title="Sam prowadzisz księgowość tej firmy? Dostaniesz też rolę Księgowa i przełączysz się do Trybu księgowej bez drugiego konta."
+                  >
+                    <Briefcase className="h-4 w-4 mr-2" /> Zostań księgową tej firmy
+                  </Button>
+                )}
               {accTab ? (
                 <Button
                   size="sm"
+                  data-tour="team-invite"
                   onClick={() =>
                     setEditor({
                       mode: 'invite',
@@ -453,11 +564,32 @@ export function TeamManager({ companyId }: { companyId: string }) {
                 >
                   <UserPlus className="h-4 w-4 mr-2" /> {ST.inviteAccountant}
                 </Button>
+              ) : hrTab ? (
+                <Button
+                  size="sm"
+                  data-tour="team-invite"
+                  onClick={() =>
+                    setEditor({
+                      mode: 'invite',
+                      email: '',
+                      role: 'hr',
+                      permissions: [...DEFAULT_PERMISSIONS.hr],
+                    })
+                  }
+                >
+                  <UserPlus className="h-4 w-4 mr-2" /> {HS.invite}
+                </Button>
               ) : (
                 <Button
                   size="sm"
+                  data-tour="team-invite"
                   onClick={() =>
-                    setEditor({ mode: 'invite', email: '', role: 'viewer', permissions: [...DEFAULT_PERMISSIONS.viewer] })
+                    setEditor({
+                      mode: 'invite',
+                      email: '',
+                      role: 'viewer',
+                      permissions: [...DEFAULT_PERMISSIONS.viewer],
+                    })
                   }
                 >
                   <UserPlus className="h-4 w-4 mr-2" /> Zaproś osobę
@@ -466,9 +598,9 @@ export function TeamManager({ companyId }: { companyId: string }) {
             </div>
           )}
         </CardHeader>
-        {data.canManage && (
+        {data.canManage && !data.chiefOnly && (
           <div className="px-6 pb-2">
-            <Tabs value={tab} onValueChange={v => setTab(v as 'people' | 'accountants')}>
+            <Tabs value={tab} onValueChange={v => setTab(v as 'people' | 'accountants' | 'hr')}>
               <TabsList>
                 <TabsTrigger value="people">{ST.tabPeople}</TabsTrigger>
                 <TabsTrigger value="accountants">
@@ -477,6 +609,7 @@ export function TeamManager({ companyId }: { companyId: string }) {
                     <span className="ml-1.5 inline-block h-2 w-2 rounded-full bg-amber-500" aria-hidden />
                   )}
                 </TabsTrigger>
+                <TabsTrigger value="hr">{HS.tab}</TabsTrigger>
               </TabsList>
             </Tabs>
           </div>
@@ -485,13 +618,17 @@ export function TeamManager({ companyId }: { companyId: string }) {
           {accTab && visibleMembers.length === 0 && (
             <p className="py-3 text-sm text-muted-foreground">{ST.accountantsEmpty}</p>
           )}
+          {hrTab && visibleMembers.length === 0 && <p className="py-3 text-sm text-muted-foreground">{HS.listEmpty}</p>}
           {data.canManage &&
-            !accTab &&
+            peopleTab &&
             data.requests.map(r => {
               const d = draftOf(r)
               const busyRow = pendingBusy === r.id
               return (
-                <div key={`req-${r.id}`} className="-mx-3 flex flex-col gap-2 rounded-lg bg-amber-50/70 px-3 py-3 dark:bg-amber-950/20">
+                <div
+                  key={`req-${r.id}`}
+                  className="-mx-3 flex flex-col gap-2 rounded-lg bg-amber-50/70 px-3 py-3 dark:bg-amber-950/20"
+                >
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="font-medium">{r.name || r.email}</span>
                     <Badge variant="outline" className="gap-1 border-amber-400 text-amber-800 dark:text-amber-300">
@@ -544,21 +681,25 @@ export function TeamManager({ companyId }: { companyId: string }) {
                       <label className="flex items-center gap-2 text-xs">
                         <Checkbox
                           checked={d.permissions.includes('cash_reports')}
-                          onCheckedChange={c => setDraft(r, { ...d, permissions: withCashier(d.permissions, c === true) })}
+                          onCheckedChange={c =>
+                            setDraft(r, { ...d, permissions: withCashier(d.permissions, c === true) })
+                          }
                         />
                         {CASHIER_LABEL}
                       </label>
                       <label className="flex items-center gap-2 text-xs">
                         <Checkbox
                           checked={d.permissions.includes('protocols')}
-                          onCheckedChange={c => setDraft(r, { ...d, permissions: withWriter(d.permissions, c === true) })}
+                          onCheckedChange={c =>
+                            setDraft(r, { ...d, permissions: withWriter(d.permissions, c === true) })
+                          }
                         />
                         {WRITER_LABEL}
                       </label>
                     </div>
                   ) : (
                     <div className="flex flex-wrap gap-1" aria-label="Zaznacz dostępy">
-                      {permissionChoices.filter(p => p.key !== 'site_workers' || d.role !== 'accountant').map(p => {
+                      {permsFor(d.role).map(p => {
                         const on = d.permissions.includes(p.key)
                         return (
                           <button
@@ -617,10 +758,13 @@ export function TeamManager({ companyId }: { companyId: string }) {
                   {m.is_me && <span className="text-xs text-muted-foreground">(Ty)</span>}
                   <Badge variant="secondary" className="gap-1">
                     {m.role === 'company_owner' ? <Crown className="h-3 w-3" /> : <ShieldCheck className="h-3 w-3" />}
-                    {(m.custom_role_id && data.customRoles?.find(c => c.id === m.custom_role_id)?.name) || roleLabel(m.role)}
+                    {(m.custom_role_id && data.customRoles?.find(c => c.id === m.custom_role_id)?.name) ||
+                      (m.agency ? AGENCY_ROLE_LABELS[m.agency.role] : memberRoleLabel(m.role, m.permissions))}
                   </Badge>
                   {isAcc(m.role) && !m.shared_by_name && !m.is_me && (
-                    <Badge variant="outline" className="text-[11px] font-normal">{ST.leadBadge}</Badge>
+                    <Badge variant="outline" className="text-[11px] font-normal">
+                      {ST.leadBadge}
+                    </Badge>
                   )}
                   {m.shared_by_name && (
                     <>
@@ -630,7 +774,10 @@ export function TeamManager({ companyId }: { companyId: string }) {
                           <Check className="h-3 w-3" /> {ST.ownerConfirmedBadge}
                         </Badge>
                       ) : (
-                        <Badge variant="outline" className="gap-1 border-amber-400 text-[11px] text-amber-800 dark:text-amber-300">
+                        <Badge
+                          variant="outline"
+                          className="gap-1 border-amber-400 text-[11px] text-amber-800 dark:text-amber-300"
+                        >
                           <Clock className="h-3 w-3" /> {ST.ownerPendingBadge}
                         </Badge>
                       )}
@@ -654,7 +801,9 @@ export function TeamManager({ companyId }: { companyId: string }) {
                 </button>
                 <div className="mt-1 flex flex-wrap gap-1">
                   {m.permissions.length === 0 ? (
-                    <span className="text-xs text-muted-foreground">tylko podgląd</span>
+                    <span className="text-xs text-muted-foreground">
+                      {m.agency ? 'tylko Agencja pracy' : 'tylko podgląd'}
+                    </span>
                   ) : (
                     m.permissions.map(p => (
                       <Badge key={p} variant="outline" className="text-[11px] font-normal">
@@ -668,118 +817,167 @@ export function TeamManager({ companyId }: { companyId: string }) {
                       variant="outline"
                       className={`text-[11px] font-normal ${l === 'none' ? 'border-rose-300 text-rose-700 dark:text-rose-300' : l === 'view' ? 'border-sky-300 text-sky-700 dark:text-sky-300' : 'border-emerald-300 text-emerald-700 dark:text-emerald-300'}`}
                     >
-                      {PERSON_MODULES.find(x => x.key === k)?.label ?? k}: {MODULE_LEVEL_LABELS[l as ModuleLevel].toLowerCase()}
+                      {PERSON_MODULES.find(x => x.key === k)?.label ?? k}:{' '}
+                      {MODULE_LEVEL_LABELS[l as ModuleLevel].toLowerCase()}
                     </Badge>
                   ))}
                 </div>
               </div>
-              {data.canManage && m.is_me && m.role === 'accountant' && (data.isSuperAdmin || data.myRole !== 'accountant') && (
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <Button variant="ghost" size="icon" className="self-end sm:self-auto">
-                      <MoreHorizontal className="h-4 w-4" />
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end">
-                    <DropdownMenuItem onClick={openAccountantMode}>
-                      <Briefcase className="h-4 w-4 mr-2" /> Otwórz Tryb księgowej
-                    </DropdownMenuItem>
-                    {/* Właściciel ustawia uprawnienia i moduły swojej roli Księgowa (rola Właściciela zostaje pełna) */}
-                    {isOwnerActor && (
+              {data.canManage &&
+                m.is_me &&
+                m.role === 'accountant' &&
+                (data.isSuperAdmin || data.myRole !== 'accountant') && (
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button aria-label="Więcej opcji" variant="ghost" size="icon" className="self-end sm:self-auto">
+                        <MoreHorizontal className="h-4 w-4" />
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                      <DropdownMenuItem onClick={openAccountantMode}>
+                        <Briefcase className="h-4 w-4 mr-2" /> Otwórz Tryb księgowej
+                      </DropdownMenuItem>
+                      {/* Właściciel ustawia uprawnienia i moduły swojej roli Księgowa (rola Właściciela zostaje pełna) */}
+                      {isOwnerActor && (
+                        <DropdownMenuItem
+                          onClick={() =>
+                            setEditor({
+                              mode: 'edit',
+                              member: m,
+                              role: m.role as TeamRole,
+                              permissions: [...m.permissions],
+                              modules: { ...(m.modules ?? {}) },
+                              customRoleId: m.custom_role_id ?? null,
+                            })
+                          }
+                        >
+                          <Pencil className="h-4 w-4 mr-2" /> Zmień uprawnienia
+                        </DropdownMenuItem>
+                      )}
+                      <DropdownMenuSeparator />
                       <DropdownMenuItem
+                        className="text-destructive"
                         onClick={() =>
-                          setEditor({
-                            mode: 'edit',
-                            member: m,
-                            role: m.role as TeamRole,
-                            permissions: [...m.permissions],
-                            modules: { ...(m.modules ?? {}) },
-                            customRoleId: m.custom_role_id ?? null,
-                          })
+                          act(
+                            () =>
+                              call('/api/team/self-accountant', {
+                                method: 'DELETE',
+                                body: JSON.stringify({ companyId }),
+                              }).then(() => refreshUser()),
+                            'Nie jesteś już księgową tej firmy (rola właściciela zostaje)',
+                          )
                         }
                       >
-                        <Pencil className="h-4 w-4 mr-2" /> Zmień uprawnienia
+                        <Trash2 className="h-4 w-4 mr-2" /> Przestań być księgową
                       </DropdownMenuItem>
-                    )}
-                    <DropdownMenuSeparator />
-                    <DropdownMenuItem
-                      className="text-destructive"
-                      onClick={() =>
-                        act(
-                          () =>
-                            call('/api/team/self-accountant', { method: 'DELETE', body: JSON.stringify({ companyId }) }).then(
-                              () => refreshUser(),
-                            ),
-                          'Nie jesteś już księgową tej firmy (rola właściciela zostaje)',
-                        )
-                      }
-                    >
-                      <Trash2 className="h-4 w-4 mr-2" /> Przestań być księgową
-                    </DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              )}
-              {data.canManage && !m.is_me && m.shared_by_name && (
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                )}
+              {data.canManage && !data.chiefOnly && !m.is_me && m.shared_by_name && (
                 <div className="flex flex-wrap gap-2 self-end sm:self-auto">
                   {m.share_status !== 'confirmed' && (
-                    <Button size="sm" onClick={() => act(() => call(`/api/team/members/${m.id}/share`, { method: 'POST' }), ST.confirmed)}>
+                    <Button
+                      size="sm"
+                      onClick={() =>
+                        act(() => call(`/api/team/members/${m.id}/share`, { method: 'POST' }), ST.confirmed)
+                      }
+                    >
                       <Check className="h-4 w-4 mr-1" /> {ST.confirm}
                     </Button>
                   )}
                   <Button
                     size="sm"
                     variant="outline"
-                    onClick={() => act(() => call(`/api/team/members/${m.id}`, { method: 'DELETE' }), `${ST.revoked}: ${m.name}`)}
+                    onClick={() =>
+                      act(() => call(`/api/team/members/${m.id}`, { method: 'DELETE' }), `${ST.revoked}: ${m.name}`)
+                    }
                   >
                     <X className="h-4 w-4 mr-1" /> {ST.revokeOwner}
                   </Button>
                 </div>
               )}
-              {data.canManage && !m.is_me && (m.role !== 'company_owner' || isOwnerActor) && (
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <Button variant="ghost" size="icon" className="self-end sm:self-auto">
-                      <MoreHorizontal className="h-4 w-4" />
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end">
-                    <DropdownMenuItem
-                      onClick={() =>
-                        setEditor({
-                          mode: 'edit',
-                          member: m,
-                          role: m.role as TeamRole,
-                          permissions: [...m.permissions],
-                          modules: { ...(m.modules ?? {}) },
-                          customRoleId: m.custom_role_id ?? null,
-                        })
-                      }
-                    >
-                      <Pencil className="h-4 w-4 mr-2" /> Zmień uprawnienia
-                    </DropdownMenuItem>
-                    <DropdownMenuSeparator />
-                    <DropdownMenuItem
-                      className="text-destructive"
-                      onClick={() =>
-                        act(() => call(`/api/team/members/${m.id}`, { method: 'DELETE' }), `Odebrano dostęp: ${m.name}`)
-                      }
-                    >
-                      <Trash2 className="h-4 w-4 mr-2" /> Odbierz dostęp
-                    </DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              )}
+              {data.canManage &&
+                !m.is_me &&
+                (m.role !== 'company_owner' || isOwnerActor) &&
+                (!data.chiefOnly || m.role === 'accountant') && (
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button aria-label="Więcej opcji" variant="ghost" size="icon" className="self-end sm:self-auto">
+                        <MoreHorizontal className="h-4 w-4" />
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                      {m.agency ? (
+                        <DropdownMenuItem asChild>
+                          <Link href="/agencja-pracy?tab=zespol">
+                            <Pencil className="h-4 w-4 mr-2" /> Zmień w Agencji pracy
+                          </Link>
+                        </DropdownMenuItem>
+                      ) : (
+                        <DropdownMenuItem
+                          onClick={() =>
+                            setEditor({
+                              mode: 'edit',
+                              member: m,
+                              role: m.role as TeamRole,
+                              permissions: [...m.permissions],
+                              modules: { ...(m.modules ?? {}) },
+                              customRoleId: m.custom_role_id ?? null,
+                            })
+                          }
+                        >
+                          <Pencil className="h-4 w-4 mr-2" /> Zmień uprawnienia
+                        </DropdownMenuItem>
+                      )}
+                      <DropdownMenuSeparator />
+                      <DropdownMenuItem
+                        className="text-destructive"
+                        onClick={() =>
+                          act(
+                            () => call(`/api/team/members/${m.id}`, { method: 'DELETE' }),
+                            `Odebrano dostęp: ${m.name}`,
+                          )
+                        }
+                      >
+                        <Trash2 className="h-4 w-4 mr-2" /> Odbierz dostęp
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                )}
             </div>
           ))}
         </CardContent>
       </Card>
 
-      {data.canManage && !accTab && data.members.length > 0 && (
+      {data.canManage && hrTab && (
+        <HrSplit
+          members={data.members}
+          // Jak w zestawieniu dostępów: własne role zmienia tylko Właściciel, wiersza Właściciela tu nie ma
+          canEdit={m => (m.is_me ? isOwnerActor : true)}
+          onSave={async (m, permissions) => {
+            try {
+              await call(`/api/team/members/${m.id}`, {
+                method: 'PATCH',
+                body: JSON.stringify({ role: m.role, permissions: accessList(permissions, m.modules) }),
+              })
+              toast.success(HS.saved(m.name))
+            } catch (e) {
+              toast.error(e instanceof Error ? e.message : 'Nie udało się')
+            }
+            await load()
+          }}
+        />
+      )}
+
+      {data.canManage && !data.chiefOnly && peopleTab && data.members.length > 0 && (
         <AccessMatrix
           members={data.members as MatrixMember[]}
+          mail={mail}
           companyModules={data.companyModules ?? null}
           // Własna kolumna: Właściciel może ustawiać swoje dodatkowe role (np. Księgowa); wiersz Właściciela zawsze pełny
-          canEdit={m => (m.is_me ? isOwnerActor && m.role !== 'company_owner' : m.role !== 'company_owner' || isOwnerActor)}
+          canEdit={m =>
+            m.is_me ? isOwnerActor && m.role !== 'company_owner' : m.role !== 'company_owner' || isOwnerActor
+          }
           onSave={async (m, permissions, modules) => {
             await call(`/api/team/members/${m.id}`, {
               method: 'PATCH',
@@ -809,16 +1007,33 @@ export function TeamManager({ companyId }: { companyId: string }) {
                 <div>
                   <div className="font-medium">{i.email}</div>
                   <div className="text-xs text-muted-foreground">
-                    {roleLabel(i.role)} · wysłane {fmt(i.created_at)}
+                    {accessLabel(i.role, i.permissions)} · wysłane {fmt(i.created_at)}
                     {i.expired ? ' · wygasło' : i.expires_at ? ` · ważne do ${fmt(i.expires_at)}` : ''}
                     {i.shared_by_name ? ` · ${ST.sharedBy(i.shared_by_name)}` : ''}
+                    {i.mailboxes?.length ? ` · ${TMT.inviteMailboxes}: ${i.mailboxes.join(', ')}` : ''}
                   </div>
                 </div>
                 <div className="flex gap-2">
                   {i.link && !i.expired && (
-                    <Button size="sm" variant="outline" onClick={() => copy(i.link!)}>
-                      <Copy className="h-4 w-4 mr-1" /> Kopiuj link
-                    </Button>
+                    <>
+                      <Button size="sm" variant="outline" asChild>
+                        <a
+                          href={inviteWhatsAppUrl({
+                            who: data.company.name,
+                            role: accessLabel(i.role, i.permissions),
+                            email: i.email,
+                            link: i.link,
+                          })}
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          <MessageCircle className="h-4 w-4 mr-1" /> WhatsApp
+                        </a>
+                      </Button>
+                      <Button size="sm" variant="outline" onClick={() => copy(i.link!)}>
+                        <Copy className="h-4 w-4 mr-1" /> Kopiuj link
+                      </Button>
+                    </>
                   )}
                   <Button
                     size="sm"
@@ -842,14 +1057,15 @@ export function TeamManager({ companyId }: { companyId: string }) {
           roles={data.customRoles ?? []}
           memberRoles={data.members.filter(m => !m.custom_role_id).map(m => m.role)}
           companyModules={data.companyModules ?? null}
+          industry={data.industry ?? null}
           isOwnerActor={isOwnerActor}
           canGrantTeam={strong}
           onChanged={load}
         />
       )}
 
-      {data.canManage && !(data as { chiefOnly?: boolean }).chiefOnly && <AccessHistory companyId={companyId} />}
-      {data.canManage && !(data as { chiefOnly?: boolean }).chiefOnly && <LoginHistory companyId={companyId} />}
+      {data.canManage && !data.chiefOnly && <AccessHistory companyId={companyId} />}
+      {data.canManage && !data.chiefOnly && <LoginHistory companyId={companyId} />}
 
       {data.canManage && <SupportAccessLog companyId={companyId} />}
 
@@ -867,17 +1083,17 @@ export function TeamManager({ companyId }: { companyId: string }) {
               {editor?.mode === 'invite' && editor.accountant
                 ? ST.inviteAccountantTitle
                 : editor?.mode === 'invite'
-                ? 'Zaproś osobę do firmy'
-                : editor?.mode === 'edit'
-                  ? `Uprawnienia: ${editor.member.name}`
-                  : ''}
+                  ? 'Zaproś osobę do firmy'
+                  : editor?.mode === 'edit'
+                    ? `Uprawnienia: ${editor.member.name}`
+                    : ''}
             </DialogTitle>
             <DialogDescription>
               {editor?.mode === 'invite' && editor.accountant
                 ? ST.inviteAccountantDesc
                 : editor?.mode === 'invite'
-                ? 'Wyślemy link z zaproszeniem. Osoba założy konto lub zaloguje się i od razu dostanie te uprawnienia.'
-                : 'Wybierz rolę i zaznacz, co ta osoba może robić w firmie.'}
+                  ? 'Wyślemy link z zaproszeniem. Osoba założy konto lub zaloguje się i od razu dostanie te uprawnienia.'
+                  : 'Wybierz rolę i zaznacz, co ta osoba może robić w firmie.'}
             </DialogDescription>
           </DialogHeader>
 
@@ -895,81 +1111,35 @@ export function TeamManager({ companyId }: { companyId: string }) {
                   />
                 </div>
               )}
-              {editor.mode === 'edit' && editor.member.is_me
-                ? null
-                : !(editor.mode === 'invite' && editor.accountant) &&
-                  editor.role !== 'company_owner' &&
-                  (data.customRoles?.length ?? 0) > 0 && (
-                    <div className="space-y-1.5">
-                      <Label>{RT.pick}</Label>
-                      <Select
-                        value={editor.customRoleId ?? 'none'}
-                        onValueChange={v => {
-                          const cr = data.customRoles?.find(c => c.id === v)
-                          if (!cr) return setEditor({ ...editor, customRoleId: null })
-                          setEditor({
-                            ...editor,
-                            customRoleId: cr.id,
-                            role: cr.base_role,
-                            permissions: cleanPermissions(cr.access),
-                            modules: moduleLevels(cr.base_role, cr.access),
-                          })
-                        }}
-                      >
-                        <SelectTrigger>
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="none">{RT.pickNone}</SelectItem>
-                          {data.customRoles
-                            ?.filter(c => isOwnerActor || c.base_role !== 'company_admin')
-                            .map(c => (
-                              <SelectItem key={c.id} value={c.id}>
-                                {c.name}
-                                {c.description ? ` · ${c.description}` : ''}
-                              </SelectItem>
-                            ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                  )}
-              {!editor.customRoleId && !(editor.mode === 'invite' && editor.accountant) && (
-              <div className="space-y-1.5">
-                <Label>Rola</Label>
-                {editor.mode === 'edit' && editor.member.is_me ? (
-                  // Własna dodatkowa rola (np. Księgowa): tylko uprawnienia i moduły, bez zmiany roli
+              {editor.mode === 'invite' && editor.accountant ? null : (editor.mode === 'edit' && editor.member.is_me) ||
+                (editor.mode === 'edit' && editor.role === 'company_owner' && !isOwnerActor) ? (
+                // Własna dodatkowa rola (np. Księgowa): tylko uprawnienia i moduły, bez zmiany roli
+                <div className="space-y-1.5">
+                  <Label>{RT.pick}</Label>
                   <p className="text-sm">{TEAM_ROLE_LABELS[editor.role]}</p>
-                ) : editor.mode === 'edit' && editor.role === 'company_owner' && !isOwnerActor ? (
-                  <p className="text-sm">{TEAM_ROLE_LABELS.company_owner}</p>
-                ) : (
-                  <Select
-                    value={editor.role}
-                    onValueChange={v => {
-                      const role = v as TeamRole
-                      setEditor({ ...editor, role, permissions: [...DEFAULT_PERMISSIONS[role]], modules: {} })
-                    }}
-                  >
-                    <SelectTrigger>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {(isOwnerActor
-                        ? (['company_owner', ...roleChoices] as TeamRole[])
-                        : roleChoices
-                      ).map(r => (
-                        <SelectItem key={r} value={r}>
-                          {TEAM_ROLE_LABELS[r]} · {TEAM_ROLE_HINTS[r]}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                )}
-              </div>
+                </div>
+              ) : (
+                <RolePicker
+                  value={editor}
+                  roles={isOwnerActor ? ['company_owner', ...roleChoices] : roleChoices}
+                  customRoles={(data.chiefOnly ? [] : (data.customRoles ?? [])).filter(
+                    c => isOwnerActor || c.base_role !== 'company_admin' || c.id === editor.customRoleId,
+                  )}
+                  templates={strong ? pickTemplates : []}
+                  onPick={pick => setEditor({ ...editor, ...pick })}
+                />
+              )}
+              {editor.template && !editor.customRoleId && (
+                <p className="text-xs text-muted-foreground">{RT.pickTemplateNote(editor.template.name)}</p>
               )}
               {editor.customRoleId ? (
-                <p className="rounded-md bg-muted/50 p-2 text-sm text-muted-foreground">
-                  {RT.pickedNote(data.customRoles?.find(c => c.id === editor.customRoleId)?.name ?? '')}
-                </p>
+                <div className="space-y-2 rounded-md bg-muted/50 p-2 text-sm text-muted-foreground">
+                  <p>{RT.pickedNote(data.customRoles?.find(c => c.id === editor.customRoleId)?.name ?? '')}</p>
+                  {/* Rola bazowa i zestaw zostają, tylko odpięte od roli firmy – do poprawienia niżej */}
+                  <Button size="sm" variant="outline" onClick={() => setEditor({ ...editor, customRoleId: null })}>
+                    {RT.pickDetach}
+                  </Button>
+                </div>
               ) : editor.role === 'company_owner' ? (
                 <p className="text-sm text-muted-foreground">Właściciel ma wszystkie uprawnienia.</p>
               ) : editor.role === 'employee' ? (
@@ -978,7 +1148,9 @@ export function TeamManager({ companyId }: { companyId: string }) {
                   <label className="flex items-center gap-2 text-sm">
                     <Checkbox
                       checked={editor.permissions.includes('cash_reports')}
-                      onCheckedChange={c => setEditor({ ...editor, permissions: withCashier(editor.permissions, c === true) })}
+                      onCheckedChange={c =>
+                        setEditor({ ...editor, permissions: withCashier(editor.permissions, c === true) })
+                      }
                     />
                     {CASHIER_LABEL}
                   </label>
@@ -986,7 +1158,9 @@ export function TeamManager({ companyId }: { companyId: string }) {
                   <label className="flex items-center gap-2 text-sm">
                     <Checkbox
                       checked={editor.permissions.includes('protocols')}
-                      onCheckedChange={c => setEditor({ ...editor, permissions: withWriter(editor.permissions, c === true) })}
+                      onCheckedChange={c =>
+                        setEditor({ ...editor, permissions: withWriter(editor.permissions, c === true) })
+                      }
                     />
                     {WRITER_LABEL}
                   </label>
@@ -995,8 +1169,7 @@ export function TeamManager({ companyId }: { companyId: string }) {
               ) : (
                 <div className="space-y-2">
                   <Label>Co może robić</Label>
-                  {/* Księgowa: bez „Pracowników na budowach” (narzędzie właściciela) */}
-                  {permissionChoices.filter(p => p.key !== 'site_workers' || editor.role !== 'accountant').map(p => {
+                  {permsFor(editor.role).map(p => {
                     const checked = editor.permissions.includes(p.key)
                     return (
                       <label key={p.key} className="flex items-center gap-2 text-sm">
@@ -1045,7 +1218,8 @@ export function TeamManager({ companyId }: { companyId: string }) {
                                 </SelectTrigger>
                                 <SelectContent>
                                   <SelectItem value="role">
-                                    {MODULE_LEVEL_LABELS.role} ({MT.roleNow}: {MODULE_LEVEL_LABELS[byRole].toLowerCase()})
+                                    {MODULE_LEVEL_LABELS.role} ({MT.roleNow}:{' '}
+                                    {MODULE_LEVEL_LABELS[byRole].toLowerCase()})
                                   </SelectItem>
                                   {mod.levels.map(l => (
                                     <SelectItem key={l} value={l}>
@@ -1061,6 +1235,15 @@ export function TeamManager({ companyId }: { companyId: string }) {
                     </div>
                   </div>
                 </div>
+              )}
+              {/* Skrzynki e-mail bez podawania hasła (w zaproszeniu i przy zmianie uprawnień) */}
+              {!(editor.mode === 'edit' && editor.member.is_me) && (
+                <MailAccessPicker
+                  mail={mail}
+                  userId={editor.mode === 'edit' ? editor.member.user_id : null}
+                  picks={mailPicks}
+                  onChange={setMailPicks}
+                />
               )}
             </div>
           )}
@@ -1083,9 +1266,10 @@ export function TeamManager({ companyId }: { companyId: string }) {
           <DialogHeader>
             <DialogTitle>Zgłoś nadużycie: {abuse?.request.name || abuse?.request.email}</DialogTitle>
             <DialogDescription>
-              Próba nieautoryzowanego dostępu. Osoba zniknie z listy, nie dostanie dostępu ani powiadomienia, a zgłoszenie
-              (e-mail, telefon, IP, urządzenie, czas i liczba prób) zapiszemy w dzienniku bezpieczeństwa i przekażemy
-              administratorowi systemu. Przy powtarzających się próbach można je zgłosić dalej, np. na policję.
+              Próba nieautoryzowanego dostępu. Osoba zniknie z listy, nie dostanie dostępu ani powiadomienia, a
+              zgłoszenie (e-mail, telefon, IP, urządzenie, czas i liczba prób) zapiszemy w dzienniku bezpieczeństwa i
+              przekażemy administratorowi systemu. Przy powtarzających się próbach można je zgłosić dalej, np. na
+              policję.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-1.5">
@@ -1119,8 +1303,8 @@ export function TeamManager({ companyId }: { companyId: string }) {
           <DialogHeader>
             <DialogTitle>Numer WhatsApp: {phoneEdit?.member.name}</DialogTitle>
             <DialogDescription>
-              Z tego numeru osoba pisze do aplikacji przez WhatsApp. Wiadomości przypisujemy do jej konta i firmy. Jeden numer może
-              mieć tylko jedno konto.
+              Z tego numeru osoba pisze do aplikacji przez WhatsApp. Wiadomości przypisujemy do jej konta i firmy. Jeden
+              numer może mieć tylko jedno konto.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-1.5">
@@ -1128,13 +1312,15 @@ export function TeamManager({ companyId }: { companyId: string }) {
             <Input
               id="member-phone"
               type="tel"
-              placeholder="+48 600 123 456"
+              placeholder="+380 50 123 45 67"
               value={phoneEdit?.phone ?? ''}
               onChange={e => phoneEdit && setPhoneEdit({ ...phoneEdit, phone: e.target.value })}
             />
             <p className="text-xs text-muted-foreground">Puste pole usuwa numer.</p>
           </div>
-          {phoneEdit?.pending && <PendingPhoneNote pending={phoneEdit.pending} who={phoneEdit.member.name || 'Ta osoba'} />}
+          {phoneEdit?.pending && (
+            <PendingPhoneNote pending={phoneEdit.pending} who={phoneEdit.member.name || 'Ta osoba'} />
+          )}
           <DialogFooter>
             <Button variant="outline" onClick={() => setPhoneEdit(null)} disabled={busy}>
               {phoneEdit?.pending ? 'Zamknij' : 'Anuluj'}
@@ -1160,7 +1346,7 @@ export function TeamManager({ companyId }: { companyId: string }) {
           </DialogHeader>
           <div className="flex gap-2">
             <Input readOnly value={createdLink?.link ?? ''} onFocus={e => e.currentTarget.select()} />
-            <Button variant="outline" onClick={() => createdLink && copy(createdLink.link)}>
+            <Button aria-label="Kopiuj" variant="outline" onClick={() => createdLink && copy(createdLink.link)}>
               <Copy className="h-4 w-4" />
             </Button>
           </div>
@@ -1206,13 +1392,13 @@ function KsefCheckBox({ check, onCheck }: { check: KsefCheck | undefined; onChec
         ))
       ) : (
         <div>
-          <span className="font-medium text-amber-700 dark:text-amber-400">Brak w KSeF:</span> {check.name} nie ma uprawnień
-          nadanych w KSeF tej firmy (sprawdzono {check.personsInKsef} os.).
+          <span className="font-medium text-amber-700 dark:text-amber-400">Brak w KSeF:</span> {check.name} nie ma
+          uprawnień nadanych w KSeF tej firmy (sprawdzono {check.personsInKsef} os.).
         </div>
       )}
       <div className="text-muted-foreground">
-        Porównanie po imieniu i nazwisku. Właściciela z rejestru (CEIDG, VAT) KSeF na tej liście nie pokazuje – widać tylko
-        uprawnienia nadane innym osobom. To informacja pomocnicza, decyzja należy do Ciebie.
+        Porównanie po imieniu i nazwisku. Właściciela z rejestru (CEIDG, VAT) KSeF na tej liście nie pokazuje – widać
+        tylko uprawnienia nadane innym osobom. To informacja pomocnicza, decyzja należy do Ciebie.
       </div>
     </div>
   )

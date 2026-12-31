@@ -42,7 +42,17 @@ export function TxNoteChip({ counts, onOpen }: { counts?: CommentCounts; onOpen:
   )
 }
 
-export function TxNotesDialog({ txId, title, onClose, onChange }: { txId: string; title: string; onClose: () => void; onChange: () => void }) {
+export function TxNotesDialog({
+  txId,
+  title,
+  onClose,
+  onChange,
+}: {
+  txId: string
+  title: string
+  onClose: () => void
+  onChange: () => void
+}) {
   return (
     <Dialog open onOpenChange={o => !o && onClose()}>
       <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-lg">
@@ -51,7 +61,14 @@ export function TxNotesDialog({ txId, title, onClose, onChange }: { txId: string
           <DialogDescription>{title}</DialogDescription>
         </DialogHeader>
         <p className="text-xs text-muted-foreground">{TX_NOTE_TEXTS.dialogHelp}</p>
-        <RecordComments type="bank_tx" id={txId} bare tags={BANK_TX_TAGS} tagLabel={TX_NOTE_TEXTS.typeLabel} onChange={onChange} />
+        <RecordComments
+          type="bank_tx"
+          id={txId}
+          bare
+          tags={BANK_TX_TAGS}
+          tagLabel={TX_NOTE_TEXTS.typeLabel}
+          onChange={onChange}
+        />
       </DialogContent>
     </Dialog>
   )

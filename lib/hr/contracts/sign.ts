@@ -26,9 +26,14 @@ export const SIGN_REMINDER_EVERY_DAYS = SR.everyDays
 /** Ręczne „Przypomnij teraz” – blokada podwójnego kliknięcia / dubli z cronem. */
 export const MANUAL_REMINDER_GAP_MS = 10 * 60_000
 
-export const isSignPending = (s: string | null | undefined): s is 'to_sign' | 'signed' => s === 'to_sign' || s === 'signed'
+export const isSignPending = (s: string | null | undefined): s is 'to_sign' | 'signed' =>
+  s === 'to_sign' || s === 'signed'
 
-type SignState = { contract_sign_status?: string | null; contract_sign_since?: string | null; contract_sign_reminder_sent_at?: string | null }
+type SignState = {
+  contract_sign_status?: string | null
+  contract_sign_since?: string | null
+  contract_sign_reminder_sent_at?: string | null
+}
 const EVERY_MS = () => SIGN_REMINDER_EVERY_DAYS * 86_400_000
 const SLACK_MS = 3_600_000 // godzina luzu na przesunięcia crona
 
@@ -72,7 +77,7 @@ export function signatureReminderMessage(
   }
 }
 
-// ---------- dopasowanie pliku umowy do osoby z kartoteki ----------
+// dopasowanie pliku umowy do osoby z kartoteki
 
 export interface MatchWorker {
   id: string
@@ -125,7 +130,8 @@ function lev(a: string, b: string) {
 }
 
 /** Nazwisko (może być dwuczłonowe) pasuje do słów z umowy. */
-const hasAll = (needle: string, hay: string[]) => tokens(needle).length > 0 && tokens(needle).every(t => hay.includes(t))
+const hasAll = (needle: string, hay: string[]) =>
+  tokens(needle).length > 0 && tokens(needle).every(t => hay.includes(t))
 const similar = (needle: string, hay: string[]) =>
   tokens(needle).length > 0 && tokens(needle).every(t => hay.some(h => h === t || (t.length >= 5 && lev(t, h) <= 1)))
 
@@ -151,7 +157,11 @@ export function matchWorker(input: MatchInput, workers: MatchWorker[]): MatchRes
     const hits = workers.filter(x => numKey(x.contract_number) === no)
     if (hits.length === 1) {
       const ok = !names.length || nameFits(hits[0])
-      return { worker_id: hits[0].id, sure: ok, reason: ok ? 'numer umowy' : 'numer umowy zgodny, ale nazwisko w umowie inne' }
+      return {
+        worker_id: hits[0].id,
+        sure: ok,
+        reason: ok ? 'numer umowy' : 'numer umowy zgodny, ale nazwisko w umowie inne',
+      }
     }
   }
 
@@ -162,7 +172,8 @@ export function matchWorker(input: MatchInput, workers: MatchWorker[]): MatchRes
     const last = workers.filter(w => hasAll(w.last_name, names))
     if (last.length === 1) return { worker_id: last[0].id, sure: false, reason: 'zgadza się tylko nazwisko' }
     const close = workers.filter(w => similar(w.last_name, names) && similar(w.first_name, names))
-    if (close.length === 1) return { worker_id: close[0].id, sure: false, reason: 'podobne imię i nazwisko (inna pisownia)' }
+    if (close.length === 1)
+      return { worker_id: close[0].id, sure: false, reason: 'podobne imię i nazwisko (inna pisownia)' }
   }
 
   const file = tokens((input.file_name ?? '').replace(/\.[a-z0-9]+$/i, ''))
@@ -178,8 +189,20 @@ export function matchWorker(input: MatchInput, workers: MatchWorker[]): MatchRes
  * starsza (zaczyna się przed obecną) tylko uzupełnia puste pola.
  */
 export function contractUpdate(
-  current: { contract_number?: string | null; contract_date?: string | null; contract_start?: string | null; contract_end?: string | null; hourly_rate?: number | null },
-  read: { contract_number?: string | null; contract_date?: string | null; contract_start?: string | null; contract_end?: string | null; hourly_rate?: number | null },
+  current: {
+    contract_number?: string | null
+    contract_date?: string | null
+    contract_start?: string | null
+    contract_end?: string | null
+    hourly_rate?: number | null
+  },
+  read: {
+    contract_number?: string | null
+    contract_date?: string | null
+    contract_start?: string | null
+    contract_end?: string | null
+    hourly_rate?: number | null
+  },
 ): { update: Record<string, string | number>; older: boolean } {
   const start = read.contract_start || read.contract_date || null
   const older = !!(start && current.contract_start && start < current.contract_start)
@@ -189,6 +212,7 @@ export function contractUpdate(
     if (!v) continue
     if (older ? !current[k] : current[k] !== v) update[k] = v
   }
-  if (read.hourly_rate && read.hourly_rate > 0 && !older && current.hourly_rate !== read.hourly_rate) update.hourly_rate = read.hourly_rate
+  if (read.hourly_rate && read.hourly_rate > 0 && !older && current.hourly_rate !== read.hourly_rate)
+    update.hourly_rate = read.hourly_rate
   return { update, older }
 }

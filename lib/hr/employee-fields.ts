@@ -28,7 +28,14 @@ export const EMPLOYEE_TEXT_FIELDS = [
 export const EMPLOYEE_DATE_FIELDS = ['hire_date', 'birth_date', 'fp_relief_until'] as const
 
 /** Ustawienia płacowe osoby (przełączniki). */
-export const EMPLOYEE_BOOL_FIELDS = ['pit2', 'ppk', 'elevated_costs', 'youth_relief', 'student'] as const
+export const EMPLOYEE_BOOL_FIELDS = [
+  'pit2',
+  'ppk',
+  'elevated_costs',
+  'youth_relief',
+  'student',
+  'voluntary_sickness',
+] as const
 
 export const EMPLOYEE_STATUSES = ['active', 'on_leave', 'terminated', 'suspended'] as const
 export const EMPLOYEE_CONTRACT_TYPES = ['employment_contract', 'civil_law', 'task_order', 'b2b', 'other'] as const
@@ -66,8 +73,13 @@ export function sanitizeEmployeeInput(
     id_doc_type: ['1', '2'],
     education: ['vocational', 'secondary_vocational', 'secondary_general', 'post_secondary', 'higher'],
   }
-  for (const [k, vals] of Object.entries(allowed)) if (k in out && out[k] !== null && !vals.includes(out[k] as string)) out[k] = null
-  if (out.nip) out.nip = (out.nip as string).replace(/[^\dA-Za-z]/g, '').toUpperCase().slice(0, 20)
+  for (const [k, vals] of Object.entries(allowed))
+    if (k in out && out[k] !== null && !vals.includes(out[k] as string)) out[k] = null
+  if (out.nip)
+    out.nip = (out.nip as string)
+      .replace(/[^\dA-Za-z]/g, '')
+      .toUpperCase()
+      .slice(0, 20)
   if (out.bank_account) out.bank_account = (out.bank_account as string).replace(/\s+/g, ' ').trim().slice(0, 40)
   if (out.id_doc_number) out.id_doc_number = (out.id_doc_number as string).replace(/\s/g, '').toUpperCase().slice(0, 20)
   if ('status' in src) {

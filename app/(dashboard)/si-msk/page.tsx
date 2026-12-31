@@ -13,11 +13,21 @@ import { useQueuedSend } from '@/lib/use-queued-send'
 import { normalizeSearchText } from '@/lib/search-text'
 import { inquiryDraftSummary, looksLikeOfferRequest } from '@/lib/invoicing/offers'
 import { draftOfferFromInquiry } from '@/components/invoicing/offer-inquiry-dialog'
-import { addDocumentFromChat, CHAT_FILE_ACCEPT, chatFileTarget } from '@/components/si-msk/miska-chat-file'
+import { addDocumentFromChatDetailed, CHAT_FILE_ACCEPT, chatFileTarget } from '@/components/si-msk/miska-chat-file'
+import { ProjectPackCard, type PackCardState } from '@/components/projects/project-pack-card'
+import { analyzePackFiles, type PackSourceRef } from '@/components/projects/project-pack-client'
+import { packReply, type PackAnalysis } from '@/lib/projects/file-pack-core'
+import { fileQuestionPrompt, isFileQuestion } from '@/lib/si-msk/file-question'
 import { useModuleEnabled } from '@/lib/use-company-access'
 import { AnswerFeedback } from '@/components/si-msk/answer-feedback'
 import { MiskaRichText } from '@/components/si-msk/miska-rich-text'
-import { MicButton, SpeakButton, useDictation, useReadAnswerAloud } from '@/components/si-msk/miska-voice'
+import {
+  MicButton,
+  SpeakButton,
+  SpeakingInterruptBar,
+  useDictation,
+  useReadAnswerAloud,
+} from '@/components/si-msk/miska-voice'
 import { VoiceNoteButton } from '@/components/si-msk/voice-note'
 import { InfoTip } from '@/components/personal/info-tip'
 import { recentForModel, useMiskaHistory } from '@/components/si-msk/use-miska-history'
@@ -27,8 +37,11 @@ interface ChatMessage {
   content: string
   at?: string
   answerId?: string | null
+  /** przepisy przytoczone w odpowiedzi (PDF z Dz.U. i treść artykułu) */
   /** Szkic oferty przygotowany z zapytania (link do otwarcia) */
   offerId?: string
+  /** „Projekt z maila”: co jest w paczce i wybór (nowy projekt / dopisz / tylko zapisz) */
+  pack?: { sources: PackSourceRef[]; analysis: PackAnalysis; state?: PackCardState }
 }
 interface Status {
   enabled: boolean
@@ -41,6 +54,7 @@ interface Status {
 const SUGGESTIONS = [
   'Що ти вмієш зробити?',
   'Przygotuj ofertę z zapytania klienta',
+  'Jak mogę płacić mniej podatków?',
   'Jakie mam najbliższe terminy podatkowe?',
   'Ile faktur jest po terminie płatności?',
   'Jak wystawić fakturę korygującą w KSeF?',
@@ -54,11 +68,18 @@ export default function SiMskPage() {
   // rozmowa trzymana 24 h na serwerze: wraca po przeładowaniu, zamknięciu okna i w okienku MiSKI
   const { messages, setMessages, clear } = useMiskaHistory<ChatMessage>(companyId)
   const [input, setInput] = useState('')
+  // pytanie z linku (np. alert o zmianie w przepisach: /si-msk?pytanie=…) – wpisane w pole, do wysłania jednym kliknięciem
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search).get('pytanie')
+    if (q) setInput(q.slice(0, 500))
+  }, [])
   const [busy, setBusy] = useState(false)
   const [forbidden, setForbidden] = useState<string | null>(null)
   const endRef = useRef<HTMLDivElement>(null)
   const fileRef = useRef<HTMLInputElement>(null)
   const [file, setFile] = useState<File | null>(null)
+  // pytanie dopisane do pliku („jak to zaksięgować?”): po zapisie dokumentu idzie do MiSKi z opisem dokumentu
+  const [fileQuestion, setFileQuestion] = useState<string | null>(null)
   const offersOn = useModuleEnabled(companyId, 'offers')
 
   /** Oferta z zapytania: załącznik albo „przygotuj ofertę …” z treścią zapytania. Robi to moduł Ofert (bez limitu pytań MiSKI). */
@@ -83,15 +104,47 @@ export default function SiMskPage() {
     setBusy(true)
     try {
       const d = await draftOfferFromInquiry(companyId, q, f)
-      setMessages([...next, { role: 'assistant', content: inquiryDraftSummary(d).replace(/\nSprawdź i popraw.*$/, '\nSprawdź ilości i ceny przed wysłaniem klientowi.'), offerId: d.id }])
+      setMessages([
+        ...next,
+        {
+          role: 'assistant',
+          content: inquiryDraftSummary(d).replace(
+            /\nSprawdź i popraw.*$/,
+            '\nSprawdź ilości i ceny przed wysłaniem klientowi.',
+          ),
+          offerId: d.id,
+        },
+      ])
     } catch (e) {
-      setMessages([...next, { role: 'assistant', content: `Nie udało się przygotować oferty: ${(e as Error).message}` }])
+      setMessages([
+        ...next,
+        { role: 'assistant', content: `Nie udało się przygotować oferty: ${(e as Error).message}` },
+      ])
     } finally {
       setBusy(false)
     }
   }
 
-  /** Файл скріпкою без прохання про пропозицію: документ фірми в «Мої документи» (як файл, надісланий у WhatsApp). */
+  // winmail.dat / e-mail z dokumentami albo „załóż projekt z tego”: MiSKa opisuje paczkę i pyta, co zrobić (nic nie zapisuje sama)
+  const projectPack = async (q: string, f: File) => {
+    if (!companyId) return
+    const next: ChatMessage[] = [...messages, { role: 'user', content: `📎 ${f.name}${q ? `\n${q}` : ''}` }]
+    setMessages(next)
+    setInput('')
+    setFile(null)
+    setBusy(true)
+    try {
+      const { sources, analysis } = await analyzePackFiles(companyId, [f], q)
+      setMessages([...next, { role: 'assistant', content: packReply(analysis), pack: { sources, analysis } }])
+    } catch (e) {
+      setMessages([...next, { role: 'assistant', content: `Nie udało się otworzyć paczki: ${(e as Error).message}` }])
+    } finally {
+      setBusy(false)
+    }
+  }
+  const packDone = (i: number, r: { state: PackCardState }) =>
+    setMessages(messages.map((m, k) => (k === i && m.pack ? { ...m, pack: { ...m.pack, state: r.state } } : m)))
+  /** Plik spinaczem bez prośby o ofertę: dokument firmy w „Moje dokumenty” (jak plik wysłany na WhatsApp). */
   const addDocument = async (q: string, f: File) => {
     if (!companyId) return
     const next: ChatMessage[] = [...messages, { role: 'user', content: `📎 ${f.name}${q ? `\n${q}` : ''}` }]
@@ -100,7 +153,9 @@ export default function SiMskPage() {
     setFile(null)
     setBusy(true)
     try {
-      setMessages([...next, { role: 'assistant', content: await addDocumentFromChat(companyId, f, q) }])
+      const added = await addDocumentFromChatDetailed(companyId, f, q)
+      setMessages([...next, { role: 'assistant', content: added.reply }])
+      if (isFileQuestion(q)) setFileQuestion(fileQuestionPrompt(q, added.about))
     } catch (e) {
       setMessages([...next, { role: 'assistant', content: `Не вдалося додати документ: ${(e as Error).message}` }])
     } finally {
@@ -125,7 +180,7 @@ export default function SiMskPage() {
   }, [messages.length, busy])
 
   const { queued, queueIfBusy } = useQueuedSend(busy, text => ask(text))
-  const askRef = useRef<(text: string) => void>(() => {})
+  const askRef = useRef<(text: string, silent?: boolean) => void>(() => {})
   const inputValue = useRef(input)
   inputValue.current = input
   const markVoiceQuestion = useReadAnswerAloud(messages, busy)
@@ -136,42 +191,69 @@ export default function SiMskPage() {
       markVoiceQuestion()
       askRef.current(text)
     },
+    manualStop: true,
   })
 
-  const ask = async (text: string) => {
+  /** silent: pytanie do dokumentu z czatu – dymek z pytaniem już jest (📎 plik + pytanie), więc bez drugiego. */
+  const ask = async (text: string, silent = false) => {
     const q = text.trim()
     if (!companyId) return
     if (busy) {
       if (queueIfBusy(q)) setInput('')
       return
     }
-    if (file) return chatFileTarget(q, offersOn, file.name) === 'offer' ? prepareOffer(q, file) : addDocument(q, file)
-    if (offersOn && looksLikeOfferRequest(normalizeSearchText(q))) return prepareOffer(q, null)
+    if (!silent && file) {
+      const target = chatFileTarget(q, offersOn, file.name)
+      return target === 'offer'
+        ? prepareOffer(q, file)
+        : target === 'project'
+          ? projectPack(q, file)
+          : addDocument(q, file)
+    }
+    if (!silent && offersOn && looksLikeOfferRequest(normalizeSearchText(q))) return prepareOffer(q, null)
     if (!q) return
-    const next: ChatMessage[] = [...messages, { role: 'user', content: q }]
+    const next: ChatMessage[] = silent ? messages : [...messages, { role: 'user', content: q }]
     setMessages(next)
-    setInput('')
+    if (!silent) setInput('')
     setBusy(true)
     try {
       const r = await fetch('/api/si-msk/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ companyId, messages: recentForModel(next).slice(-20).map(m => ({ role: m.role, content: m.content })) }),
+        body: JSON.stringify({
+          companyId,
+          messages: (silent ? [...recentForModel(next), { role: 'user' as const, content: q }] : recentForModel(next))
+            .slice(-20)
+            .map(m => ({ role: m.role, content: m.content })),
+        }),
       })
       const d = await r.json().catch(() => ({}))
-      if (!r.ok) throw new Error(d.error || 'MiSKA nie odpowiedziała')
-      setMessages([...next, { role: 'assistant', content: d.answer, answerId: d.answerId ?? null }])
+      if (!r.ok) throw new Error(d.error || 'MiSKa nie odpowiedziała')
+      setMessages([
+        ...next,
+        {
+          role: 'assistant',
+          content: d.answer,
+          answerId: d.answerId ?? null,
+        },
+      ])
       setStatus(s => (s ? { ...s, remaining: Math.max(0, s.remaining - 1) } : s))
     } catch (e) {
       toast.error((e as Error).message)
       setMessages(messages)
-      setInput(q)
+      if (!silent) setInput(q)
     } finally {
       setBusy(false)
     }
   }
 
   askRef.current = ask
+
+  useEffect(() => {
+    if (busy || !fileQuestion) return
+    setFileQuestion(null)
+    void askRef.current(fileQuestion, true)
+  }, [busy, fileQuestion])
 
   if (!activeCompany) {
     return (
@@ -196,10 +278,18 @@ export default function SiMskPage() {
           <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight">
             <Sparkles className="h-6 w-6 text-primary" />
             MiSKA
-           <InfoTip icon="help" label="Co tu widać?">Osobista asystentka Twojej firmy: pytania o firmę, podatki, kadry i aplikację.</InfoTip></h1>
+            <InfoTip icon="help" label="Co tu widać?">
+              Osobista asystentka Twojej firmy: pytania o firmę, podatki, kadry i aplikację.
+            </InfoTip>
+          </h1>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button asChild variant="outline" size="sm" title="Записи, надіслані MiSKA (WhatsApp і застосунок): прослуховування, розшифровка, передача бухгалтеру">
+          <Button
+            asChild
+            variant="outline"
+            size="sm"
+            title="Записи, надіслані MiSKA (WhatsApp і застосунок): прослуховування, розшифровка, передача бухгалтеру"
+          >
             <Link href="/wiadomosci-glosowe">
               <AudioLines className="mr-2 h-4 w-4" />
               Голосові повідомлення
@@ -218,7 +308,7 @@ export default function SiMskPage() {
         // Jedna linia zamiast ramki z tekstem; pełny opis zakresu po dotknięciu
         <details className="group rounded-xl border border-border/70 bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
           <summary className="flex cursor-pointer list-none items-center gap-2 [&::-webkit-details-marker]:hidden">
-            <ShieldCheck className="h-4 w-4 shrink-0 text-emerald-600" />
+            <ShieldCheck className="h-4 w-4 shrink-0 text-emerald-700 dark:text-emerald-400" />
             <span className="min-w-0 flex-1 truncate">
               Tylko dane Twojej roli · dziś {status.remaining}/{status.limit} pytań
             </span>
@@ -227,8 +317,14 @@ export default function SiMskPage() {
           </summary>
           <div className="mt-2 space-y-1 pl-6">
             <p>MiSKA widzi: {status.sections.join(', ').toLowerCase()}.</p>
-            <p>MiSKA pamięta rozmowę przez 24 godziny (także po zamknięciu okna i w okienku MiSKI); „Nowa rozmowa” ją czyści.</p>
-            <p>Nie zmienia danych w aplikacji, poza szkicami ofert, gdy o nie poprosisz. Ważne decyzje podatkowe potwierdź z księgową.</p>
+            <p>
+              MiSKA pamięta rozmowę przez 24 godziny (także po zamknięciu okna i w okienku MiSKI); „Nowa rozmowa” ją
+              czyści.
+            </p>
+            <p>
+              Nie zmienia danych w aplikacji, poza szkicami ofert, gdy o nie poprosisz. Ważne decyzje podatkowe
+              potwierdź z księgową.
+            </p>
           </div>
         </details>
       )}
@@ -240,7 +336,14 @@ export default function SiMskPage() {
               <p className="mb-2 text-xs font-medium text-muted-foreground sm:mb-3 sm:text-sm">Na przykład:</p>
               <div className="flex flex-wrap gap-2 sm:justify-center">
                 {SUGGESTIONS.map(s => (
-                  <Button key={s} variant="outline" size="sm" className="h-auto whitespace-normal py-1.5 text-left" onClick={() => ask(s)} disabled={busy || status?.enabled === false}>
+                  <Button
+                    key={s}
+                    variant="outline"
+                    size="sm"
+                    className="h-auto whitespace-normal py-1.5 text-left"
+                    onClick={() => ask(s)}
+                    disabled={busy || status?.enabled === false}
+                  >
                     {s}
                   </Button>
                 ))}
@@ -264,6 +367,15 @@ export default function SiMskPage() {
                           </Link>
                         </Button>
                       </div>
+                    )}
+                    {m.pack && companyId && (
+                      <ProjectPackCard
+                        companyId={companyId}
+                        sources={m.pack.sources}
+                        analysis={m.pack.analysis}
+                        state={m.pack.state}
+                        onDone={r => packDone(i, r)}
+                      />
                     )}
                     {m.role === 'assistant' && m.answerId && <AnswerFeedback answerId={m.answerId} />}
                     {m.role === 'assistant' && <SpeakButton id={`m${i}`} text={m.content} className="mt-1 -ml-1" />}
@@ -294,28 +406,43 @@ export default function SiMskPage() {
             </p>
           ) : (
             <>
-            {file && (
-              <div className="flex items-center gap-2 rounded-md border px-3 py-1.5 text-sm">
-                <Paperclip className="h-4 w-4 shrink-0" />
-                <span className="min-w-0 flex-1 truncate">{file.name}</span>
-                <span className="hidden text-xs text-muted-foreground sm:inline">MiSKA przygotuje z niego szkic oferty</span>
-                <Button type="button" size="sm" variant="ghost" aria-label="Usuń załącznik" onClick={() => setFile(null)}>
-                  <X className="h-4 w-4" />
-                </Button>
-              </div>
-            )}
-            <form
-              className="flex items-end gap-2"
-              onSubmit={e => {
-                e.preventDefault()
-                ask(input)
-              }}
-            >
-              <>
-                  <input ref={fileRef} type="file" accept={CHAT_FILE_ACCEPT} className="hidden" onChange={e => {
-                    setFile(e.target.files?.[0] ?? null)
-                    e.target.value = ''
-                  }} />
+              {file && (
+                <div className="flex items-center gap-2 rounded-md border px-3 py-1.5 text-sm">
+                  <Paperclip className="h-4 w-4 shrink-0" />
+                  <span className="min-w-0 flex-1 truncate">{file.name}</span>
+                  <span className="hidden text-xs text-muted-foreground sm:inline">
+                    MiSKA przygotuje z niego szkic oferty
+                  </span>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    aria-label="Usuń załącznik"
+                    onClick={() => setFile(null)}
+                  >
+                    <X className="h-4 w-4" />
+                  </Button>
+                </div>
+              )}
+              <SpeakingInterruptBar className="mb-2" />
+              <form
+                className="flex items-end gap-2"
+                onSubmit={e => {
+                  e.preventDefault()
+                  ask(input)
+                }}
+              >
+                <>
+                  <input
+                    ref={fileRef}
+                    type="file"
+                    accept={CHAT_FILE_ACCEPT}
+                    className="hidden"
+                    onChange={e => {
+                      setFile(e.target.files?.[0] ?? null)
+                      e.target.value = ''
+                    }}
+                  />
                   <Button
                     type="button"
                     variant="outline"
@@ -326,40 +453,52 @@ export default function SiMskPage() {
                   >
                     <Paperclip className="h-4 w-4" />
                   </Button>
-              </>
-              <Textarea
-                value={input}
-                onChange={e => setInput(e.target.value)}
-                placeholder={dictation.listening ? 'Słucham…' : 'Zapytaj MiSKĘ…'}
-                rows={2}
-                maxLength={offersOn ? 20000 : status?.maxQuestionChars ?? 2000}
-                onKeyDown={e => {
-                  if (isSendEnter(e)) {
-                    e.preventDefault()
-                    ask(input)
-                  }
-                }}
-              />
-              {/* Jeden przycisk głosowy: nagranie (gdy jest firma), bez firmy – dyktowanie w przeglądarce */}
-              {!companyId && dictation.supported && <MicButton listening={dictation.listening} onClick={dictation.toggle} className="h-9 w-9 rounded-md" />}
-              {companyId && (
-                <VoiceNoteButton
-                  companyId={companyId}
-                  disabled={busy}
-                  className="w-9 rounded-md"
-                  onVoiceQuestion={markVoiceQuestion}
-                  onAsk={text => askRef.current(text)}
-                  onDraft={(text, hint) => {
-                    setInput(text)
-                    if (hint) setMessages([...messages, { role: 'assistant', content: hint }])
+                </>
+                <Textarea
+                  value={input}
+                  onChange={e => setInput(e.target.value)}
+                  placeholder={dictation.listening ? 'Słucham…' : 'Zapytaj MiSKĘ…'}
+                  rows={2}
+                  maxLength={offersOn ? 20000 : (status?.maxQuestionChars ?? 2000)}
+                  onKeyDown={e => {
+                    if (isSendEnter(e)) {
+                      e.preventDefault()
+                      ask(input)
+                    }
                   }}
-                  onInfo={(q, a) => setMessages([...messages, { role: 'user', content: q }, { role: 'assistant', content: a }])}
                 />
-              )}
-              <Button type="submit" disabled={busy || (!input.trim() && !file) || (!file && status?.remaining === 0)} aria-label="Wyślij pytanie">
-                {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
-              </Button>
-            </form>
+                {/* Jeden przycisk głosowy: nagranie (gdy jest firma), bez firmy – dyktowanie w przeglądarce */}
+                {!companyId && dictation.supported && (
+                  <MicButton
+                    listening={dictation.listening}
+                    onClick={dictation.toggle}
+                    className="h-9 w-9 rounded-md"
+                  />
+                )}
+                {companyId && (
+                  <VoiceNoteButton
+                    companyId={companyId}
+                    disabled={busy}
+                    className="w-9 rounded-md"
+                    onVoiceQuestion={markVoiceQuestion}
+                    onAsk={text => askRef.current(text)}
+                    onDraft={(text, hint) => {
+                      setInput(text)
+                      if (hint) setMessages([...messages, { role: 'assistant', content: hint }])
+                    }}
+                    onInfo={(q, a) =>
+                      setMessages([...messages, { role: 'user', content: q }, { role: 'assistant', content: a }])
+                    }
+                  />
+                )}
+                <Button
+                  type="submit"
+                  disabled={busy || (!input.trim() && !file) || (!file && status?.remaining === 0)}
+                  aria-label="Wyślij pytanie"
+                >
+                  {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+                </Button>
+              </form>
             </>
           )}
         </CardContent>

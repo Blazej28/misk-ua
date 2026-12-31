@@ -5,7 +5,14 @@ import { Loader2, MessageSquareHeart } from 'lucide-react'
 import { toast } from 'sonner'
 import { useAuth, DEMO_MODE } from '@/lib/auth'
 import { useApp } from '@/lib/context'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
@@ -23,7 +30,12 @@ interface Status {
 }
 
 const post = (body: Record<string, unknown>) =>
-  fetch('/api/ankieta-wartosci', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), keepalive: true })
+  fetch('/api/ankieta-wartosci', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+    keepalive: true,
+  })
 
 /**
  * MISK-006 – ankieta wartości produktu po 5 godzinach aktywnego korzystania.
@@ -182,7 +194,9 @@ function SurveyDialog(props: {
                 <li key={p}>{p}</li>
               ))}
             </ul>
-            <p className="rounded-md border border-amber-300/60 bg-amber-50 p-3 text-amber-900 dark:bg-amber-950/30 dark:text-amber-200">{T.intro.disclaimer}</p>
+            <p className="rounded-md border border-amber-300/60 bg-amber-50 p-3 text-amber-900 dark:bg-amber-950/30 dark:text-amber-200">
+              {T.intro.disclaimer}
+            </p>
           </div>
         ) : (
           <div className="space-y-6 text-sm">
@@ -214,7 +228,10 @@ function SurveyDialog(props: {
                     key={n}
                     type="button"
                     onClick={() => setScore(n)}
-                    className={cn('h-9 w-9 rounded-md border text-sm font-medium transition', score === n ? 'border-primary bg-primary text-primary-foreground' : 'hover:bg-muted')}
+                    className={cn(
+                      'h-9 w-9 rounded-md border text-sm font-medium transition',
+                      score === n ? 'border-primary bg-primary text-primary-foreground' : 'hover:bg-muted',
+                    )}
                     aria-pressed={score === n}
                   >
                     {n}
@@ -242,7 +259,12 @@ function SurveyDialog(props: {
                           key={n}
                           type="button"
                           onClick={() => setModules(s => ({ ...s, [m.key]: n }))}
-                          className={cn('h-7 w-7 rounded border text-xs', modules[m.key] === n ? 'border-primary bg-primary text-primary-foreground' : 'hover:bg-muted')}
+                          className={cn(
+                            'h-7 w-7 rounded border text-xs',
+                            modules[m.key] === n
+                              ? 'border-primary bg-primary text-primary-foreground'
+                              : 'hover:bg-muted',
+                          )}
                           aria-pressed={modules[m.key] === n}
                         >
                           {n}
@@ -257,7 +279,10 @@ function SurveyDialog(props: {
                             return c
                           })
                         }
-                        className={cn('ml-1 rounded px-2 py-1 text-xs text-muted-foreground hover:bg-muted', !modules[m.key] && 'underline')}
+                        className={cn(
+                          'ml-1 rounded px-2 py-1 text-xs text-muted-foreground hover:bg-muted',
+                          !modules[m.key] && 'underline',
+                        )}
                       >
                         {T.questions.q2Skip}
                       </button>
@@ -281,21 +306,54 @@ function SurveyDialog(props: {
                   </label>
                 ))}
               </div>
-              <Input value={featOther} onChange={e => setFeatOther(e.target.value)} placeholder={T.questions.q3Other} maxLength={500} />
+              <Input
+                value={featOther}
+                onChange={e => setFeatOther(e.target.value)}
+                placeholder={T.questions.q3Other}
+                maxLength={500}
+              />
             </section>
 
-            <p className="rounded-md border border-amber-300/60 bg-amber-50 p-3 text-xs text-amber-900 dark:bg-amber-950/30 dark:text-amber-200">{T.intro.disclaimer}</p>
+            <p className="rounded-md border border-amber-300/60 bg-amber-50 p-3 text-xs text-amber-900 dark:bg-amber-950/30 dark:text-amber-200">
+              {T.intro.disclaimer}
+            </p>
 
-            <PriceQuestion label={T.questions.q4} value={priceApp} setValue={setPriceApp} unknown={priceAppUnknown} setUnknown={setPriceAppUnknown} />
-            <PriceQuestion label={T.questions.q5} value={priceAcc} setValue={setPriceAcc} unknown={priceAccUnknown} setUnknown={setPriceAccUnknown} />
+            <PriceQuestion
+              label={T.questions.q4}
+              value={priceApp}
+              setValue={setPriceApp}
+              unknown={priceAppUnknown}
+              setUnknown={setPriceAppUnknown}
+            />
+            <PriceQuestion
+              label={T.questions.q5}
+              value={priceAcc}
+              setValue={setPriceAcc}
+              unknown={priceAccUnknown}
+              setUnknown={setPriceAccUnknown}
+            />
 
             <section className="space-y-2">
               <Label className="text-sm font-semibold">{T.questions.q6}</Label>
-              <Textarea value={missing} onChange={e => setMissing(e.target.value)} placeholder={T.questions.textPlaceholder} maxLength={2000} rows={3} />
+              <Textarea
+                aria-label={T.questions.q6}
+                value={missing}
+                onChange={e => setMissing(e.target.value)}
+                placeholder={T.questions.textPlaceholder}
+                maxLength={2000}
+                rows={3}
+              />
             </section>
             <section className="space-y-2">
               <Label className="text-sm font-semibold">{T.questions.q7}</Label>
-              <Textarea value={dream} onChange={e => setDream(e.target.value)} placeholder={T.questions.textPlaceholder} maxLength={2000} rows={3} />
+              <Textarea
+                aria-label={T.questions.q7}
+                value={dream}
+                onChange={e => setDream(e.target.value)}
+                placeholder={T.questions.textPlaceholder}
+                maxLength={2000}
+                rows={3}
+              />
             </section>
           </div>
         )}
@@ -324,7 +382,13 @@ function SurveyDialog(props: {
 }
 
 /** Pytanie o kwotę: puste pole bez podpowiedzi kwoty (nie sugerujemy cen), waluta kraju, „Trudno powiedzieć”. */
-function PriceQuestion(props: { label: string; value: string; setValue: (v: string) => void; unknown: boolean; setUnknown: (v: boolean) => void }) {
+function PriceQuestion(props: {
+  label: string
+  value: string
+  setValue: (v: string) => void
+  unknown: boolean
+  setUnknown: (v: boolean) => void
+}) {
   return (
     <section className="space-y-2">
       <Label className="text-sm font-semibold">{props.label}</Label>

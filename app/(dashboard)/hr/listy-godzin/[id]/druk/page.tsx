@@ -2,9 +2,9 @@
 
 import { use, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
+import { recordCompany, useFollowCompany } from '@/lib/use-follow-company'
 import { ArrowLeft, Loader2, Printer } from 'lucide-react'
-import { toast } from 'sonner'
-import { api } from '@/components/invoicing/api'
+import { api } from '@/lib/http/client'
 import { Button } from '@/components/ui/button'
 import { TT, timesheetHolidays } from '@/lib/hr/timesheets/texts'
 import { daysOf, rowTotal, sheetTotal, weekdayOf, type Timesheet, type WorkGroup } from '@/lib/hr/timesheets/core'
@@ -32,12 +32,15 @@ const fmtTime = (iso: string) => new Date(iso).toLocaleString(TT.locale, { dateS
 /** Wydruk listy godzin do podpisu (A4 poziomo): godziny dzień po dniu, podpisy pracowników, brygadzisty i Kadr. */
 export default function TimesheetPrintPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params)
+  const [failed, setFailed] = useState<string | null>(null)
   const [d, setD] = useState<Detail | null>(null)
+  // Zmiana firmy w nagłówku zamyka kartę poprzedniej firmy
+  const { mismatch } = useFollowCompany(recordCompany(d?.sheet), '/hr/listy-godzin')
 
   useEffect(() => {
     api<Detail>(`/api/hr/timesheets/lists/${id}`)
       .then(setD)
-      .catch(e => toast.error((e as Error).message))
+      .catch(e => setFailed((e as Error).message))
   }, [id])
 
   const view = useMemo(() => {
@@ -62,6 +65,8 @@ export default function TimesheetPrintPage({ params }: { params: Promise<{ id: s
     return { days, rows, label: `${TT.months[m - 1]} ${y}` }
   }, [d])
 
+  if (mismatch) return <p className="p-6 text-sm text-muted-foreground">Przełączam firmę…</p>
+  if (failed) return <p className="p-10 text-center text-sm text-muted-foreground">{failed}</p>
   if (!d || !view) {
     return (
       <div className="flex justify-center p-10">

@@ -25,7 +25,14 @@ describe('BDO w XML FA(3)', () => {
     payment_method: 'transfer',
     currency: 'PLN',
     calc_from: 'net' as const,
-    seller: { name: 'Fachowcy sp. z o.o.', nip: '6040226558', address: 'Potokowa 2', postal_code: '80-283', city: 'Gdańsk', bdo: '000673271' },
+    seller: {
+      name: 'Fachowcy sp. z o.o.',
+      nip: '6040226558',
+      address: 'Potokowa 2',
+      postal_code: '80-283',
+      city: 'Gdańsk',
+      bdo: '000673271',
+    },
     buyer_id_type: 'NIP' as const,
     buyer_nip: '5260250274',
     buyer_name: 'Klient',
@@ -37,7 +44,9 @@ describe('BDO w XML FA(3)', () => {
 
   it('dodaje Stopka/Rejestry/BDO po informacjach', () => {
     const xml = buildFa3Xml(inv, items)
-    expect(xml).toContain('<Stopka><Informacje><StopkaFaktury>Projekt: Budowa</StopkaFaktury></Informacje><Rejestry><BDO>000673271</BDO></Rejestry></Stopka>')
+    expect(xml).toContain(
+      '<Stopka><Informacje><StopkaFaktury>Projekt: Budowa</StopkaFaktury></Informacje><Rejestry><BDO>000673271</BDO></Rejestry></Stopka>',
+    )
   })
   it('bez uwag i bez BDO nie ma stopki', () => {
     const xml = buildFa3Xml({ ...inv, notes: null, seller: { ...inv.seller, bdo: null } }, items)

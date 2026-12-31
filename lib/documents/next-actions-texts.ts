@@ -1,11 +1,14 @@
+import { APP_LOCALE } from '@/lib/country'
+
 /**
  * „Co z tym zrobić?” – asystent akcji dla dokumentu (załącznik z Poczty, plik z Moich dokumentów).
- * Teksty i słowa kluczowe wersji kraju (UA). W PL i SK różni się tylko ten plik.
+ * Teksty i słowa kluczowe wersji kraju (PL). W SK i UA różni się tylko ten plik.
  */
 export const NA = {
   button: 'Що з цим зробити?',
   menuItem: 'Що з цим зробити? (MiSKA)',
-  buttonHint: 'Зберегти в Моїх документах – MiSKA перевірить, що це, і підкаже, що далі (Покупки, поліс, картка працівника, протокол, проєкт…)',
+  buttonHint:
+    'Зберегти в Моїх документах – MiSKA перевірить, що це, і підкаже, що далі (Покупки, поліс, картка працівника, протокол, проєкт…)',
   buttonHintSaved: 'Вже в Моїх документах – MiSKA підкаже, що далі',
   allAttachments: (n: number) => `Усі вкладення (${n}): що з ними зробити?`,
   selected: (n: number) => `Позначено: ${n}`,
@@ -41,14 +44,15 @@ export const NA = {
   onlyPdfImage: 'лише PDF або фото',
   partial: (ok: number, n: number) => `Зроблено для ${ok} з ${n}.`,
 
-  // Список документів у вікні (мініатюри, позначення, видалення)
+  // Lista dokumentów w oknie (miniaturki, zaznaczanie, usuwanie)
   selectedOf: (n: number, all: number) => `Позначено: ${n} з ${all}`,
   selectAll: 'Усі',
   selectNotDone: 'Ще не оброблені',
   selectNone: 'Жодного',
   selectDoc: 'Позначити документ',
   noneSelected: 'Позначте документи, для яких хочете вибрати дію.',
-  multiHint: 'Дія стосується лише позначених. Після дії оброблені файли самі знімають позначку – позначте наступні й виберіть наступну дію (напр. частину до папки, частину до Кадрів, решту надішліть колезі).',
+  multiHint:
+    'Дія стосується лише позначених. Після дії оброблені файли самі знімають позначку – позначте наступні й виберіть наступну дію (напр. частину до папки, частину до Кадрів, решту надішліть колезі).',
   openFile: 'Відкрити файл у новій вкладці',
   removeFromList: 'Пропустити – прибрати з цього списку (файл залишається в Моїх документах)',
   deleteDoc: 'Видалити документ із Моїх документів',
@@ -117,15 +121,18 @@ export const NA = {
     protocol: 'Перегляд із підписом, «Відповісти всім із протоколом» і рахунок.',
     protocolMove: 'Рахунки-фактури → Протоколи приймання робіт.',
     policy: 'Мої поліси: до наявного поліса або новий поліс із документа.',
-    license: 'Мої документи → Ліцензії: MiSKA прочитає номер, видавця й строк дії та нагадає перед закінченням (той самий номер = продовження).',
+    license:
+      'Мої документи → Ліцензії: MiSKA прочитає номер, видавця й строк дії та нагадає перед закінченням (той самий номер = продовження).',
     worker: 'Кадри → картка вибраної особи (медогляд, охорона праці, договори, лікарняні…).',
     contract: 'Мої документи → папка (напр. Договори) і прив’язка до договору.',
     project: 'Документ буде видно в проєкті (витрати, документи об’єкта).',
-    coworker: 'Розмова в Повідомленнях із файлами (також із проханням про підпис) і сповіщення у вибраної особи з компанії.',
+    coworker:
+      'Розмова в Повідомленнях із файлами (також із проханням про підпис) і сповіщення у вибраної особи з компанії.',
     mail: 'Новий лист із цим файлом у вкладенні.',
     sign: 'Печатка і підпис на PDF або КЕП.',
     tax: 'Лист від податкової або фонду потрапить до «Податки та ЄСВ».',
-    inspection: 'Повідомлення про перевірку: MiSKA розпізнає вид і період, збере документи в «Перевірка від держоргану» і покаже, чого бракує.',
+    inspection:
+      'Повідомлення про перевірку: MiSKA розпізнає вид і період, збере документи в «Перевірка від держоргану» і покаже, чого бракує.',
   } as Record<string, string>,
   target: {
     policy: (label: string) => `до поліса ${label}`,
@@ -140,24 +147,27 @@ export const NA = {
     protocol: 'У Протоколах',
   } as Record<string, string>,
 
-  // Вікно «Додати до поліса»
+  // Okno „Dodaj do polisy”
   policyTitle: 'Додати до поліса',
-  policyIntro: 'Виберіть поліс із «Мої поліси» або дозвольте MiSKA прочитати документ і підібрати поліс самій (той самий номер поліса → прив’язка, новий номер → новий поліс).',
+  policyIntro:
+    'Виберіть поліс із «Мої поліси» або дозвольте MiSKA прочитати документ і підібрати поліс самій (той самий номер поліса → прив’язка, новий номер → новий поліс).',
   policyAuto: 'MiSKA: прочитай і підбери сама',
   policyAutoBusy: 'MiSKA читає поліс…',
   policyPick: 'Поліс',
   policyPickPlaceholder: 'Виберіть поліс',
   policySuggested: 'пропонований',
-  policyNone: 'У «Мої поліси» ще немає полісів. Скористайтеся «MiSKA: прочитай і підбери сама» – поліс додасться з документа.',
+  policyUntil: (date: string) => `до ${date}`,
+  policyNone:
+    'У «Мої поліси» ще немає полісів. Скористайтеся «MiSKA: прочитай і підбери сама» – поліс додасться з документа.',
   policyLink: 'Прив’язати до цього поліса',
   policyLinked: (label: string) => `Прив’язано до поліса ${label}`,
   policyOpen: 'Мої поліси',
   policyNoAccess: 'Для полісів потрібен доступ «Поліси, транспорт і лізинг».',
-  policyUntil: (date: string) => `до ${date}`,
 
-  // Вікно «Надіслати колезі»
+  // Okno „Wyślij współpracownikowi”
   coworkerTitle: 'Надіслати колезі в MiSK',
-  coworkerIntro: 'Файли підуть як повідомлення в Повідомленнях (ви побачите його у своїх розмовах), а вибрана особа отримає сповіщення в дзвіночку і на телефоні.',
+  coworkerIntro:
+    'Файли підуть як повідомлення в Повідомленнях (ви побачите його у своїх розмовах), а вибрана особа отримає сповіщення в дзвіночку і на телефоні.',
   coworkerPerson: 'Особа',
   coworkerPlaceholder: 'Виберіть особу з компанії',
   coworkerNote: 'Повідомлення (необов’язково)',
@@ -174,10 +184,11 @@ export const NA = {
   coworkerSomeone: 'Хтось із компанії',
   coworkerNotifTitle: (who: string, subject: string) => `${who}: ${subject}`,
   coworkerErrPerson: 'Ця особа не належить до компанії.',
-  coworkerErrFile: (name: string) => (name ? `Не вдалося завантажити файл: ${name}` : 'Не знайдено файлів для надсилання.'),
+  coworkerErrFile: (name: string) =>
+    name ? `Не вдалося завантажити файл: ${name}` : 'Не знайдено файлів для надсилання.',
   coworkerErrSend: 'Не вдалося надіслати повідомлення.',
 
-  // Вікно «Проєкт»
+  // Okno „Projekt”
   projectTitle: 'Прив’язати до проєкту / об’єкта',
   projectSave: 'Прив’язати',
   projectDone: (name: string) => `Прив’язано до: ${name}`,
@@ -195,8 +206,7 @@ export const NA = {
 
 /**
  * Słowa kluczowe do wstępnego rozpoznania (nazwa pliku, temat i nadawca maila, kontrahent, opis AI).
- * Tekst jest wcześniej zamieniony na małe litery bez znaków diakrytycznych (й → и, ї → і).
- * Cyrylica: bez \b i \w (w JS działają tylko dla łaciny) – zamiast \w* jest [^ ]*.
+ * Tekst jest wcześniej zamieniony na małe litery bez polskich znaków.
  */
 export const NA_KEYWORDS: Record<string, RegExp> = {
   policy:
@@ -216,12 +226,57 @@ export const NA_KEYWORDS: Record<string, RegExp> = {
   bank: /виписк|платіжн[^ ]* (інструкц|доручен)|квитанц|підтвердженн[^ ]* (платеж|оплат|переказ)|wyciag|\bmt940\b/,
 }
 
-/** Nazwy ubezpieczycieli do dopasowania polisy (po wpisanym ubezpieczycielu w „Мої поліси”), po plain(). */
-export const NA_INSURERS = ['уніка', 'uniqa', 'арсенал', 'оранта', 'провідна', 'інго', 'ingo', 'vuso', 'вусо', 'arx', 'княжа', 'гардіан', 'експрес страхування', 'тас', 'tas', 'usg', 'pzu', 'брокбізнес', 'універсальна', 'інтер плюс', 'allianz', 'axa', 'colonnade']
+/** Nazwy ubezpieczycieli do dopasowania polisy (po wpisanym ubezpieczycielu w „Moje polisy”). */
+export const NA_INSURERS = [
+  'уніка',
+  'uniqa',
+  'арсенал',
+  'оранта',
+  'провідна',
+  'інго',
+  'ingo',
+  'vuso',
+  'вусо',
+  'arx',
+  'княжа',
+  'гардіан',
+  'експрес страхування',
+  'тас',
+  'tas',
+  'usg',
+  'pzu',
+  'брокбізнес',
+  'універсальна',
+  'інтер плюс',
+  'allianz',
+  'generali',
+  'uniqa',
+  'compensa',
+  'link4',
+  'wiener',
+  'interrisk',
+  'axa',
+  'proama',
+  'tuz',
+  'benefia',
+  'trasti',
+  'balcia',
+  'aviva',
+  'mtu',
+  'euroins',
+  'wefox',
+  'saltus',
+  'unum',
+  'signal iduna',
+  'colonnade',
+  'leadenhall',
+  'gothaer',
+  'tuw',
+]
 
 export const NA_LOCALE = 'uk-UA'
 
-/** Пошта → виділений текст листа: плаваюча панель і меню правої кнопки. */
+/** Poczta → zaznaczony tekst maila: pływający pasek i menu prawego przycisku. */
 export const NS = {
   copy: 'Копіювати',
   copied: 'Скопійовано',
@@ -230,7 +285,11 @@ export const NS = {
   send: 'Надіслати / переслати',
   pdf: 'Зробити PDF',
   pdfBusy: 'Роблю PDF і зберігаю в Моїх документах…',
-  pdfName: (subject: string) => `${(subject || 'Фрагмент листа').replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 80)} – фрагмент.pdf`,
+  pdfName: (subject: string) =>
+    `${(subject || 'Фрагмент листа')
+      .replace(/[\\/:*?"<>|]+/g, ' ')
+      .trim()
+      .slice(0, 80)} – фрагмент.pdf`,
   pdfMeta: (from: string, date: string) => `Фрагмент електронного листа · від: ${from} · ${date}`,
   note: 'Додати нотатку',
   reminder: 'Нагадування',
@@ -244,7 +303,8 @@ export const NS = {
   noteSave: 'Зберегти нотатку',
   noteDone: 'Нотатку збережено в Моїх документах',
   reminderTitle: 'Нагадування в календарі',
-  reminderIntro: 'MiSKA підготує подію для вашого календаря (Outlook, Google, телефон) з цим текстом. Відкрийте завантажений файл .ics, щоб додати її до календаря.',
+  reminderIntro:
+    'MiSKA підготує подію для вашого календаря (Outlook, Google, телефон) з цим текстом. Відкрийте завантажений файл .ics, щоб додати її до календаря.',
   reminderWhen: 'Коли',
   reminderWhat: 'Чого стосується',
   reminderSave: 'Додати до календаря',
@@ -266,8 +326,9 @@ export const NA_SRV = {
   policyNotFound: 'MiSKA не знайшла в цьому файлі даних поліса (номер, страховик, строк). Виберіть поліс зі списку.',
   policyHint: 'страховий поліс',
   linked: (number: string) => `Документ прив’язано до поліса ${number} у «Мої поліси».`,
-  policyLabel: (insurer: string | null, number: string, object?: string | null) => `${insurer ? `${insurer} ` : ''}№ ${number}${object ? ` · ${object}` : ''}`,
+  policyLabel: (insurer: string | null, number: string, object?: string | null) =>
+    `${insurer ? `${insurer} ` : ''}№ ${number}${object ? ` · ${object}` : ''}`,
   selectText: 'Виділіть текст у листі',
   pdfTitle: 'Фрагмент листа',
-  pdfCreator: 'MiSK – Moja Interaktywna Super Księgowa',
+  pdfCreator: 'MiSK – Моя Інтерактивна Супер Бухгалтерка',
 }

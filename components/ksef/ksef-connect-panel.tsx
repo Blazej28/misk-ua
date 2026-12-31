@@ -14,10 +14,19 @@ import { Label } from '@/components/ui/label'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { AlertTriangle, CheckCircle2, Download, ExternalLink, FileSignature, KeyRound, Loader2, ShieldCheck, Upload } from 'lucide-react'
+import {
+  AlertTriangle,
+  CheckCircle2,
+  Download,
+  ExternalLink,
+  FileSignature,
+  KeyRound,
+  Loader2,
+  ShieldCheck,
+  Upload,
+} from 'lucide-react'
 import { KSEF_PORTAL_URL } from '@/lib/ksef/grant-target'
-
-export const PODPIS_ZAUFANY_URL = 'https://podpis.gov.pl/podpisz-dokument-elektronicznie/'
+import { PODPIS_ZAUFANY_URL, openSigner } from '@/lib/gov/open-signer'
 
 type Phase = 'idle' | 'sending' | 'waiting' | 'done' | 'error'
 
@@ -45,7 +54,17 @@ function toBase64(buf: ArrayBuffer): string {
   return btoa(bin)
 }
 
-export function KsefConnectPanel({ companyId, linkSessionId, companyName, nip, onConnected, forMe, manage, revokeIds, onResult }: KsefConnectPanelProps) {
+export function KsefConnectPanel({
+  companyId,
+  linkSessionId,
+  companyName,
+  nip,
+  onConnected,
+  forMe,
+  manage,
+  revokeIds,
+  onResult,
+}: KsefConnectPanelProps) {
   const [tab, setTab] = useState('signature')
   const [phase, setPhase] = useState<Phase>('idle')
   const [message, setMessage] = useState('')
@@ -63,7 +82,12 @@ export function KsefConnectPanel({ companyId, linkSessionId, companyName, nip, o
   const [password, setPassword] = useState('')
   const cancelled = useRef(false)
 
-  useEffect(() => () => { cancelled.current = true }, [])
+  useEffect(() => {
+    cancelled.current = false
+    return () => {
+      cancelled.current = true
+    }
+  }, [])
   useEffect(() => {
     if (!expiresAt) return
     const t = setInterval(() => setNow(Date.now()), 1000)
@@ -75,7 +99,11 @@ export function KsefConnectPanel({ companyId, linkSessionId, companyName, nip, o
     const res = await fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(linkSessionId ? payload : { company_id: companyId, ...(forMe ? { for: 'me' } : manage ? { for: 'manage' } : {}), ...payload }),
+      body: JSON.stringify(
+        linkSessionId
+          ? payload
+          : { company_id: companyId, ...(forMe ? { for: 'me' } : manage ? { for: 'manage' } : {}), ...payload },
+      ),
     })
     const data = await res.json().catch(() => ({}))
     if (!res.ok) throw new Error(data.error || 'Nie udało się połączyć z KSeF')
@@ -95,7 +123,7 @@ export function KsefConnectPanel({ companyId, linkSessionId, companyName, nip, o
     return r as { state: string; xml: string; fileName: string }
   }
 
-  const downloadFile = async () => {
+  const downloadFile = async (thenSign: boolean) => {
     setPreparing(true)
     setPhase('idle')
     setMessage('')
@@ -110,6 +138,7 @@ export function KsefConnectPanel({ companyId, linkSessionId, companyName, nip, o
       a.click()
       a.remove()
       setTimeout(() => URL.revokeObjectURL(a.href), 5000)
+      if (thenSign) openSigner()
     } catch (e) {
       fail(e)
     } finally {
@@ -123,11 +152,19 @@ export function KsefConnectPanel({ companyId, linkSessionId, companyName, nip, o
     const deadline = Date.now() + 15 * 60 * 1000
     while (!cancelled.current && Date.now() < deadline) {
       await new Promise(r => setTimeout(r, 3000))
-      const r = await call({ action: 'status', state, ...(manage && revokeIds?.length ? { revoke_ids: revokeIds } : {}) })
+      const r = await call({
+        action: 'status',
+        state,
+        ...(manage && revokeIds?.length ? { revoke_ids: revokeIds } : {}),
+      })
       if (r.done) {
         setPhase('done')
         setResult({ connected: !!r.connected, message: r.message })
-        onConnected?.({ connected: !!r.connected, canReceiveInvoices: r.canReceiveInvoices, canSendInvoices: r.canSendInvoices })
+        onConnected?.({
+          connected: !!r.connected,
+          canReceiveInvoices: r.canReceiveInvoices,
+          canSendInvoices: r.canSendInvoices,
+        })
         onResult?.(r)
         return
       }
@@ -145,22 +182,41 @@ export function KsefConnectPanel({ companyId, linkSessionId, companyName, nip, o
       const r = await call(await build(state!))
       setChallengeState(null)
       setExpiresAt(null)
-      setMessage(manage ? 'Po zalogowaniu pobierzemy uprawnienia z KSeF…' : forMe ? 'Po zalogowaniu utworzymy Twój token KSeF w tej firmie…' : 'Po zalogowaniu utworzymy token KSeF firmy i sprawdzimy połączenie…')
+      setMessage(
+        manage
+          ? 'Po zalogowaniu pobierzemy uprawnienia z KSeF…'
+          : forMe
+            ? 'Po zalogowaniu utworzymy Twój token KSeF w tej firmie…'
+            : 'Po zalogowaniu utworzymy token KSeF firmy i sprawdzimy połączenie…',
+      )
       await poll(r.state)
     } catch (e) {
       fail(e)
     }
   }
 
-  const submitSigned = () => {
-    if (!signedFile) return
-    submit(async state => ({ action: 'submit_signed', state, file_base64: toBase64(await signedFile.arrayBuffer()) }), false)
+  const submitSigned = (file: File | null) => {
+    if (!file) return
+    if (!challengeState || Date.now() >= (expiresAt ?? 0))
+      return fail(new Error('Plik do podpisu wygasł. Pobierz nowy i podpisz go jeszcze raz.'))
+    submit(async state => ({ action: 'submit_signed', state, file_base64: toBase64(await file.arrayBuffer()) }), false)
+  }
+  /** Po wybraniu pliku łączymy od razu; przy odbieraniu uprawnień (nieodwracalne) czekamy na kliknięcie. */
+  const pickSigned = (file: File | null) => {
+    setSignedFile(file)
+    if (file && !revokeIds?.length) submitSigned(file)
   }
   const submitToken = () => submit(async state => ({ action: 'submit_token', state, token: token.trim() }), true)
   const submitCert = () => {
     if (!certFile || !keyFile) return
     submit(
-      async state => ({ action: 'submit_certificate', state, certificate: await certFile.text(), private_key: await keyFile.text(), password }),
+      async state => ({
+        action: 'submit_certificate',
+        state,
+        certificate: await certFile.text(),
+        private_key: await keyFile.text(),
+        password,
+      }),
       true,
     )
   }
@@ -172,8 +228,20 @@ export function KsefConnectPanel({ companyId, linkSessionId, companyName, nip, o
   if (phase === 'done' && result) {
     return (
       <div className="space-y-4 text-center py-4">
-        {result.connected ? <CheckCircle2 className="h-12 w-12 text-green-600 mx-auto" /> : <AlertTriangle className="h-12 w-12 text-amber-500 mx-auto" />}
-        <p className="font-semibold">{result.connected ? (manage ? 'Gotowe' : forMe ? 'Masz własny token KSeF' : 'Połączono z KSeF') : 'Prawie gotowe'}</p>
+        {result.connected ? (
+          <CheckCircle2 className="h-12 w-12 text-green-700 dark:text-green-400 mx-auto" />
+        ) : (
+          <AlertTriangle className="h-12 w-12 text-amber-700 dark:text-amber-400 mx-auto" />
+        )}
+        <p className="font-semibold">
+          {result.connected
+            ? manage
+              ? 'Gotowe'
+              : forMe
+                ? 'Masz własny token KSeF'
+                : 'Połączono z KSeF'
+            : 'Prawie gotowe'}
+        </p>
         <p className="text-sm text-muted-foreground">{result.message}</p>
       </div>
     )
@@ -186,7 +254,9 @@ export function KsefConnectPanel({ companyId, linkSessionId, companyName, nip, o
           <p className="font-medium break-words">{companyName}</p>
           <p className="text-sm text-muted-foreground font-mono">NIP {nip}</p>
         </div>
-        <Badge variant="outline" className="border-green-600 text-green-700">Środowisko produkcyjne</Badge>
+        <Badge variant="outline" className="border-green-600 text-green-700">
+          Środowisko produkcyjne
+        </Badge>
       </div>
       {manage && (
         <Alert>
@@ -202,56 +272,111 @@ export function KsefConnectPanel({ companyId, linkSessionId, companyName, nip, o
         <Alert>
           <ShieldCheck className="h-4 w-4" />
           <AlertDescription>
-            Tworzysz własny token KSeF w tej firmie. Zaloguj się swoim Profilem Zaufanym (PESEL) albo swoim tokenem. Właściciel musi wcześniej
-            nadać Ci w KSeF uprawnienie „Wystawianie faktur” (do wysyłki) i „Przeglądanie faktur”. Faktury, które wyślesz, KSeF zapisze na Ciebie.
+            Tworzysz własny token KSeF w tej firmie. Zaloguj się swoim Profilem Zaufanym (PESEL) albo swoim tokenem.
+            Właściciel musi wcześniej nadać Ci w KSeF uprawnienie „Wystawianie faktur” (do wysyłki) i „Przeglądanie
+            faktur”. Faktury, które wyślesz, KSeF zapisze na Ciebie.
           </AlertDescription>
         </Alert>
       )}
 
-      <Tabs value={tab} onValueChange={v => { if (!busy) { setTab(v); setPhase('idle'); setMessage('') } }}>
+      <Tabs
+        value={tab}
+        onValueChange={v => {
+          if (!busy) {
+            setTab(v)
+            setPhase('idle')
+            setMessage('')
+          }
+        }}
+      >
         <TabsList className="grid w-full grid-cols-3 h-auto">
-          <TabsTrigger value="signature" className="text-xs sm:text-sm whitespace-normal">Profil Zaufany / podpis</TabsTrigger>
-          <TabsTrigger value="token" className="text-xs sm:text-sm whitespace-normal">Token KSeF</TabsTrigger>
-          <TabsTrigger value="certificate" className="text-xs sm:text-sm whitespace-normal">Certyfikat KSeF</TabsTrigger>
+          <TabsTrigger value="signature" className="text-xs sm:text-sm whitespace-normal">
+            Profil Zaufany / podpis
+          </TabsTrigger>
+          <TabsTrigger value="token" className="text-xs sm:text-sm whitespace-normal">
+            Token KSeF
+          </TabsTrigger>
+          <TabsTrigger value="certificate" className="text-xs sm:text-sm whitespace-normal">
+            Certyfikat KSeF
+          </TabsTrigger>
         </TabsList>
 
         <TabsContent value="signature" className="space-y-3 pt-2">
           <p className="text-sm text-muted-foreground">
-            Bezpłatnie, przez gov.pl. Podpisujesz krótki plik logowania do KSeF, a my tworzymy token KSeF Twojej firmy do pobierania i wysyłania faktur.
+            Bezpłatnie, przez gov.pl. Podpisujesz krótki plik logowania do KSeF, a my tworzymy token KSeF Twojej firmy
+            do pobierania i wysyłania faktur.
           </p>
           <div className="space-y-3">
             <div className="rounded-lg border p-3 space-y-2">
-              <p className="text-sm font-medium">1. Pobierz plik do podpisu</p>
-              <Button onClick={downloadFile} disabled={preparing || busy} variant="outline" className="w-full">
-                {preparing ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Download className="h-4 w-4 mr-2" />}
-                {challengeState ? 'Pobierz nowy plik' : 'Pobierz plik do podpisu'}
+              <p className="text-sm font-medium">1. Podpisz plik logowania</p>
+              <p className="text-sm text-muted-foreground">
+                Jeden przycisk pobierze plik i otworzy podpis.gov.pl. Tam przeciągnij pobrany plik na stronę, podpisz i
+                pobierz podpisany.
+              </p>
+              <Button
+                onClick={() => downloadFile(true)}
+                disabled={preparing || busy}
+                className="w-full h-auto min-h-9 whitespace-normal py-2"
+              >
+                {preparing ? (
+                  <Loader2 className="h-4 w-4 mr-2 shrink-0 animate-spin" />
+                ) : (
+                  <FileSignature className="h-4 w-4 mr-2 shrink-0" />
+                )}
+                {challengeState ? 'Pobierz nowy plik i otwórz gov.pl' : 'Podpisz Profilem Zaufanym'}
               </Button>
               {challengeState && (
-                <p className={`text-xs ${expired ? 'text-red-600' : 'text-muted-foreground'}`}>
-                  {expired
-                    ? 'Plik wygasł – pobierz nowy.'
-                    : `Na podpis i wgranie masz ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')} min (limit KSeF).`}
-                </p>
+                <>
+                  <p className={`text-xs ${expired ? 'text-red-600' : 'text-muted-foreground'}`}>
+                    {expired
+                      ? 'Plik wygasł – pobierz nowy.'
+                      : `Na podpis i wgranie masz ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')} min (limit KSeF).`}
+                  </p>
+                  <a
+                    href={PODPIS_ZAUFANY_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center text-sm underline"
+                  >
+                    Strona gov.pl się nie otworzyła? Otwórz ją tutaj
+                    <ExternalLink className="h-3 w-3 ml-1 shrink-0" />
+                  </a>
+                </>
               )}
+              <div className="border-t pt-2">
+                <p className="text-xs text-muted-foreground">
+                  Masz podpis kwalifikowany? Pobierz sam plik i podpisz go w swoim programie w formacie XAdES (podpis
+                  wewnątrz pliku).
+                </p>
+                <Button
+                  onClick={() => downloadFile(false)}
+                  disabled={preparing || busy}
+                  variant="ghost"
+                  size="sm"
+                  className="mt-1"
+                >
+                  <Download className="h-4 w-4 mr-2" /> Pobierz sam plik
+                </Button>
+              </div>
             </div>
             <div className="rounded-lg border p-3 space-y-2">
-              <p className="text-sm font-medium">2. Podpisz plik</p>
-              <p className="text-sm text-muted-foreground">
-                Profil Zaufany: na podpis.gov.pl dodaj pobrany plik, podpisz i pobierz podpisany plik.
-                Podpis kwalifikowany: podpisz plik w swoim programie w formacie XAdES (podpis wewnątrz pliku).
-              </p>
-              <Button asChild variant="outline" className="w-full h-auto min-h-9 whitespace-normal py-2 text-center">
-                <a href={PODPIS_ZAUFANY_URL} target="_blank" rel="noopener noreferrer">
-                  <FileSignature className="h-4 w-4 mr-2 shrink-0" />
-                  Podpisz Profilem Zaufanym na gov.pl
-                  <ExternalLink className="h-3 w-3 ml-2 shrink-0" />
-                </a>
-              </Button>
-            </div>
-            <div className="rounded-lg border p-3 space-y-2">
-              <p className="text-sm font-medium">3. Wgraj podpisany plik</p>
-              <Input type="file" accept=".xml,application/xml,text/xml" disabled={busy} onChange={e => setSignedFile(e.target.files?.[0] ?? null)} />
-              <Button onClick={submitSigned} disabled={!signedFile || !challengeState || expired || busy} className="w-full">
+              <p className="text-sm font-medium">2. Wgraj podpisany plik</p>
+              {!revokeIds?.length && (
+                <p className="text-sm text-muted-foreground">Po wybraniu pliku połączymy się z KSeF od razu.</p>
+              )}
+              <Input
+                key={challengeState ?? 'brak'}
+                aria-label="Podpisany plik XML"
+                type="file"
+                accept=".xml,application/xml,text/xml"
+                disabled={busy}
+                onChange={e => pickSigned(e.target.files?.[0] ?? null)}
+              />
+              <Button
+                onClick={() => submitSigned(signedFile)}
+                disabled={!signedFile || !challengeState || expired || busy}
+                className="w-full"
+              >
                 {busy ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Upload className="h-4 w-4 mr-2" />}
                 Połącz z KSeF
               </Button>
@@ -261,12 +386,19 @@ export function KsefConnectPanel({ companyId, linkSessionId, companyName, nip, o
 
         <TabsContent value="token" className="space-y-3 pt-2">
           <p className="text-sm text-muted-foreground">
-            Token wygenerujesz w portalu KSeF w „Tokeny → Generuj token”. Zaznacz uprawnienia: przeglądanie faktur i wystawianie
-            faktur. Token zapiszemy zaszyfrowany jako token Twojej firmy.
+            Token wygenerujesz w portalu KSeF w „Tokeny → Generuj token”. Zaznacz uprawnienia: przeglądanie faktur i
+            wystawianie faktur. Token zapiszemy zaszyfrowany jako token Twojej firmy.
           </p>
           <div className="space-y-1">
             <Label htmlFor="ksef-token">Token KSeF</Label>
-            <Input id="ksef-token" value={token} onChange={e => setToken(e.target.value)} autoComplete="off" placeholder="Wklej token" disabled={busy} />
+            <Input
+              id="ksef-token"
+              value={token}
+              onChange={e => setToken(e.target.value)}
+              autoComplete="off"
+              placeholder="Wklej token"
+              disabled={busy}
+            />
           </div>
           <Button onClick={submitToken} disabled={token.trim().length < 20 || busy} className="w-full">
             {busy ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <KeyRound className="h-4 w-4 mr-2" />}
@@ -276,20 +408,42 @@ export function KsefConnectPanel({ companyId, linkSessionId, companyName, nip, o
 
         <TabsContent value="certificate" className="space-y-3 pt-2">
           <p className="text-sm text-muted-foreground">
-            Certyfikat KSeF (uwierzytelniający) pobrany z portalu KSeF: plik certyfikatu, plik klucza prywatnego i hasło do klucza.
-            Używamy ich tylko do tego jednego logowania (utworzenia tokena firmy) i nie zapisujemy.
+            Certyfikat KSeF (uwierzytelniający) pobrany z portalu KSeF: plik certyfikatu, plik klucza prywatnego i hasło
+            do klucza.{' '}
+            {manage
+              ? 'Używamy ich tylko do tego jednego logowania i nie zapisujemy.'
+              : 'Zapisujemy certyfikat, klucz i hasło zaszyfrowane i łączymy się nimi z KSeF do końca ważności certyfikatu – bez tworzenia tokena i bez odnawiania co kilka miesięcy. Możesz je w każdej chwili usunąć w Integracje → KSeF.'}
           </p>
           <div className="space-y-1">
             <Label>Certyfikat (.crt / .pem)</Label>
-            <Input type="file" accept=".crt,.pem,.cer" disabled={busy} onChange={e => setCertFile(e.target.files?.[0] ?? null)} />
+            <Input
+              aria-label="Certyfikat (.crt / .pem)"
+              type="file"
+              accept=".crt,.pem,.cer"
+              disabled={busy}
+              onChange={e => setCertFile(e.target.files?.[0] ?? null)}
+            />
           </div>
           <div className="space-y-1">
             <Label>Klucz prywatny (.key / .pem)</Label>
-            <Input type="file" accept=".key,.pem" disabled={busy} onChange={e => setKeyFile(e.target.files?.[0] ?? null)} />
+            <Input
+              aria-label="Klucz prywatny (.key / .pem)"
+              type="file"
+              accept=".key,.pem"
+              disabled={busy}
+              onChange={e => setKeyFile(e.target.files?.[0] ?? null)}
+            />
           </div>
           <div className="space-y-1">
             <Label htmlFor="ksef-key-pass">Hasło do klucza</Label>
-            <Input id="ksef-key-pass" type="password" value={password} onChange={e => setPassword(e.target.value)} autoComplete="off" disabled={busy} />
+            <Input
+              id="ksef-key-pass"
+              type="password"
+              value={password}
+              onChange={e => setPassword(e.target.value)}
+              autoComplete="off"
+              disabled={busy}
+            />
           </div>
           <Button onClick={submitCert} disabled={!certFile || !keyFile || busy} className="w-full">
             {busy ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <ShieldCheck className="h-4 w-4 mr-2" />}
@@ -313,43 +467,59 @@ export function KsefConnectPanel({ companyId, linkSessionId, companyName, nip, o
 
       {!forMe && !manage && (
         <>
-      <details className="rounded-lg border p-3 text-sm">
-        <summary className="cursor-pointer font-medium">Jednoosobowa działalność (JDG)</summary>
-        <div className="mt-2 space-y-1 text-muted-foreground">
-          <p>Podpisz plik swoim Profilem Zaufanym. KSeF rozpozna Cię jako właściciela firmy po PESEL i NIP, więc nic więcej nie trzeba.</p>
-        </div>
-      </details>
-      <details className="rounded-lg border p-3 text-sm">
-        <summary className="cursor-pointer font-medium">Spółka (z o.o., jawna, komandytowa i inne)</summary>
-        <ol className="mt-2 space-y-1 list-decimal list-inside text-muted-foreground">
-          <li>Spółka bez pieczęci kwalifikowanej: złóż w urzędzie skarbowym formularz ZAW-FA, wskazując osobę (np. członka zarządu), która będzie zarządzać uprawnieniami w KSeF.</li>
-          <li>Po przyjęciu ZAW-FA ta osoba podpisuje plik swoim Profilem Zaufanym albo podpisem kwalifikowanym.</li>
-          <li>Albo: podpisz plik kwalifikowaną pieczęcią spółki (z NIP spółki) – wtedy ZAW-FA nie jest potrzebny.</li>
-          <li>Po zalogowaniu aplikacja sama utworzy token KSeF spółki.</li>
-        </ol>
-      </details>
+          <details className="rounded-lg border p-3 text-sm">
+            <summary className="cursor-pointer font-medium">Jednoosobowa działalność (JDG)</summary>
+            <div className="mt-2 space-y-1 text-muted-foreground">
+              <p>
+                Podpisz plik swoim Profilem Zaufanym. KSeF rozpozna Cię jako właściciela firmy po PESEL i NIP, więc nic
+                więcej nie trzeba.
+              </p>
+            </div>
+          </details>
+          <details className="rounded-lg border p-3 text-sm">
+            <summary className="cursor-pointer font-medium">Spółka (z o.o., jawna, komandytowa i inne)</summary>
+            <ol className="mt-2 space-y-1 list-decimal list-inside text-muted-foreground">
+              <li>
+                Spółka bez pieczęci kwalifikowanej: złóż w urzędzie skarbowym formularz ZAW-FA, wskazując osobę (np.
+                członka zarządu), która będzie zarządzać uprawnieniami w KSeF.
+              </li>
+              <li>Po przyjęciu ZAW-FA ta osoba podpisuje plik swoim Profilem Zaufanym albo podpisem kwalifikowanym.</li>
+              <li>
+                Albo: podpisz plik kwalifikowaną pieczęcią spółki (z NIP spółki) – wtedy ZAW-FA nie jest potrzebny.
+              </li>
+              <li>Po zalogowaniu aplikacja sama utworzy token KSeF spółki.</li>
+            </ol>
+          </details>
         </>
       )}
       <details className="rounded-lg border p-3 text-sm">
         <summary className="cursor-pointer font-medium">Wolisz wygenerować token sam?</summary>
         <p className="mt-2 text-muted-foreground">
-          W <a href={KSEF_PORTAL_URL} target="_blank" rel="noopener noreferrer" className="underline">portalu KSeF</a>: „Tokeny → Generuj
-          token”, uprawnienia: przeglądanie i wystawianie faktur. Potem wklej go w zakładce „Token KSeF”.
+          W{' '}
+          <a href={KSEF_PORTAL_URL} target="_blank" rel="noopener noreferrer" className="underline">
+            portalu KSeF
+          </a>
+          : „Tokeny → Generuj token”, uprawnienia: przeglądanie i wystawianie faktur. Potem wklej go w zakładce „Token
+          KSeF”.
         </p>
       </details>
       {manage ? (
-        <p className="text-xs text-muted-foreground">Nie zapisujemy Twojego podpisu, certyfikatu, hasła ani tokena. Logowanie służy tylko do tej jednej operacji.</p>
+        <p className="text-xs text-muted-foreground">
+          Nie zapisujemy Twojego podpisu, certyfikatu, hasła ani tokena. Logowanie służy tylko do tej jednej operacji.
+        </p>
       ) : forMe ? (
         <p className="text-xs text-muted-foreground">
-          Nie zapisujemy Twojego podpisu, certyfikatu ani hasła. Zapisujemy tylko Twój token KSeF, zaszyfrowany, i używamy go tylko wtedy,
-          gdy Ty wysyłasz fakturę z tej firmy. Token możesz usunąć w Integracje → KSeF albo unieważnić w portalu KSeF („Tokeny”).
+          Nie zapisujemy Twojego podpisu, certyfikatu ani hasła. Zapisujemy tylko Twój token KSeF, zaszyfrowany, i
+          używamy go tylko wtedy, gdy Ty wysyłasz fakturę z tej firmy. Token możesz usunąć w Integracje → KSeF albo
+          unieważnić w portalu KSeF („Tokeny”).
         </p>
       ) : (
-      <p className="text-xs text-muted-foreground">
-        Nie zapisujemy Twojego podpisu, certyfikatu ani hasła. Zapisujemy tylko token KSeF firmy, zaszyfrowany, i używamy go wyłącznie
-        do pobierania i wysyłania faktur tej firmy. MiSK nie dostaje w KSeF żadnych uprawnień. Token możesz w każdej chwili unieważnić
-        w portalu KSeF („Tokeny”) albo usunąć w Integracje → KSeF. Stare uprawnienia nadane kiedyś przez MiSK usuwamy przy połączeniu.
-      </p>
+        <p className="text-xs text-muted-foreground">
+          Nie zapisujemy Twojego podpisu, certyfikatu ani hasła. Zapisujemy tylko token KSeF firmy, zaszyfrowany, i
+          używamy go wyłącznie do pobierania i wysyłania faktur tej firmy. MiSK nie dostaje w KSeF żadnych uprawnień.
+          Token możesz w każdej chwili unieważnić w portalu KSeF („Tokeny”) albo usunąć w Integracje → KSeF. Stare
+          uprawnienia nadane kiedyś przez MiSK usuwamy przy połączeniu.
+        </p>
       )}
     </div>
   )
@@ -364,9 +534,15 @@ export function KsefConnectDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-xl max-h-[90vh] overflow-y-auto overflow-x-hidden [&>*]:min-w-0">
         <DialogHeader>
-          <DialogTitle>{panel.manage ? 'Uprawnienia w KSeF' : panel.forMe ? 'Mój token KSeF' : 'Połącz z KSeF'}</DialogTitle>
+          <DialogTitle>
+            {panel.manage ? 'Uprawnienia w KSeF' : panel.forMe ? 'Mój token KSeF' : 'Połącz z KSeF'}
+          </DialogTitle>
           <DialogDescription>
-            {panel.manage ? 'Zaloguj się do KSeF jako właściciel firmy.' : panel.forMe ? 'Zaloguj się do KSeF, a aplikacja utworzy Twój własny token w tej firmie.' : 'Zaloguj się do KSeF, a aplikacja utworzy token KSeF Twojej firmy.'}
+            {panel.manage
+              ? 'Zaloguj się do KSeF jako właściciel firmy.'
+              : panel.forMe
+                ? 'Zaloguj się do KSeF, a aplikacja utworzy Twój własny token w tej firmie.'
+                : 'Zaloguj się do KSeF, a aplikacja utworzy token KSeF Twojej firmy.'}
           </DialogDescription>
         </DialogHeader>
         {open && <KsefConnectPanel {...panel} />}

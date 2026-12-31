@@ -54,7 +54,7 @@ export async function GET(request: NextRequest) {
   ])
 
   const rows = (emps ?? [])
-    .filter(e => e.status !== 'terminated' || ((byEmp.get(String(e.id))?.to ?? '9999') >= `${year}-01-01`))
+    .filter(e => e.status !== 'terminated' || (byEmp.get(String(e.id))?.to ?? '9999') >= `${year}-01-01`)
     .map(e => {
       const c = byEmp.get(String(e.id))!
       const hire = c.from
@@ -67,8 +67,14 @@ export async function GET(request: NextRequest) {
         // okresy przed zatrudnieniem u tego pracodawcy
         priorPeriods: (periods ?? [])
           .filter(p => String(p.employee_id) === String(e.id) && String(p.date_from) < hire)
-          .map(p => ({ from: String(p.date_from), to: p.date_to && String(p.date_to) < hire ? String(p.date_to) : null }))
-          .map(p => ({ from: p.from, to: p.to ?? new Date(new Date(`${hire}T00:00:00Z`).getTime() - 86_400_000).toISOString().slice(0, 10) })),
+          .map(p => ({
+            from: String(p.date_from),
+            to: p.date_to && String(p.date_to) < hire ? String(p.date_to) : null,
+          }))
+          .map(p => ({
+            from: p.from,
+            to: p.to ?? new Date(new Date(`${hire}T00:00:00Z`).getTime() - 86_400_000).toISOString().slice(0, 10),
+          })),
         vacations: (absences ?? [])
           .filter(a => String(a.employee_id) === String(e.id) && a.status !== 'rejected' && a.status !== 'cancelled')
           .map(a => ({ from: String(a.start_date), to: String(a.end_date) })),

@@ -12,7 +12,14 @@ export async function GET(request: NextRequest) {
   const email = (request.nextUrl.searchParams.get('email') ?? '').trim().toLowerCase().slice(0, 200)
   try {
     const d = await detectMailProvider(email)
-    return NextResponse.json({ kind: d.kind, preset: d.preset ? { id: d.preset.id, name: d.preset.name } : null, microsoft: microsoftConfigured() }, noStore)
+    return NextResponse.json(
+      {
+        kind: d.kind,
+        preset: d.preset ? { id: d.preset.id, name: d.preset.name } : null,
+        microsoft: microsoftConfigured(),
+      },
+      noStore,
+    )
   } catch (e) {
     return mailErrorResponse(e)
   }

@@ -3,7 +3,7 @@
 import { Suspense, useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { FileSearch, Landmark, Loader2, Plus } from 'lucide-react'
+import { Download, FileSearch, Landmark, Loader2, Plus } from 'lucide-react'
 import { useApp } from '@/lib/context'
 import { DocumentsPageTabs } from '@/components/nav/page-tabs'
 import { Card, CardContent } from '@/components/ui/card'
@@ -25,7 +25,7 @@ function InspectionsPage() {
   const [templates, setTemplates] = useState<InspectionTemplate[]>([])
   const [canEdit, setCanEdit] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
-  const [open, setOpen] = useState<null | 'form' | 'notice'>(null)
+  const [open, setOpen] = useState<null | 'form' | 'notice' | 'export'>(null)
 
   const load = useCallback(async () => {
     if (!companyId) return
@@ -51,6 +51,12 @@ function InspectionsPage() {
     if (fromDoc && canEdit && templates.length) setOpen('notice')
   }, [fromDoc, canEdit, templates.length])
 
+  // ?rodzaj=eksport_danych (link z MiSKi albo z opisu programu): od razu okno eksportu danych firmy
+  const kindParam = sp.get('rodzaj')
+  useEffect(() => {
+    if (kindParam === 'eksport_danych' && canEdit && templates.some(t => t.key === kindParam)) setOpen('export')
+  }, [kindParam, canEdit, templates])
+
   if (!companyId || rows === null)
     return (
       <div className="flex items-center gap-2 p-6 text-sm text-muted-foreground">
@@ -74,6 +80,11 @@ function InspectionsPage() {
             <Button variant="outline" onClick={() => setOpen('notice')}>
               <FileSearch className="mr-1.5 h-4 w-4" /> {IT.fromNotice}
             </Button>
+            {templates.some(t => t.key === 'eksport_danych') && (
+              <Button variant="outline" onClick={() => setOpen('export')}>
+                <Download className="mr-1.5 h-4 w-4" /> {IT.exportData}
+              </Button>
+            )}
             <Button onClick={() => setOpen('form')}>
               <Plus className="mr-1.5 h-4 w-4" /> {IT.newInspection}
             </Button>
@@ -117,6 +128,7 @@ function InspectionsPage() {
           companyId={companyId}
           templates={templates}
           startWithNotice={open === 'notice'}
+          initialKind={open === 'export' ? 'eksport_danych' : undefined}
           noticeDocumentId={open === 'notice' ? fromDoc : null}
           onCreated={id => router.push(`/client/kontrole/${id}`)}
         />

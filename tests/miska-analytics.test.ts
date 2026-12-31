@@ -30,12 +30,19 @@ const row = (p: Partial<MiskaRow>): MiskaRow => ({
   ...p,
 })
 
-describe('MiSKA analytics', () => {
+describe('MiSKa analytics', () => {
   const rows = [
     row({ id: 'a', rating: -1, comment: 'zła kwota' }),
     row({ id: 'b', question: 'ile mam vat do zapłaty', user_id: 'u2', users: { name: 'Ola', email: null }, rating: 1 }),
     row({ id: 'c', question: 'Kiedy ZUS?', company_id: 'c2', flagged: true, flag_reason: 'unknown' }),
-    row({ id: 'd', question: 'Coś', answer: null, flagged: true, flag_reason: 'error', reviewed_at: '2026-11-21T00:00:00Z' }),
+    row({
+      id: 'd',
+      question: 'Coś',
+      answer: null,
+      flagged: true,
+      flag_reason: 'error',
+      reviewed_at: '2026-11-21T00:00:00Z',
+    }),
   ]
   const intents = new Map<string, IntentHit>([
     ['a', { intentKey: 'vat_amount_query', confidence: 80 }],

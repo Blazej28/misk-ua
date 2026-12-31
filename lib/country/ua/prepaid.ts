@@ -29,13 +29,46 @@ export const UA_TOPUP_TITLE =
   /поповненн[яі]\s+(особового\s+)?(рахунк|балансу|картк|паливн|депозит|гаманц|абонент)|передоплат|попередн\p{L}*\s+оплат|(?<!\p{L})аванс(у|ом|ов\p{L}*\s+(платіж|оплат)\p{L}*)?(?!\p{L})|депозит\s+(клієнт|паливн)|пополнени[ея]\s+(лицевого\s+)?(сч[её]т|баланс|карт)|предоплат|pre-?paid|top[ -]?up/iu
 
 /** Przelewy, które nie są zasileniem u dostawcy: własne rachunki, zaliczki dla pracowników (płace, delegacje). */
-export const UA_NOT_TOPUP = /власн\p{L}*\s+рахун|між\s+власн|переказ\s+власн|зарплат|заробітн|відрядж|підзвіт|своих\s+сч/iu
+export const UA_NOT_TOPUP =
+  /власн\p{L}*\s+рахун|між\s+власн|переказ\s+власн|зарплат|заробітн|відрядж|підзвіт|своих\s+сч/iu
 
 /** Formy prawne i słowa, które nie odróżniają firm (ТОВ, ФОП, ПП, ТзОВ…). */
 const UA_STOP = new Set([
-  'тов', 'тзов', 'товариство', 'обмеженою', 'відповідальністю', 'фоп', 'фізична', 'особа', 'підприємець', 'пп', 'приватне',
-  'підприємство', 'ат', 'пат', 'прат', 'акціонерне', 'кп', 'дп', 'державне', 'комунальне', 'спільне', 'компанія', 'ооо', 'чп',
-  'фирма', 'фірма', 'україна', 'украина', 'ltd', 'llc', 'llp', 'inc', 'gmbh', 'ukraine', 'company',
+  'тов',
+  'тзов',
+  'товариство',
+  'обмеженою',
+  'відповідальністю',
+  'фоп',
+  'фізична',
+  'особа',
+  'підприємець',
+  'пп',
+  'приватне',
+  'підприємство',
+  'ат',
+  'пат',
+  'прат',
+  'акціонерне',
+  'кп',
+  'дп',
+  'державне',
+  'комунальне',
+  'спільне',
+  'компанія',
+  'ооо',
+  'чп',
+  'фирма',
+  'фірма',
+  'україна',
+  'украина',
+  'ltd',
+  'llc',
+  'llp',
+  'inc',
+  'gmbh',
+  'ukraine',
+  'company',
 ])
 
 /** Znaczące słowa nazwy (litery dowolnego alfabetu, małe, bez form prawnych). */
@@ -51,7 +84,9 @@ export function uaWords(s: string | null | undefined): Set<string> {
 
 /** Tekst do szukania „słów w tytule”: wielkie litery i cyfry dowolnego alfabetu, bez spacji i znaków. */
 export function uaCompact(s: string | null | undefined): string {
-  return String(s ?? '').toUpperCase().replace(/[^\p{L}\p{N}]/gu, '')
+  return String(s ?? '')
+    .toUpperCase()
+    .replace(/[^\p{L}\p{N}]/gu, '')
 }
 
 /**

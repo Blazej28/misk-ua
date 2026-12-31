@@ -16,20 +16,26 @@ const KDM = `Proszę o wystawienie faktury:
 
 Dla fachowcy sp zok`
 
-describe('prośba o wystawienie faktury idzie do MiSKI, nie do reguł podatkowych', () => {
+describe('prośba o wystawienie faktury idzie do MiSKi, nie do reguł podatkowych', () => {
   it('wiadomość z WhatsAppa (GRUPA KDM) to prośba o fakturę', () => {
     expect(isInvoiceRequest(normalizeText(KDM))).toBe(true)
   })
   it('słowo „VAT” w prośbie nie uruchamia odpowiedzi o zaległym VAT', () => {
     expect(applyHardRules(normalizeText(KDM))).toBeNull()
   })
-  it.each(['wystaw fakturę dla Budimex na 5000 zł netto', 'Zrób fakturę dla ABC sp. z o.o. 1200 zł', 'potrzebuję faktury dla Kowalski 300 zł', 'faktura dla GRUPA KDM 10 000 netto'])(
-    '%s → prośba',
-    msg => expect(isInvoiceRequest(normalizeText(msg))).toBe(true),
-  )
-  it.each(['ile faktur wystawiłem w październiku', 'czy wystawiłem fakturę dla KDM', 'VAT', 'ile mam VAT do zapłaty', 'jakie mam przychody'])('%s → nie prośba', msg =>
-    expect(isInvoiceRequest(normalizeText(msg))).toBe(false),
-  )
+  it.each([
+    'wystaw fakturę dla Budimex na 5000 zł netto',
+    'Zrób fakturę dla ABC sp. z o.o. 1200 zł',
+    'potrzebuję faktury dla Kowalski 300 zł',
+    'faktura dla GRUPA KDM 10 000 netto',
+  ])('%s → prośba', msg => expect(isInvoiceRequest(normalizeText(msg))).toBe(true))
+  it.each([
+    'ile faktur wystawiłem w październiku',
+    'czy wystawiłem fakturę dla KDM',
+    'VAT',
+    'ile mam VAT do zapłaty',
+    'jakie mam przychody',
+  ])('%s → nie prośba', msg => expect(isInvoiceRequest(normalizeText(msg))).toBe(false))
   it('pytania o VAT dalej trafiają do reguły VAT', () => {
     expect(applyHardRules(normalizeText('ile mam VAT do zapłaty'))).toBe('vat_amount_query')
   })
@@ -50,7 +56,15 @@ describe('dane z prośby → szkic faktury', () => {
       '1234567890',
     )
     expect(r.buyer_nip).toBe('9522045621')
-    expect(r.items).toEqual([{ name: 'Wykonanie prac zgodnie z umową 006/KDM/PF/61085 SOR GDYNIA', unit: 'kpl', quantity: 1, unit_price: 190251.74, net: 190251.74 }])
+    expect(r.items).toEqual([
+      {
+        name: 'Wykonanie prac zgodnie z umową 006/KDM/PF/61085 SOR GDYNIA',
+        unit: 'kpl',
+        quantity: 1,
+        unit_price: 190251.74,
+        net: 190251.74,
+      },
+    ])
     expect(r.vat_rate).toBe(23)
     expect(r.period_to).toBe('2026-11-24')
     expect(dueDaysFrom({ termin_dni: 21 })).toBe(21)
@@ -81,7 +95,10 @@ describe('kilka szkiców z jednej wiadomości', () => {
     link: `https://mojasuperksiegowa.pl/invoices/sales/${name}`,
   })
   it('podsumowanie wymienia każdy szkic z linkiem, stawką VAT i sumą', () => {
-    const t = formatInvoiceDrafts([summary(28160.87, 8, 'HOSSA', null), summary(25612, 23, 'Szpital SOR', 'SOR Gdynia')], 'app')
+    const t = formatInvoiceDrafts(
+      [summary(28160.87, 8, 'HOSSA', null), summary(25612, 23, 'Szpital SOR', 'SOR Gdynia')],
+      'app',
+    )
     expect(t).toContain('2 чернетки рахунків')
     expect(t).toContain('ПДВ 8%')
     expect(t).toContain('ПДВ 23%')
@@ -94,7 +111,9 @@ describe('kilka szkiców z jednej wiadomości', () => {
   it('projekt tylko, gdy jego nazwa jest w opisie pozycji', () => {
     const projects = [{ name: 'Leśna' }, { name: 'BUDROS CHYCHŁY' }, { name: 'Bastion Lew' }]
     expect(projectNamedIn(projects, 'Wykonanie zabudowy poddasza na inwestycji HOSSA Chwarzno Wiczlino')).toBeNull()
-    expect(projectNamedIn(projects, 'Układanie płytek na inwestycji ALMAR Dewelopment - Bastion Lew')?.name).toBe('Bastion Lew')
+    expect(projectNamedIn(projects, 'Układanie płytek na inwestycji ALMAR Dewelopment - Bastion Lew')?.name).toBe(
+      'Bastion Lew',
+    )
     expect(projectNamedIn(projects, 'Prace przy ul. Leśnej')).toBeNull()
   })
 })

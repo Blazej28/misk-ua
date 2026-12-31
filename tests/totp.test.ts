@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest'
-import { base32Decode, base32Encode, generateRecoveryCodes, generateTotpSecret, hashRecoveryCode, looksLikeRecoveryCode, otpauthUrl, totpAt, verifyTotp } from '@/lib/auth/totp'
+import {
+  base32Decode,
+  base32Encode,
+  generateRecoveryCodes,
+  generateTotpSecret,
+  hashRecoveryCode,
+  looksLikeRecoveryCode,
+  otpauthUrl,
+  totpAt,
+  verifyTotp,
+} from '@/lib/auth/totp'
 
 // Wektor z RFC 6238 (SHA1, sekret „12345678901234567890”), 6 ostatnich cyfr
 const RFC_SECRET = base32Encode(Buffer.from('12345678901234567890'))

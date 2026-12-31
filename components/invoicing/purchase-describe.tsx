@@ -1,5 +1,6 @@
 'use client'
 
+import { APP_LOCALE } from '@/lib/country'
 import { notifyListChanged, PURCHASES_CHANGED } from '@/lib/live-list'
 import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
@@ -18,19 +19,33 @@ export interface DescribeInfo {
 }
 
 async function describe(invoiceId: string, body: Record<string, unknown>) {
-  const res = await fetch(`/api/ksef/inbox/${invoiceId}/describe`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+  const res = await fetch(`/api/ksef/inbox/${invoiceId}/describe`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
   const j = (await res.json().catch(() => ({}))) as { error?: string }
   if (!res.ok) throw new Error(j.error ?? 'Nie udało się zapisać')
 }
 
 const money = (v: number | string | null | undefined, c?: string | null) =>
-  `${Number(v ?? 0).toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${!c || c === 'UAH' ? 'грн' : c}`
+  `${Number(v ?? 0).toLocaleString('uk-UA', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${!c || c === 'UAH' ? 'грн' : c}`
 
 /**
  * Faktura od pracownika (WhatsApp / bez uprawnienia „Faktury”): czeka na opis fakturzystki.
  * Projekt z odczytu AI jest tylko podpowiedzią — do projektu trafia po zatwierdzeniu.
  */
-export function DescribeBanner({ invoiceId, info, projectId, onDone }: { invoiceId: string; info: DescribeInfo; projectId: string | null; onDone: () => void }) {
+export function DescribeBanner({
+  invoiceId,
+  info,
+  projectId,
+  onDone,
+}: {
+  invoiceId: string
+  info: DescribeInfo
+  projectId: string | null
+  onDone: () => void
+}) {
   const [busy, setBusy] = useState<string | null>(null)
   const run = async (key: string, body: Record<string, unknown>, ok: string) => {
     setBusy(key)
@@ -49,10 +64,12 @@ export function DescribeBanner({ invoiceId, info, projectId, onDone }: { invoice
   return (
     <div className="space-y-2 rounded-lg border border-sky-300 bg-sky-50/70 p-4 text-sm dark:border-sky-500/40 dark:bg-sky-500/10">
       <p className="flex items-center gap-2 font-semibold">
-        <ClipboardList className="h-4 w-4" /> Do opisu{info.submitted_by_name ? ` – przysłał(a) ${info.submitted_by_name}` : ''}
+        <ClipboardList className="h-4 w-4" /> Do opisu
+        {info.submitted_by_name ? ` – przysłał(a) ${info.submitted_by_name}` : ''}
       </p>
       <p className="text-muted-foreground">
-        Faktura od pracownika nie trafia sama do projektu. Sprawdź zakup i przypisz projekt (niżej albo podpowiedzią AI), a potem zatwierdź opis.
+        Faktura od pracownika nie trafia sama do projektu. Sprawdź zakup i przypisz projekt (niżej albo podpowiedzią
+        AI), a potem zatwierdź opis.
         {s && (
           <>
             {' '}
@@ -63,18 +80,37 @@ export function DescribeBanner({ invoiceId, info, projectId, onDone }: { invoice
       {info.can_describe ? (
         <div className="flex flex-wrap gap-2">
           {s && s.id !== projectId && (
-            <Button size="sm" disabled={!!busy} onClick={() => run('suggested', { project_id: s.id }, `Przypisano do projektu ${s.name}`)}>
-              {busy === 'suggested' ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <FolderKanban className="mr-1 h-4 w-4" />}
+            <Button
+              size="sm"
+              disabled={!!busy}
+              onClick={() => run('suggested', { project_id: s.id }, `Przypisano do projektu ${s.name}`)}
+            >
+              {busy === 'suggested' ? (
+                <Loader2 className="mr-1 h-4 w-4 animate-spin" />
+              ) : (
+                <FolderKanban className="mr-1 h-4 w-4" />
+              )}
               Przypisz do: {s.name}
             </Button>
           )}
-          <Button size="sm" variant={s && s.id !== projectId ? 'outline' : 'default'} disabled={!!busy} onClick={() => run('ok', {}, 'Opis zatwierdzony')}>
-            {busy === 'ok' ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <CheckCircle2 className="mr-1 h-4 w-4" />}
+          <Button
+            size="sm"
+            variant={s && s.id !== projectId ? 'outline' : 'default'}
+            disabled={!!busy}
+            onClick={() => run('ok', {}, 'Opis zatwierdzony')}
+          >
+            {busy === 'ok' ? (
+              <Loader2 className="mr-1 h-4 w-4 animate-spin" />
+            ) : (
+              <CheckCircle2 className="mr-1 h-4 w-4" />
+            )}
             {projectId ? 'Zatwierdź opis' : 'Zatwierdź bez projektu (koszt ogólny)'}
           </Button>
         </div>
       ) : (
-        <p className="text-xs text-muted-foreground">Opis zatwierdza osoba z uprawnieniem „Faktury” (fakturzystka albo właściciel).</p>
+        <p className="text-xs text-muted-foreground">
+          Opis zatwierdza osoba z uprawnieniem „Faktury” (fakturzystka albo właściciel).
+        </p>
       )}
     </div>
   )
@@ -102,7 +138,9 @@ export function PurchasesToDescribeCard({ companyId }: { companyId: string }) {
   const [busy, setBusy] = useState<string | null>(null)
   const load = useCallback(async () => {
     try {
-      const res = await fetch(`/api/invoicing/purchases-to-describe?companyId=${encodeURIComponent(companyId)}`, { cache: 'no-store' })
+      const res = await fetch(`/api/invoicing/purchases-to-describe?companyId=${encodeURIComponent(companyId)}`, {
+        cache: 'no-store',
+      })
       if (!res.ok) return setRows([])
       setRows(((await res.json()) as { invoices: QueueRow[] }).invoices ?? [])
     } catch {
@@ -147,10 +185,12 @@ export function PurchasesToDescribeCard({ companyId }: { companyId: string }) {
   return (
     <div className="mb-6 rounded-lg border border-sky-300 bg-sky-50/60 p-4 dark:border-sky-500/40 dark:bg-sky-500/10">
       <h3 className="flex items-center gap-2 font-semibold">
-        <ClipboardList className="h-4 w-4" /> Do opisu – faktury od pracowników <Badge variant="secondary">{rows.length}</Badge>
+        <ClipboardList className="h-4 w-4" /> Do opisu – faktury od pracowników{' '}
+        <Badge variant="secondary">{rows.length}</Badge>
       </h3>
       <p className="mb-3 text-sm text-muted-foreground">
-        Faktury i paragony przysłane przez pracowników (WhatsApp) nie trafiają same do projektu. Sprawdź zakup, przypisz projekt i zatwierdź opis.
+        Faktury i paragony przysłane przez pracowników (WhatsApp) nie trafiają same do projektu. Sprawdź zakup, przypisz
+        projekt i zatwierdź opis.
       </p>
       <ul className="divide-y rounded-md border bg-background">
         {rows.map(r => (
@@ -158,25 +198,64 @@ export function PurchasesToDescribeCard({ companyId }: { companyId: string }) {
             <div className="min-w-0 flex-1">
               <p className="truncate font-medium">
                 {r.seller_name ?? 'Zakup'} · {money(r.gross_amount, r.currency)}
-                {r.refund_status === 'to_refund' && <span className="ml-2 text-xs font-normal text-rose-600">do zwrotu</span>}
+                {r.refund_status === 'to_refund' && (
+                  <span className="ml-2 text-xs font-normal text-rose-600">do zwrotu</span>
+                )}
               </p>
               <p className="truncate text-xs text-muted-foreground">
-                {[r.notice ? NOTICE_UI.queueHint(r.notice.user_name, r.notice.seller, NOTICE_UI.money(Number(r.notice.gross_amount ?? 0))) : null, r.notes, r.submitted_by_name ? `przysłał(a) ${r.submitted_by_name}` : null, r.issue_date ? new Date(r.issue_date + 'T12:00:00').toLocaleDateString('pl-PL') : null]
+                {[
+                  r.notice
+                    ? NOTICE_UI.queueHint(
+                        r.notice.user_name,
+                        r.notice.seller,
+                        NOTICE_UI.money(Number(r.notice.gross_amount ?? 0)),
+                      )
+                    : null,
+                  r.notes,
+                  r.submitted_by_name ? `przysłał(a) ${r.submitted_by_name}` : null,
+                  r.issue_date ? new Date(r.issue_date + 'T12:00:00').toLocaleDateString(APP_LOCALE) : null,
+                ]
                   .filter(Boolean)
                   .join(' · ')}
               </p>
             </div>
             <div className="flex flex-wrap gap-2">
               {r.notice ? (
-                <Button size="sm" variant="outline" disabled={busy === r.id} onClick={() => confirmNotice(r)} title={NOTICE_UI.queueHint(r.notice.user_name, r.notice.seller, NOTICE_UI.money(Number(r.notice.gross_amount ?? 0)))}>
-                  {busy === r.id ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <CheckCircle2 className="mr-1 h-4 w-4" />}
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={busy === r.id}
+                  onClick={() => confirmNotice(r)}
+                  title={NOTICE_UI.queueHint(
+                    r.notice.user_name,
+                    r.notice.seller,
+                    NOTICE_UI.money(Number(r.notice.gross_amount ?? 0)),
+                  )}
+                >
+                  {busy === r.id ? (
+                    <Loader2 className="mr-1 h-4 w-4 animate-spin" />
+                  ) : (
+                    <CheckCircle2 className="mr-1 h-4 w-4" />
+                  )}
                   {NOTICE_UI.confirm}
                 </Button>
-              ) : r.suggested && (
-                <Button size="sm" variant="outline" disabled={busy === r.id} onClick={() => assign(r)} title="Przypisz do projektu proponowanego przez AI i zatwierdź opis">
-                  {busy === r.id ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <FolderKanban className="mr-1 h-4 w-4" />}
-                  {r.suggested.name}
-                </Button>
+              ) : (
+                r.suggested && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={busy === r.id}
+                    onClick={() => assign(r)}
+                    title="Przypisz do projektu proponowanego przez AI i zatwierdź opis"
+                  >
+                    {busy === r.id ? (
+                      <Loader2 className="mr-1 h-4 w-4 animate-spin" />
+                    ) : (
+                      <FolderKanban className="mr-1 h-4 w-4" />
+                    )}
+                    {r.suggested.name}
+                  </Button>
+                )
               )}
               <Button size="sm" asChild>
                 <Link {...docLink(`/ksef/${r.id}?from=invoices`)}>Opisz</Link>

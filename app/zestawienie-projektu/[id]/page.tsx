@@ -6,10 +6,13 @@ import { ArrowLeft, Download, Printer } from 'lucide-react'
 import type { CashflowPoint } from '@/lib/construction/core'
 import { DIARY_T, PROFIT_T, REPORT_T, fmtDate, fmtMoney } from '@/lib/construction/texts'
 
-const CashflowChart = dynamic(() => import('@/components/construction/project-cashflow-chart').then(m => ({ default: m.CashflowChart })), {
-  ssr: false,
-  loading: () => <div className="h-64" />,
-})
+const CashflowChart = dynamic(
+  () => import('@/components/construction/project-cashflow-chart').then(m => ({ default: m.CashflowChart })),
+  {
+    ssr: false,
+    loading: () => <div className="h-64" />,
+  },
+)
 
 interface Pf {
   revenue: number | null
@@ -20,23 +23,58 @@ interface Pf {
 }
 interface Report {
   generatedAt: string
-  project: { id: string; name: string; buyer_name: string | null; buyer_nip: string | null; contract_number: string | null; start_date: string | null; end_date: string | null; status: string; site_address: string | null }
+  project: {
+    id: string
+    name: string
+    buyer_name: string | null
+    buyer_nip: string | null
+    contract_number: string | null
+    start_date: string | null
+    end_date: string | null
+    status: string
+    site_address: string | null
+  }
   progress: number | null
   budget: {
-    rows: { name: string; start_date: string | null; end_date: string | null; progress_pct: number; planned: number; actual: number; remaining: number; forecast: number; over: boolean; responsible: string | null }[]
+    rows: {
+      name: string
+      start_date: string | null
+      end_date: string | null
+      progress_pct: number
+      planned: number
+      actual: number
+      remaining: number
+      forecast: number
+      over: boolean
+      responsible: string | null
+    }[]
     unassigned: number
     plannedCost: number
     actualCost: number
     forecastCost: number
-    money: { revenuePlan: number | null; revenueActual: number; received: number; receivable: number; costsUnpaid: number }
+    money: {
+      revenuePlan: number | null
+      revenueActual: number
+      received: number
+      receivable: number
+      costsUnpaid: number
+    }
     profit: { forecast: Pf }
     alerts: { level: string; text: string }[]
     cashflow: CashflowPoint[]
   } | null
-  diary: { entry_date: string; kind: string; text: string | null; photos: number; files: { url: string; mime: string; name: string }[]; author_name: string | null }[]
+  diary: {
+    entry_date: string
+    kind: string
+    text: string | null
+    photos: number
+    files: { url: string; mime: string; name: string }[]
+    author_name: string | null
+  }[]
 }
 
-const pct = (v: number | null | undefined) => (v == null ? '—' : `${v.toLocaleString(undefined, { maximumFractionDigits: 1 })}%`)
+const pct = (v: number | null | undefined) =>
+  v == null ? '—' : `${v.toLocaleString(undefined, { maximumFractionDigits: 1 })}%`
 
 /** Zestawienie projektu dla banku, inwestorów i wspólników – do druku / zapisu PDF i pobrania CSV. */
 export default function ProjectReportPage({ params }: { params: Promise<{ id: string }> }) {
@@ -71,14 +109,25 @@ export default function ProjectReportPage({ params }: { params: Promise<{ id: st
     <div className="mx-auto max-w-[900px] space-y-6 p-6 print:p-0 [&_*]:print:shadow-none">
       <style>{'@page { size: A4; margin: 14mm } @media print { a[href]:after { content: none } }'}</style>
       <div className="flex flex-wrap items-center justify-between gap-2 print:hidden">
-        <button type="button" onClick={() => (window.history.length > 1 ? window.history.back() : window.close())} className="inline-flex items-center gap-1 text-sm text-neutral-600 hover:text-neutral-900">
+        <button
+          type="button"
+          onClick={() => (window.history.length > 1 ? window.history.back() : window.close())}
+          className="inline-flex items-center gap-1 text-sm text-neutral-600 hover:text-neutral-900"
+        >
           <ArrowLeft className="h-4 w-4" /> {REPORT_T.back}
         </button>
         <div className="flex gap-2">
-          <a href={`/api/projects/${id}/zestawienie?format=csv`} className="inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-sm hover:bg-neutral-50">
+          <a
+            href={`/api/projects/${id}/zestawienie?format=csv`}
+            className="inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-sm hover:bg-neutral-50"
+          >
             <Download className="h-4 w-4" /> {REPORT_T.csv}
           </a>
-          <button type="button" onClick={() => window.print()} className="inline-flex items-center gap-1.5 rounded-md bg-neutral-900 px-3 py-1.5 text-sm text-white hover:bg-neutral-700">
+          <button
+            type="button"
+            onClick={() => window.print()}
+            className="inline-flex items-center gap-1.5 rounded-md bg-neutral-900 px-3 py-1.5 text-sm text-white hover:bg-neutral-700"
+          >
             <Printer className="h-4 w-4" /> {REPORT_T.print}
           </button>
         </div>
@@ -127,9 +176,17 @@ export default function ProjectReportPage({ params }: { params: Promise<{ id: st
             <Cell label={REPORT_T.receivable} value={fmtMoney(m.receivable)} />
             <Cell label={REPORT_T.costPlan} value={fmtMoney(b.plannedCost)} />
             <Cell label={REPORT_T.costActual} value={fmtMoney(b.actualCost)} />
-            <Cell label={REPORT_T.costForecast} value={fmtMoney(b.forecastCost)} bad={b.forecastCost > b.plannedCost + 0.5 && b.plannedCost > 0} />
+            <Cell
+              label={REPORT_T.costForecast}
+              value={fmtMoney(b.forecastCost)}
+              bad={b.forecastCost > b.plannedCost + 0.5 && b.plannedCost > 0}
+            />
             <Cell label={REPORT_T.unpaidCosts} value={fmtMoney(m.costsUnpaid)} />
-            <Cell label={REPORT_T.profitForecast} value={pf.profit == null ? '—' : fmtMoney(pf.profit)} bad={(pf.profit ?? 0) < 0} />
+            <Cell
+              label={REPORT_T.profitForecast}
+              value={pf.profit == null ? '—' : fmtMoney(pf.profit)}
+              bad={(pf.profit ?? 0) < 0}
+            />
             <Cell label={REPORT_T.margin} value={pct(pf.margin)} bad={(pf.margin ?? 0) < 0} />
             <Cell label={REPORT_T.roi} value={pct(pf.roi)} bad={(pf.roi ?? 0) < 0} />
             <Cell label={REPORT_T.progress} value={pct(r.progress)} />
@@ -170,11 +227,19 @@ export default function ProjectReportPage({ params }: { params: Promise<{ id: st
                     {x.name}
                     {x.responsible && <span className="text-neutral-500"> · {x.responsible}</span>}
                   </td>
-                  <td className="whitespace-nowrap px-2 py-1">{x.start_date || x.end_date ? `${fmtDate(x.start_date)} – ${fmtDate(x.end_date)}` : '—'}</td>
+                  <td className="whitespace-nowrap px-2 py-1">
+                    {x.start_date || x.end_date ? `${fmtDate(x.start_date)} – ${fmtDate(x.end_date)}` : '—'}
+                  </td>
                   <td className="px-2 py-1 text-right tabular-nums">{x.progress_pct}%</td>
                   <td className="whitespace-nowrap px-2 py-1 text-right tabular-nums">{fmtMoney(x.planned)}</td>
-                  <td className={`whitespace-nowrap px-2 py-1 text-right tabular-nums ${x.over ? 'text-red-700' : ''}`}>{fmtMoney(x.actual)}</td>
-                  <td className={`whitespace-nowrap px-2 py-1 text-right tabular-nums ${x.remaining < 0 ? 'text-red-700' : ''}`}>{fmtMoney(x.remaining)}</td>
+                  <td className={`whitespace-nowrap px-2 py-1 text-right tabular-nums ${x.over ? 'text-red-700' : ''}`}>
+                    {fmtMoney(x.actual)}
+                  </td>
+                  <td
+                    className={`whitespace-nowrap px-2 py-1 text-right tabular-nums ${x.remaining < 0 ? 'text-red-700' : ''}`}
+                  >
+                    {fmtMoney(x.remaining)}
+                  </td>
                   <td className="whitespace-nowrap py-1 pl-2 text-right tabular-nums">{fmtMoney(x.forecast)}</td>
                 </tr>
               ))}
@@ -194,7 +259,9 @@ export default function ProjectReportPage({ params }: { params: Promise<{ id: st
                 </td>
                 <td className="whitespace-nowrap px-2 py-1 text-right tabular-nums">{fmtMoney(b.plannedCost)}</td>
                 <td className="whitespace-nowrap px-2 py-1 text-right tabular-nums">{fmtMoney(b.actualCost)}</td>
-                <td className="whitespace-nowrap px-2 py-1 text-right tabular-nums">{fmtMoney(b.plannedCost - b.actualCost)}</td>
+                <td className="whitespace-nowrap px-2 py-1 text-right tabular-nums">
+                  {fmtMoney(b.plannedCost - b.actualCost)}
+                </td>
                 <td className="whitespace-nowrap py-1 pl-2 text-right tabular-nums">{fmtMoney(b.forecastCost)}</td>
               </tr>
             </tbody>

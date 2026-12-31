@@ -1,5 +1,6 @@
 'use client'
 
+import { APP_LOCALE } from '@/lib/country'
 import { useEffect, useMemo, useState } from 'react'
 import { History, Loader2 } from 'lucide-react'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -50,7 +51,7 @@ function device(code: string): string {
   return [k, browser].filter(Boolean).join(' · ')
 }
 
-/** Firma → Dostępy firmy (wersja UA): historia logowań osób z dostępem do firmy (kto, kiedy, jak długo). */
+/** Firma → Dostępy firmy: historia logowań osób z dostępem do firmy (kto, kiedy, jak długo). */
 export function LoginHistory({ companyId }: { companyId: string }) {
   const [entries, setEntries] = useState<Entry[] | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -74,7 +75,10 @@ export function LoginHistory({ companyId }: { companyId: string }) {
     }
   }, [companyId])
 
-  const names = useMemo(() => [...new Set((entries ?? []).map(e => e.who))].sort((a, b) => a.localeCompare(b, LOCALE)), [entries])
+  const names = useMemo(
+    () => [...new Set((entries ?? []).map(e => e.who))].sort((a, b) => a.localeCompare(b, LOCALE)),
+    [entries],
+  )
   const shown = (entries ?? []).filter(e => !who || e.who === who)
 
   return (
@@ -128,11 +132,13 @@ export function LoginHistory({ companyId }: { companyId: string }) {
                   </span>
                   <span className="shrink-0 tabular-nums sm:w-32">
                     {e.active ? (
-                      <span className="font-medium text-emerald-600">● {T.now}</span>
+                      <span className="font-medium text-emerald-700 dark:text-emerald-400">● {T.now}</span>
                     ) : (
                       <>
                         {duration(e.seconds)}
-                        <span className="block text-xs text-muted-foreground">{e.loggedOut ? T.loggedOut : T.noLogout}</span>
+                        <span className="block text-xs text-muted-foreground">
+                          {e.loggedOut ? T.loggedOut : T.noLogout}
+                        </span>
                       </>
                     )}
                   </span>
@@ -141,7 +147,11 @@ export function LoginHistory({ companyId }: { companyId: string }) {
               ))}
             </ul>
             {shown.length > limit && (
-              <button type="button" className="text-sm font-medium text-primary hover:underline" onClick={() => setLimit(l => l + 50)}>
+              <button
+                type="button"
+                className="text-sm font-medium text-primary hover:underline"
+                onClick={() => setLimit(l => l + 50)}
+              >
                 {T.more}
               </button>
             )}

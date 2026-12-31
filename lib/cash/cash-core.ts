@@ -14,6 +14,8 @@
  * (zapłacona z rachunku), nie zmienia kasy — tę zasadę stosuje cash-store przy odczycie.
  */
 
+import { round2 } from '@/lib/utils'
+
 export type CashSource = 'opening' | 'manual' | 'bank' | 'purchase' | 'sale' | 'document'
 export type CashRefType = 'bank_tx' | 'purchase' | 'sale_payment' | 'sale_invoice' | 'ksef_sale' | 'document'
 
@@ -57,11 +59,9 @@ export interface CashLedger {
   lastDate: string | null
 }
 
-export const round2 = (n: number) => Math.round(n * 100) / 100
-
 export const refKey = (refType: string, refId: string) => `${refType}:${refId}`
 
-// --- Operacje gotówkowe na wyciągu -------------------------------------------------------------
+// Operacje gotówkowe na wyciągu
 
 const FEE = /prowizj|op[łl]at[ay] za|poplatok|komisi|коміс/i
 const WITHDRAWAL = [
@@ -87,14 +87,13 @@ const DEPOSIT = [
   /внесення готівк/i,
   /поповнення готівк/i,
 ]
-// sam tytuł „WYPŁATA” (PL), „VÝBER” (SK), „ВИДАЧА” / „ВИДАЧА КОШТІВ” (UA)
 const BARE_WITHDRAWAL = /^\s*(wyp[łl]ata|v[ýy]ber|видача( коштів)?)\s*$/i
-// prowizja „za wypłatę gotówki w kasie”, „poplatok za výber hotovosti na pobočke”, „комісія за видачу готівки в касі”
 const BRANCH_FEE = /wyp[łl]at\S*\s+got|v[ýy]ber\S*\s+(v\s+)?hotovost|видач\S*\s+готівк/i
 const ATM_FEE = /bankoma|банкомат|\bATM\b/i
 
 /** Prowizja banku za wypłatę gotówki w kasie (okienku) — znak, że operacja „WYPŁATA” z tego dnia to gotówka. */
-export const isBranchCashFee = (title: string | null | undefined) => !!title && FEE.test(title) && BRANCH_FEE.test(title) && !ATM_FEE.test(title)
+export const isBranchCashFee = (title: string | null | undefined) =>
+  !!title && FEE.test(title) && BRANCH_FEE.test(title)
 
 const MAYBE = /got[oó]wk|\bcash\b|hotovos|готівк/i
 
@@ -136,23 +135,31 @@ export const BANK_CASH_WORDS = [
   'cash',
   'hotovos',
   'výber',
-  'vyber',
   'vklad',
   'готівк',
   'банкомат',
   'видач',
 ]
 
-// --- Saldo ------------------------------------------------------------------------------------------
+// Saldo
 
 /**
  * Łączy pozycje automatyczne z wpisami użytkownika i liczy saldo.
  * Stan początkowy ustala dzień startu: pozycje wcześniejsze nie wchodzą do salda (są już w kwocie startowej).
  */
-export function buildLedger(auto: CashMove[], entries: CashEntry[], labels: { opening: string; in: string; out: string }): CashLedger {
-  const excluded = new Set(entries.filter(e => e.kind === 'exclude' && e.ref_type && e.ref_id).map(e => refKey(e.ref_type!, e.ref_id!)))
-  const openingEntry = entries.filter(e => e.kind === 'opening').sort((a, b) => b.entry_date.localeCompare(a.entry_date))[0] ?? null
-  const opening = openingEntry ? { id: openingEntry.id, date: openingEntry.entry_date, amount: round2(Number(openingEntry.amount)) } : null
+export function buildLedger(
+  auto: CashMove[],
+  entries: CashEntry[],
+  labels: { opening: string; in: string; out: string },
+): CashLedger {
+  const excluded = new Set(
+    entries.filter(e => e.kind === 'exclude' && e.ref_type && e.ref_id).map(e => refKey(e.ref_type!, e.ref_id!)),
+  )
+  const openingEntry =
+    entries.filter(e => e.kind === 'opening').sort((a, b) => b.entry_date.localeCompare(a.entry_date))[0] ?? null
+  const opening = openingEntry
+    ? { id: openingEntry.id, date: openingEntry.entry_date, amount: round2(Number(openingEntry.amount)) }
+    : null
 
   const all: CashMove[] = []
   const seen = new Set<string>()
@@ -184,7 +191,14 @@ export function buildLedger(auto: CashMove[], entries: CashEntry[], labels: { op
     return true
   })
   if (opening) {
-    counted.push({ key: `opening:${opening.id}`, date: opening.date, amount: opening.amount, source: 'opening', label: labels.opening, entry_id: opening.id })
+    counted.push({
+      key: `opening:${opening.id}`,
+      date: opening.date,
+      amount: opening.amount,
+      source: 'opening',
+      label: labels.opening,
+      entry_id: opening.id,
+    })
   }
 
   // Od najstarszej: stan początkowy pierwszy w swoim dniu, potem wpływy przed wydatkami

@@ -12,7 +12,9 @@ export async function GET(request: NextRequest) {
   if (g.error) return g.error
   const { data, error } = await createServiceRoleClient()
     .from('bank_imports')
-    .select('id, bank_account_id, file_name, format, date_from, date_to, total_count, new_count, matched_count, account_number, created_at')
+    .select(
+      'id, bank_account_id, file_name, format, date_from, date_to, total_count, new_count, matched_count, account_number, created_at',
+    )
     .eq('company_id', companyId!)
     .order('created_at', { ascending: false })
     .limit(500)

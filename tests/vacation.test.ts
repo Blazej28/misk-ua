@@ -22,12 +22,21 @@ describe('wymiar urlopu', () => {
     expect(r.entitlement).toBe(13)
   })
   it('poprzednia praca z historii ubezpieczeń liczy się do stażu', () => {
-    const r = vacationBalance({ ...base, year: 2026, hireDate: '2025-01-01', education: 'secondary_general', priorPeriods: [{ from: '2015-01-01', to: '2020-12-31' }] })
+    const r = vacationBalance({
+      ...base,
+      year: 2026,
+      hireDate: '2025-01-01',
+      education: 'secondary_general',
+      priorPeriods: [{ from: '2015-01-01', to: '2020-12-31' }],
+    })
     expect(r.base).toBe(26)
   })
   it('urlop zaległy, wykorzystany i zaplanowany', () => {
     const r = vacationBalance({
-      ...base, year: 2026, hireDate: '2022-01-01', education: 'secondary_general',
+      ...base,
+      year: 2026,
+      hireDate: '2022-01-01',
+      education: 'secondary_general',
       vacations: [
         { from: '2025-06-02', to: '2025-06-13' }, // 10 dni w 2025 → zaległe 10
         { from: '2026-05-04', to: '2026-05-08' }, // 5 dni wykorzystane

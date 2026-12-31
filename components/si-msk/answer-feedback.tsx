@@ -6,7 +6,7 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 
-/** Ocena odpowiedzi MiSKI (łapki i komentarz) – trafia do panelu superadmina. */
+/** Ocena odpowiedzi MiSKi (łapki i komentarz) – trafia do panelu superadmina. */
 export function AnswerFeedback({ answerId }: { answerId: string }) {
   const [rating, setRating] = useState<1 | -1 | null>(null)
   const [open, setOpen] = useState(false)
@@ -58,7 +58,7 @@ export function AnswerFeedback({ answerId }: { answerId: string }) {
       setRating(next)
       if (next === -1) {
         setOpen(true)
-        toast.success('Oznaczono jako błędną. Napisz, co było nie tak – to pomoże poprawić MiSKĘ.')
+        toast.success('Oznaczono jako błędną. Napisz, co było nie tak – to pomoże poprawić MiSKę.')
       }
     }
   }
@@ -74,7 +74,7 @@ export function AnswerFeedback({ answerId }: { answerId: string }) {
           aria-label="Dobra odpowiedź"
           title="Dobra odpowiedź"
           aria-pressed={rating === 1}
-          className={`rounded p-1 hover:bg-background ${rating === 1 ? 'text-emerald-600' : ''}`}
+          className={`rounded p-1 hover:bg-background ${rating === 1 ? 'text-emerald-700 dark:text-emerald-400' : ''}`}
         >
           <ThumbsUp className="h-3.5 w-3.5" />
         </button>
@@ -89,7 +89,11 @@ export function AnswerFeedback({ answerId }: { answerId: string }) {
         >
           <ThumbsDown className="h-3.5 w-3.5" />
         </button>
-        <button type="button" onClick={() => setOpen(o => !o)} className="ml-1 flex items-center gap-1 rounded px-1 py-0.5 hover:bg-background">
+        <button
+          type="button"
+          onClick={() => setOpen(o => !o)}
+          className="ml-1 flex items-center gap-1 rounded px-1 py-0.5 hover:bg-background"
+        >
           <MessageSquareText className="h-3.5 w-3.5" />
           {saved ? 'Komentarz zapisany' : rating === -1 ? 'Opisz błąd' : 'Komentarz'}
         </button>

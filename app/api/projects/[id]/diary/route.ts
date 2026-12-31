@@ -1,3 +1,4 @@
+import { apiError } from '@/lib/http/api-errors'
 import { NextRequest, NextResponse } from 'next/server'
 import { guardCompany, dbError } from '@/lib/invoicing/api-guard'
 import { budgetLines } from '@/lib/invoicing/project-budget'
@@ -5,6 +6,7 @@ import { cleanDiaryInput } from '@/lib/construction/core'
 import { insertDiary, listDiary, loadProject, storeDiaryFiles } from '@/lib/construction/server'
 import { isMissingConstruction } from '@/lib/construction/budget-store'
 import { CONSTR_TZ, DIARY_T } from '@/lib/construction/texts'
+import { safeErrorText } from '@/lib/security/safe-error'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
@@ -15,7 +17,7 @@ const today = () => new Date().toLocaleDateString('sv-SE', { timeZone: CONSTR_TZ
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
   const p = await loadProject(id)
-  if (!p) return NextResponse.json({ error: 'Nie znaleziono projektu' }, { status: 404 })
+  if (!p) return apiError(404, 'project_not_found')
   const g = await guardCompany(p.company_id, undefined, undefined, 'projects')
   if (g.error) return g.error
   const before = request.nextUrl.searchParams.get('before')
@@ -34,14 +36,17 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
   const p = await loadProject(id)
-  if (!p) return NextResponse.json({ error: 'Nie znaleziono projektu' }, { status: 404 })
-  const g = await guardCompany(p.company_id, 'invoices', undefined, 'projects')
+  if (!p) return apiError(404, 'project_not_found')
+  const g = await guardCompany(p.company_id, 'invoices', undefined, 'projects', true)
   if (g.error) return g.error
   const form = await request.formData().catch(() => null)
   if (!form) return NextResponse.json({ error: DIARY_T.textOrPhoto }, { status: 400 })
   const body: Record<string, unknown> = {}
   for (const k of ['entry_date', 'kind', 'text', 'budget_line_id']) body[k] = form.get(k)
-  const files = form.getAll('files').filter((f): f is File => typeof f === 'object' && f !== null && 'arrayBuffer' in f).slice(0, 12)
+  const files = form
+    .getAll('files')
+    .filter((f): f is File => typeof f === 'object' && f !== null && 'arrayBuffer' in f)
+    .slice(0, 12)
   const t = today()
   const fields = cleanDiaryInput(body, t, files.length)
   if (!fields) return NextResponse.json({ error: DIARY_T.textOrPhoto }, { status: 400 })
@@ -64,7 +69,8 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     return NextResponse.json({ entry })
   } catch (e) {
     const msg = (e as Error).message
-    if (isMissingConstruction(msg) || /does not exist/i.test(msg)) return NextResponse.json({ error: DIARY_T.needsMigration, needsMigration: true }, { status: 409 })
+    if (isMissingConstruction(msg) || /does not exist/i.test(msg))
+      return NextResponse.json({ error: DIARY_T.needsMigration, needsMigration: true }, { status: 409 })
     return dbError(msg)
   }
 }

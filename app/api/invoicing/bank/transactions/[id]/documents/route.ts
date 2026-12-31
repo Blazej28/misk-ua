@@ -1,6 +1,8 @@
+import { apiError } from '@/lib/http/api-errors'
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { guardCompany, dbError } from '@/lib/invoicing/api-guard'
+import { hiddenHrDocumentIds } from '@/lib/documents/hr-only'
 import { txHiddenFromAccountant } from '@/lib/bank/accountant-visibility'
 
 export const dynamic = 'force-dynamic'
@@ -15,18 +17,25 @@ const DAY = 86_400_000
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
   const supabase = createServiceRoleClient()
-  const { data: tx } = await supabase.from('bank_transactions').select('id, company_id, bank_account_id, booking_date, amount, counterparty_name, title').eq('id', id).maybeSingle()
-  if (!tx) return NextResponse.json({ error: 'Nie znaleziono operacji' }, { status: 404 })
+  const { data: tx } = await supabase
+    .from('bank_transactions')
+    .select('id, company_id, bank_account_id, booking_date, amount, counterparty_name, title')
+    .eq('id', id)
+    .maybeSingle()
+  if (!tx) return apiError(404, 'operation_not_found')
   const g = await guardCompany(tx.company_id, undefined, 'bank')
   if (g.error) return g.error
-  if (await txHiddenFromAccountant(tx.company_id, g.access, tx.bank_account_id)) return NextResponse.json({ error: 'Nie znaleziono operacji' }, { status: 404 })
+  if (await txHiddenFromAccountant(tx.company_id, g.access, tx.bank_account_id))
+    return apiError(404, 'operation_not_found')
 
   const amount = Math.abs(Number(tx.amount))
   const ref = Date.parse(tx.booking_date)
   const q = (request.nextUrl.searchParams.get('q') ?? '').trim().slice(0, 100)
   let query = supabase
     .from('documents')
-    .select('id, document_type, original_file_name, file_name, counterparty, amount, doc_date, created_at, bank_transaction_id')
+    .select(
+      'id, document_type, original_file_name, file_name, counterparty, amount, doc_date, created_at, bank_transaction_id',
+    )
     .eq('company_id', tx.company_id)
     .order('created_at', { ascending: false })
     .limit(100)
@@ -41,13 +50,16 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     // Ta sama kwota albo dokumenty bez kwoty z ±45 dni wokół daty operacji
     const from = new Date(ref - 45 * DAY).toISOString().slice(0, 10)
     const to = new Date(ref + 45 * DAY).toISOString().slice(0, 10)
-    query = query.or(`amount.eq.${amount},amount.eq.${-amount},and(amount.is.null,doc_date.gte.${from},doc_date.lte.${to})`)
+    query = query.or(
+      `amount.eq.${amount},amount.eq.${-amount},and(amount.is.null,doc_date.gte.${from},doc_date.lte.${to})`,
+    )
   }
-  const { data, error } = await query
+  const [{ data, error }, hidden] = await Promise.all([query, hiddenHrDocumentIds(g.access, tx.company_id)])
   if (error) return dbError(error.message)
 
   const text = `${tx.counterparty_name ?? ''} ${tx.title ?? ''}`.toLowerCase()
   const docs = (data ?? [])
+    .filter(d => !hidden.has(d.id))
     .filter(d => !d.bank_transaction_id || d.bank_transaction_id === tx.id)
     .map(d => {
       const amt = d.amount === null ? null : Math.abs(Number(d.amount))

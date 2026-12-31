@@ -51,10 +51,31 @@ export const VAT_RATES: VatRateDef[] = [
   { code: '8', label: '8%', percent: 8, group: '2', taxed: true },
   { code: '5', label: '5%', percent: 5, group: '3', taxed: true },
   { code: '0 KR', label: '0% (kraj)', percent: 0, group: '6_1', taxed: false, hint: 'Sprzedaż krajowa ze stawką 0%' },
-  { code: '0 WDT', label: '0% WDT', percent: 0, group: '6_2', taxed: false, hint: 'Wewnątrzwspólnotowa dostawa towarów' },
+  {
+    code: '0 WDT',
+    label: '0% WDT',
+    percent: 0,
+    group: '6_2',
+    taxed: false,
+    hint: 'Wewnątrzwspólnotowa dostawa towarów',
+  },
   { code: '0 EX', label: '0% eksport', percent: 0, group: '6_3', taxed: false, hint: 'Eksport towarów' },
-  { code: 'zw', label: 'звільнено від ПДВ', percent: 0, group: '7', taxed: false, hint: 'Операції, звільнені від оподаткування (ст. 197 ПКУ)' },
-  { code: 'np I', label: 'не обʼєкт ПДВ', percent: 0, group: '8', taxed: false, hint: 'Операції, що не є обʼєктом оподаткування (ст. 196 ПКУ)' },
+  {
+    code: 'zw',
+    label: 'звільнено від ПДВ',
+    percent: 0,
+    group: '7',
+    taxed: false,
+    hint: 'Операції, звільнені від оподаткування (ст. 197 ПКУ)',
+  },
+  {
+    code: 'np I',
+    label: 'не обʼєкт ПДВ',
+    percent: 0,
+    group: '8',
+    taxed: false,
+    hint: 'Операції, що не є обʼєктом оподаткування (ст. 196 ПКУ)',
+  },
   {
     code: 'np II',
     label: 'np (usługi art. 100 ust. 1 pkt 4)',
@@ -63,10 +84,24 @@ export const VAT_RATES: VatRateDef[] = [
     taxed: false,
     hint: 'Usługi dla podatnika z UE, rozliczane przez nabywcę',
   },
-  { code: 'marza', label: 'marża (procedura marży)', percent: 0, group: '11', taxed: false, hint: 'Sprzedaż w procedurze marży: bez wykazywania VAT na fakturze' },
-  { code: 'oo', label: 'oo (odwrotne obciążenie)', percent: 0, group: '10', taxed: false, hint: 'Podatek rozlicza nabywca' },
+  {
+    code: 'marza',
+    label: 'marża (procedura marży)',
+    percent: 0,
+    group: '11',
+    taxed: false,
+    hint: 'Sprzedaż w procedurze marży: bez wykazywania VAT na fakturze',
+  },
+  {
+    code: 'oo',
+    label: 'oo (odwrotne obciążenie)',
+    percent: 0,
+    group: '10',
+    taxed: false,
+    hint: 'Podatek rozlicza nabywca',
+  },
   { code: '22', label: '22% (dawna)', percent: 22, group: '1', taxed: true },
-  { code: '7', label: '7%', percent: 7, group: '3', taxed: true },
+  { code: '7', label: '7% (dawna)', percent: 7, group: '2', taxed: true },
   { code: '4', label: '4% (ryczałt taxi)', percent: 4, group: '4', taxed: true },
   { code: '3', label: '3% (ryczałt taxi)', percent: 3, group: '4', taxed: true },
 ]
@@ -100,7 +135,14 @@ export function getVatRate(code: string): VatRateDef {
   const p = ossPercent(code)
   if (p !== null) {
     const label = `${String(p).replace('.', ',')}% OSS`
-    return { code: ossRateCode(p), label, percent: p, group: '5', taxed: true, hint: 'Procedura OSS: VAT kraju konsumenta' }
+    return {
+      code: ossRateCode(p),
+      label,
+      percent: p,
+      group: '5',
+      taxed: true,
+      hint: 'Procedura OSS: VAT kraju konsumenta',
+    }
   }
   return BY_CODE.get(code as VatRateCode) ?? BY_CODE.get('20')!
 }
@@ -119,5 +161,9 @@ export const EXEMPTION_PRESETS: { type: ExemptionType; basis: string; label: str
   { type: 'ustawa', basis: 'art. 43 ust. 1 pkt 18 ustawy o VAT', label: 'Usługi medyczne' },
   { type: 'ustawa', basis: 'art. 43 ust. 1 pkt 26 ustawy o VAT', label: 'Usługi edukacyjne' },
   { type: 'ustawa', basis: 'art. 43 ust. 1 pkt 10 ustawy o VAT', label: 'Dostawa budynków' },
-  { type: 'ustawa', basis: 'art. 43 ust. 1 pkt 36 ustawy o VAT', label: 'Najem lokali mieszkalnych na cele mieszkaniowe' },
+  {
+    type: 'ustawa',
+    basis: 'art. 43 ust. 1 pkt 36 ustawy o VAT',
+    label: 'Najem lokali mieszkalnych na cele mieszkaniowe',
+  },
 ]

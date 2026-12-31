@@ -1,6 +1,6 @@
 /**
  * Własna kolorystyka programu dla firmy (companies.brand_color, #rrggbb).
- * NULL = standardowe kolory MiSKA. Kolor nadpisuje zmienne CSS --primary (przyciski, linki, akcenty).
+ * NULL = standardowe kolory MiSKa. Kolor nadpisuje zmienne CSS --primary (przyciski, linki, akcenty).
  */
 
 export const BRAND_PRESETS: { name: string; hex: string }[] = [
@@ -22,7 +22,14 @@ export function normalizeHex(v: unknown): string | null {
   if (typeof v !== 'string') return null
   let s = v.trim().toLowerCase()
   if (!s.startsWith('#')) s = '#' + s
-  if (/^#[0-9a-f]{3}$/.test(s)) s = '#' + s.slice(1).split('').map(c => c + c).join('')
+  if (/^#[0-9a-f]{3}$/.test(s))
+    s =
+      '#' +
+      s
+        .slice(1)
+        .split('')
+        .map(c => c + c)
+        .join('')
   return /^#[0-9a-f]{6}$/.test(s) ? s : null
 }
 

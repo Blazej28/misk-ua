@@ -6,7 +6,7 @@ import { useRouter, useSearchParams } from 'next/navigation'
 import { CheckCircle2, ClipboardCheck, History, Loader2, Pencil, Plus, Printer, Send, Undo2, Users } from 'lucide-react'
 import { toast } from 'sonner'
 import { useApp } from '@/lib/context'
-import { api } from '@/components/invoicing/api'
+import { api } from '@/lib/http/client'
 import { TT, timesheetHolidays } from '@/lib/hr/timesheets/texts'
 import {
   canDo,
@@ -158,7 +158,7 @@ export function TimesheetsScreen() {
                 setOpen(null)
               }}
             >
-              <SelectTrigger className="w-48">
+              <SelectTrigger aria-label={TT.month} className="w-48">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -549,6 +549,7 @@ function TimesheetEditor({
             <div className="space-y-1">
               <Label>{TT.note}</Label>
               <Textarea
+                aria-label={TT.note}
                 value={note}
                 disabled={!editable}
                 maxLength={1000}
@@ -651,7 +652,7 @@ function SubmitDialog({
         <div className="space-y-3">
           <div className="space-y-1">
             <Label>{TT.submitName}</Label>
-            <Input value={name} maxLength={120} onChange={e => setName(e.target.value)} />
+            <Input aria-label={TT.submitName} value={name} maxLength={120} onChange={e => setName(e.target.value)} />
           </div>
           <label className="flex items-start gap-2 text-sm">
             <Checkbox checked={confirm} onCheckedChange={c => setConfirm(c === true)} className="mt-0.5" />
@@ -689,7 +690,7 @@ function ReturnDialog({
         </DialogHeader>
         <div className="space-y-1">
           <Label>{TT.returnNote}</Label>
-          <Textarea value={text} maxLength={1000} onChange={e => setText(e.target.value)} />
+          <Textarea aria-label={TT.returnNote} value={text} maxLength={1000} onChange={e => setText(e.target.value)} />
         </div>
         <DialogFooter>
           <Button variant="ghost" onClick={onClose}>
@@ -771,7 +772,7 @@ function GroupDialog({
         <div className="space-y-4">
           <div className="space-y-1">
             <Label>{TT.groupName}</Label>
-            <Input value={name} maxLength={120} onChange={e => setName(e.target.value)} />
+            <Input aria-label={TT.groupName} value={name} maxLength={120} onChange={e => setName(e.target.value)} />
           </div>
           <div className="space-y-1">
             <Label>{TT.leaders}</Label>

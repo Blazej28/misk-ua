@@ -23,7 +23,8 @@ export function uaAmount(v: unknown): number {
   const s = str(v)
   if (!s) return 0
   const cleaned = s.replace(/[^\d,.\-]/g, '')
-  const normalized = cleaned.includes(',') && !cleaned.includes('.') ? cleaned.replace(',', '.') : cleaned.replace(/,/g, '')
+  const normalized =
+    cleaned.includes(',') && !cleaned.includes('.') ? cleaned.replace(',', '.') : cleaned.replace(/,/g, '')
   const n = Number.parseFloat(normalized)
   return Number.isFinite(n) ? Math.round(n * 100) / 100 : 0
 }
@@ -51,7 +52,8 @@ export function mapPromOrder(o: J, timeZone: string): ShopOrderInput | null {
   const lines: ShopOrderLine[] = arr(o.products).map(p => {
     const x = obj(p)
     const qty = uaAmount(x.quantity) || 1
-    const unit = uaAmount(x.price) || (uaAmount(x.total_price) ? Math.round((uaAmount(x.total_price) / qty) * 100) / 100 : 0)
+    const unit =
+      uaAmount(x.price) || (uaAmount(x.total_price) ? Math.round((uaAmount(x.total_price) / qty) * 100) / 100 : 0)
     return {
       offerId: str(x.id),
       sku: str(x.sku) ?? str(x.external_id),
@@ -62,7 +64,8 @@ export function mapPromOrder(o: J, timeZone: string): ShopOrderInput | null {
     }
   })
   const delivery = uaAmount(o.delivery_cost)
-  const total = uaAmount(o.full_price) || uaAmount(o.price) || lines.reduce((s, l) => s + l.qty * l.unitGross, 0) + delivery
+  const total =
+    uaAmount(o.full_price) || uaAmount(o.price) || lines.reduce((s, l) => s + l.qty * l.unitGross, 0) + delivery
   const legal = obj(o.legal_entity)
   const company = str(legal.name) ?? str(o.client_company)
   const pay = obj(o.payment_option)
@@ -97,7 +100,11 @@ export function mapPromOrder(o: J, timeZone: string): ShopOrderInput | null {
 async function promGet(token: string, path: string, params: Record<string, string>): Promise<J> {
   const url = `${PROM_API}${path}?${new URLSearchParams(params).toString()}`
   for (let attempt = 0; attempt < 3; attempt++) {
-    const res = await fetch(url, { headers: { Authorization: `Bearer ${token}`, Accept: 'application/json', 'X-LANGUAGE': 'uk' }, cache: 'no-store' })
+    const res = await fetch(url, {
+      headers: { Authorization: `Bearer ${token}`, Accept: 'application/json', 'X-LANGUAGE': 'uk' },
+      cache: 'no-store',
+      signal: AbortSignal.timeout(20_000),
+    })
     if (res.status === 429) {
       await new Promise(r => setTimeout(r, 1500 * (attempt + 1)))
       continue
@@ -155,7 +162,12 @@ export function mapRozetkaOrder(o: J, timeZone: string): ShopOrderInput | null {
   })
   const delivery = obj(o.delivery)
   const deliveryCost = uaAmount(delivery.cost)
-  const total = uaAmount(o.amount_with_discount) || uaAmount(o.cost_with_discount) || uaAmount(o.amount) || uaAmount(o.cost) || lines.reduce((s, l) => s + l.qty * l.unitGross, 0)
+  const total =
+    uaAmount(o.amount_with_discount) ||
+    uaAmount(o.cost_with_discount) ||
+    uaAmount(o.amount) ||
+    uaAmount(o.cost) ||
+    lines.reduce((s, l) => s + l.qty * l.unitGross, 0)
   const user = obj(o.user_title)
   const recipient = obj(o.recipient_title)
   const payment = obj(o.payment)
@@ -171,7 +183,8 @@ export function mapRozetkaOrder(o: J, timeZone: string): ShopOrderInput | null {
     buyerNip: null,
     buyerAddress: str(delivery.place_street) ?? null,
     buyerPostalCode: null,
-    buyerCity: str(delivery.city && obj(delivery.city).name_ua) ?? str(delivery.city && obj(delivery.city).name) ?? null,
+    buyerCity:
+      str(delivery.city && obj(delivery.city).name_ua) ?? str(delivery.city && obj(delivery.city).name) ?? null,
     buyerCountry: 'UA',
     invoiceRequired: false,
     paymentId: str(payment.payment_id) ?? null,
@@ -193,6 +206,7 @@ export async function rozetkaLogin(username: string, password: string): Promise<
     headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'Content-Language': 'uk' },
     body: JSON.stringify({ username, password: Buffer.from(password, 'utf8').toString('base64') }),
     cache: 'no-store',
+    signal: AbortSignal.timeout(20_000),
   })
   const data = obj(await res.json().catch(() => ({})))
   const token = str(obj(data.content).access_token)
@@ -204,10 +218,15 @@ export async function rozetkaLogin(username: string, password: string): Promise<
 export async function fetchRozetkaOrders(token: string, from: Date, maxPages = 200): Promise<J[]> {
   const out: J[] = []
   for (let page = 1; page <= maxPages; page++) {
-    const params = new URLSearchParams({ created_from: from.toISOString().slice(0, 10), page: String(page), expand: 'purchases,delivery,user,payment,status_payment' })
+    const params = new URLSearchParams({
+      created_from: from.toISOString().slice(0, 10),
+      page: String(page),
+      expand: 'purchases,delivery,user,payment,status_payment',
+    })
     const res = await fetch(`${ROZETKA_API}/orders/search?${params.toString()}`, {
       headers: { Authorization: `Bearer ${token}`, Accept: 'application/json', 'Content-Language': 'uk' },
       cache: 'no-store',
+      signal: AbortSignal.timeout(20_000),
     })
     if (res.status === 401) throw new Error('ROZETKA_AUTH')
     if (!res.ok) throw new Error(`Rozetka: HTTP ${res.status}`)

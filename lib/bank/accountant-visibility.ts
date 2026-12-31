@@ -5,10 +5,10 @@ import { isCompanyAccountantRole } from '@/lib/auth/accountant-hidden'
 /**
  * Rachunki firmy widoczne dla księgowej (rola accountant / accountant_admin w firmie klienta).
  *
- * Księgowa nie potrzebuje sald i wyciągów każdej firmy: u ФОП (єдиний податок, книга обліку) i w firmie bez wybranej
- * formy domyślnie ich nie widzi, w firmie z pełną księgowością (ТОВ, АТ) – widzi, bo księguje wyciągi.
+ * Księgowa nie potrzebuje sald i wyciągów każdej firmy: w JDG (KPiR, ryczałt, karta) i w firmie bez wybranej
+ * formy domyślnie ich nie widzi, w firmie z pełną księgowością (spółki, CIT) – widzi, bo księguje wyciągi.
  * Właściciel lub administrator zmienia to osobno dla każdego rachunku: szczegóły rachunku → „Ustawienia rachunku”
- * → „Pokaż księgowej ten rachunek” (company_bank_accounts.accountant_access, migracja 215).
+ * → „Pokaż księgowej ten rachunek” (company_bank_accounts.accountant_access, migracja 233).
  *
  * Ukryty rachunek: bez kafelka, salda, historii operacji, wyciągów, MT940 i potwierdzeń – w API, nie tylko w menu.
  * Operacje bez przypisanego rachunku podlegają ustawieniu domyślnemu firmy.
@@ -46,9 +46,24 @@ export interface BankVisibility {
   sees: (bankAccountId: string | null | undefined) => boolean
 }
 
-const ALL: BankVisibility = { restricted: false, byDefault: true, visibleIds: [], hiddenIds: [], sees: () => true }
+export const NO_BANK_LIMITS: BankVisibility = {
+  restricted: false,
+  byDefault: true,
+  visibleIds: [],
+  hiddenIds: [],
+  sees: () => true,
+}
 
 export const ACCOUNTANT_BANK_HIDDEN = 'Власник фірми не відкрив бухгалтеру цей рахунок (залишок і виписки)'
+
+const BALANCE_FIELDS = ['opening_balance', 'opening_balance_date', 'opening_balance_source'] as const
+
+/** Rachunek na fakturę dla osoby, która nie widzi jego sald: numer i nazwa banku zostają, saldo otwarcia nie wychodzi. */
+export function withoutBalance<A extends object>(account: A): A {
+  const out = { ...account } as Record<string, unknown>
+  for (const k of BALANCE_FIELDS) delete out[k]
+  return out as A
+}
 
 /** Czysta reguła (testowalna): które rachunki widzi osoba o danej roli. */
 export function visibilityFor(
@@ -56,7 +71,7 @@ export function visibilityFor(
   company: CompanyFormLike | null | undefined,
   accounts: { id: string; accountant_access?: boolean | null }[],
 ): BankVisibility {
-  if (!isCompanyAccountantRole(role)) return ALL
+  if (!isCompanyAccountantRole(role)) return NO_BANK_LIMITS
   const byDefault = accountantSeesByDefault(company)
   const visibleIds: string[] = []
   const hiddenIds: string[] = []
@@ -75,14 +90,21 @@ export function visibilityFor(
  * Widoczność rachunków dla osoby z dostępem do firmy (access z requireCompanyAccess / guardCompany).
  * Superadmin bez „Widoku jako” ma role = null, więc widzi wszystko.
  */
-export async function bankVisibility(companyId: string, access: { role: string | null; isSuperAdmin?: boolean } | null | undefined): Promise<BankVisibility> {
-  if (!access || access.isSuperAdmin || !isCompanyAccountantRole(access.role)) return ALL
+export async function bankVisibility(
+  companyId: string,
+  access: { role: string | null; isSuperAdmin?: boolean } | null | undefined,
+): Promise<BankVisibility> {
+  if (!access || access.isSuperAdmin || !isCompanyAccountantRole(access.role)) return NO_BANK_LIMITS
   const db = createServiceRoleClient()
   const [c, a] = await Promise.all([
     db.from('companies').select('*').eq('id', companyId).maybeSingle(),
     db.from('company_bank_accounts').select('*').eq('company_id', companyId),
   ])
-  return visibilityFor(access.role, c.data as CompanyFormLike | null, (a.data ?? []) as { id: string; accountant_access?: boolean | null }[])
+  return visibilityFor(
+    access.role,
+    c.data as CompanyFormLike | null,
+    (a.data ?? []) as { id: string; accountant_access?: boolean | null }[],
+  )
 }
 
 /**

@@ -1,4 +1,5 @@
 import { createServiceRoleClient } from '@/lib/supabase/server'
+import { assertAiBudget } from '@/lib/ai/budget'
 import { generateText } from '@/lib/ai/private'
 import { recordAiTokens } from '@/lib/billing/usage'
 import { matchCompanyInText } from '@/lib/whatsapp/company-match'
@@ -20,14 +21,17 @@ import {
   type NoticeSplit,
 } from './notice-core'
 import { NOTICE_LOCALE as L, NOTICE_TEXTS as T } from './notice-texts'
+import { safeErrorText } from '@/lib/security/safe-error'
+import { AI_MODELS } from '@/lib/ai/models'
+import { allRows } from '@/lib/supabase/fetch-all'
 
 /**
- * Zapowiedzi zakupów (purchase_notices) – zapis z WhatsAppa / czatu MiSKI, dopasowanie do faktur zakupowych
+ * Zapowiedzi zakupów (purchase_notices) – zapis z WhatsAppa / czatu MiSKi, dopasowanie do faktur zakupowych
  * (ksef_imported_invoices, subject_type = Subject2, dowolne źródło: KSeF, zdjęcie, mail, import), opis faktury, „Cofnij”.
  * Wspólne w PL, SK i UA; kraj tylko w notice-texts.ts.
  */
 
-const MODELS = [process.env.NOTICE_AI_MODEL, 'anthropic/claude-haiku-5.5', 'anthropic/claude-sonnet-5.5'].filter(Boolean) as string[]
+const MODELS = [process.env.NOTICE_AI_MODEL, AI_MODELS.fast, AI_MODELS.smart].filter(Boolean) as string[]
 
 type Db = ReturnType<typeof createServiceRoleClient>
 
@@ -68,26 +72,65 @@ export const NOTICE_COLS =
   'id, company_id, user_id, user_name, channel, transcript, seller, gross_amount, currency, purchase_date, project_id, project_text, splits, status, invoice_id, matched_auto, matched_at, match_note, applied, rejected_invoice_ids, reminded_at, created_at'
 
 export function todayLocal(): string {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: L.timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: L.timeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date())
 }
 
-async function companyProjects(db: Db, companyId: string): Promise<{ id: string; name: string; status: string | null; hint: string | null }[]> {
-  let res = await db.from('projects').select('id, name, status, site_address').eq('company_id', companyId).order('created_at', { ascending: false }).limit(500)
-  if (res.error) res = (await db.from('projects').select('id, name, status').eq('company_id', companyId).order('created_at', { ascending: false }).limit(500)) as typeof res
-  return ((res.data ?? []) as { id: string; name: string; status: string | null; site_address?: string | null }[]).map(p => ({ id: p.id, name: p.name, status: p.status, hint: p.site_address ?? null }))
+async function companyProjects(
+  db: Db,
+  companyId: string,
+): Promise<{ id: string; name: string; status: string | null; hint: string | null }[]> {
+  let res = await db
+    .from('projects')
+    .select('id, name, status, site_address')
+    .eq('company_id', companyId)
+    .order('created_at', { ascending: false })
+    .limit(500)
+  if (res.error)
+    res = (await db
+      .from('projects')
+      .select('id, name, status')
+      .eq('company_id', companyId)
+      .order('created_at', { ascending: false })
+      .limit(500)) as typeof res
+  return ((res.data ?? []) as { id: string; name: string; status: string | null; site_address?: string | null }[]).map(
+    p => ({ id: p.id, name: p.name, status: p.status, hint: p.site_address ?? null }),
+  )
 }
 
 /** Odczyt zapowiedzi z wypowiedzi (AI z listą projektów; awaria → proste reguły). */
-export async function readNotice(companyId: string, userId: string | null, text: string, spokenAmounts: number[]): Promise<{ draft: NoticeDraft; projects: Map<string, string> }> {
+export async function readNotice(
+  companyId: string,
+  userId: string | null,
+  text: string,
+  spokenAmounts: number[],
+): Promise<{ draft: NoticeDraft; projects: Map<string, string> }> {
   const db = createServiceRoleClient()
   const today = todayLocal()
   const all = await companyProjects(db, companyId)
   const open = all.filter(p => p.status !== 'settled' && p.status !== 'archived')
   const projects = new Map(all.map(p => [p.id, p.name]))
-  const prompt = buildNoticePrompt({ transcript: text, today, currency: L.currency, language: L.aiLanguage, example: L.aiExample, projects: open.length ? open : all })
+  const prompt = buildNoticePrompt({
+    transcript: text,
+    today,
+    currency: L.currency,
+    language: L.aiLanguage,
+    example: L.aiExample,
+    projects: open.length ? open : all,
+  })
   for (const model of MODELS) {
     try {
-      const { text: answer, usage } = await generateText({ model, abortSignal: AbortSignal.timeout(15_000), maxOutputTokens: 800, prompt })
+      await assertAiBudget(companyId)
+      const { text: answer, usage } = await generateText({
+        model,
+        abortSignal: AbortSignal.timeout(15_000),
+        maxOutputTokens: 800,
+        prompt,
+      })
       await recordAiTokens({ companyId, userId, source: 'whatsapp', model: String(model), usage })
       const d = parseNoticeAnswer(answer, new Set(projects.keys()), today)
       if (d) return { draft: sanitizeDraft(d, spokenAmounts), projects }
@@ -138,9 +181,14 @@ export async function saveNotice(o: {
     seller: draft.seller,
     gross: draft.gross,
     date: draft.date,
-    project: draft.project_id ? projects.get(draft.project_id) ?? null : null,
+    project: draft.project_id ? (projects.get(draft.project_id) ?? null) : null,
     projectText: draft.project_text,
-    splits: draft.splits.map(s => ({ item: s.item, amount: s.amount, project: s.project_id ? projects.get(s.project_id) ?? null : null, projectText: s.project_text })),
+    splits: draft.splits.map(s => ({
+      item: s.item,
+      amount: s.amount,
+      project: s.project_id ? (projects.get(s.project_id) ?? null) : null,
+      projectText: s.project_text,
+    })),
   })
   try {
     const r = await runNoticeMatching(o.companyId)
@@ -153,7 +201,8 @@ export async function saveNotice(o: {
   return { reply }
 }
 
-const INVOICE_COLS = 'id, company_id, seller_name, gross_amount, net_amount, currency, issue_date, invoice_number, project_id, cost_split, description_status, notes, suggested_project_id, category_id, ksef_number, xml_content'
+const INVOICE_COLS =
+  'id, company_id, seller_name, gross_amount, net_amount, currency, issue_date, invoice_number, project_id, cost_split, description_status, notes, suggested_project_id, category_id, ksef_number, xml_content'
 
 interface InvoiceRow extends InvoiceForMatch {
   company_id: string
@@ -173,9 +222,17 @@ interface InvoiceRow extends InvoiceForMatch {
  * Dopasowanie oczekujących zapowiedzi firmy (albo wszystkich firm z zapowiedziami) do faktur zakupowych bez opisu.
  * Wołane po zapisie zapowiedzi, przyciskiem „Szukaj faktur teraz” i co godzinę (cron).
  */
-export async function runNoticeMatching(companyId?: string, deadline = Date.now() + 50_000): Promise<{ results: { noticeId: string; invoiceId: string; kind: 'sure' | 'suggest'; invoiceLabel: string }[] }> {
+export async function runNoticeMatching(
+  companyId?: string,
+  deadline = Date.now() + 50_000,
+): Promise<{ results: { noticeId: string; invoiceId: string; kind: 'sure' | 'suggest'; invoiceLabel: string }[] }> {
   const db = createServiceRoleClient()
-  let q = db.from('purchase_notices').select(NOTICE_COLS).eq('status', 'pending').order('created_at', { ascending: true }).limit(500)
+  let q = db
+    .from('purchase_notices')
+    .select(NOTICE_COLS)
+    .eq('status', 'pending')
+    .order('created_at', { ascending: true })
+    .limit(500)
   if (companyId) q = q.eq('company_id', companyId)
   const { data, error } = await q
   if (error) {
@@ -189,20 +246,34 @@ export async function runNoticeMatching(companyId?: string, deadline = Date.now(
   const results: { noticeId: string; invoiceId: string; kind: 'sure' | 'suggest'; invoiceLabel: string }[] = []
   for (const [cid, list] of byCompany) {
     if (Date.now() > deadline) break
-    const from = addDays(list.reduce((m, n) => (n.purchase_date < m ? n.purchase_date : m), list[0].purchase_date), -3)
-    const to = addDays(list.reduce((m, n) => (n.purchase_date > m ? n.purchase_date : m), list[0].purchase_date), 60)
-    const { data: invs } = await db
-      .from('ksef_imported_invoices')
-      .select(INVOICE_COLS)
+    const from = addDays(
+      list.reduce((m, n) => (n.purchase_date < m ? n.purchase_date : m), list[0].purchase_date),
+      -3,
+    )
+    const to = addDays(
+      list.reduce((m, n) => (n.purchase_date > m ? n.purchase_date : m), list[0].purchase_date),
+      60,
+    )
+    const { data: invs } = await allRows(
+      db
+        .from('ksef_imported_invoices')
+        .select(INVOICE_COLS)
+        .eq('company_id', cid)
+        .eq('subject_type', 'Subject2')
+        .is('project_id', null)
+        .gte('issue_date', from)
+        .lte('issue_date', to),
+    )
+    const { data: linked } = await db
+      .from('purchase_notices')
+      .select('invoice_id')
       .eq('company_id', cid)
-      .eq('subject_type', 'Subject2')
-      .is('project_id', null)
-      .gte('issue_date', from)
-      .lte('issue_date', to)
-      .limit(2000)
-    const { data: linked } = await db.from('purchase_notices').select('invoice_id').eq('company_id', cid).in('status', ['suggested', 'matched']).not('invoice_id', 'is', null)
+      .in('status', ['suggested', 'matched'])
+      .not('invoice_id', 'is', null)
     const taken = new Set((linked ?? []).map(r => r.invoice_id as string))
-    const candidates = ((invs ?? []) as InvoiceRow[]).filter(i => !i.cost_split && i.description_status !== 'described' && !taken.has(i.id))
+    const candidates = ((invs ?? []) as InvoiceRow[]).filter(
+      i => !i.cost_split && i.description_status !== 'described' && !taken.has(i.id),
+    )
     if (!candidates.length) continue
     const invById = new Map(candidates.map(i => [i.id, i]))
     for (const m of planMatches(list, candidates, L.currency)) {
@@ -222,7 +293,10 @@ export async function runNoticeMatching(companyId?: string, deadline = Date.now(
           doubts.push('split')
         }
       }
-      const ok = kind === 'sure' ? await applyNotice(notice, inv, { auto: true, by: null }) : await suggestNotice(notice, inv, doubts)
+      const ok =
+        kind === 'sure'
+          ? await applyNotice(notice, inv, { auto: true, by: null })
+          : await suggestNotice(notice, inv, doubts)
       if (ok) results.push({ noticeId: notice.id, invoiceId: inv.id, kind, invoiceLabel: label })
     }
   }
@@ -230,21 +304,35 @@ export async function runNoticeMatching(companyId?: string, deadline = Date.now(
 }
 
 async function splitFor(inv: InvoiceRow, notice: NoticeRow) {
-  const xml = await ensureInvoiceXml({ ...inv, ksef_number: inv.ksef_number ?? "" })
-  const lines = linesFromFa(parseFaXml(xml).lines, { net_amount: Number(inv.net_amount) || 0, gross_amount: Number(inv.gross_amount) || 0 })
+  const xml = await ensureInvoiceXml({ ...inv, ksef_number: inv.ksef_number ?? '' })
+  const lines = linesFromFa(parseFaXml(xml).lines, {
+    net_amount: Number(inv.net_amount) || 0,
+    gross_amount: Number(inv.gross_amount) || 0,
+  })
   const plan = planSplit(lines, notice.splits ?? [], notice.project_id)
   return { ...plan, lines }
 }
 
 /** Opis faktury według zapowiedzi: projekt (albo podział pozycji), dopisek w uwagach, opis zatwierdzony. */
-async function applyNotice(notice: NoticeRow, inv: InvoiceRow, o: { auto: boolean; by: string | null }): Promise<boolean> {
+async function applyNotice(
+  notice: NoticeRow,
+  inv: InvoiceRow,
+  o: { auto: boolean; by: string | null },
+): Promise<boolean> {
   const db = createServiceRoleClient()
   const now = new Date().toISOString()
   // ochrona przed wyścigiem: zapowiedź nadal wolna (albo podpowiedź tej samej faktury)
-  const prevStatus = notice.status === 'suggested' ? notice.applied?.prev_status ?? null : inv.description_status
+  const prevStatus = notice.status === 'suggested' ? (notice.applied?.prev_status ?? null) : inv.description_status
   const { data: claimed } = await db
     .from('purchase_notices')
-    .update({ status: 'matched', invoice_id: inv.id, matched_auto: o.auto, matched_at: now, matched_by: o.by, updated_at: now })
+    .update({
+      status: 'matched',
+      invoice_id: inv.id,
+      matched_auto: o.auto,
+      matched_at: now,
+      matched_by: o.by,
+      updated_at: now,
+    })
     .eq('id', notice.id)
     .in('status', notice.status === 'suggested' ? ['suggested'] : ['pending'])
     .select('id')
@@ -257,13 +345,24 @@ async function applyNotice(notice: NoticeRow, inv: InvoiceRow, o: { auto: boolea
     })
     if (plan?.split) {
       await db.from('invoice_line_allocations').delete().eq('invoice_id', inv.id)
-      const rows = plan.lines.map(l => ({ ...l, company_id: inv.company_id, invoice_id: inv.id, project_id: plan.projects.get(l.line_no) ?? null, category_id: inv.category_id ?? null }))
+      const rows = plan.lines.map(l => ({
+        ...l,
+        company_id: inv.company_id,
+        invoice_id: inv.id,
+        project_id: plan.projects.get(l.line_no) ?? null,
+        category_id: inv.category_id ?? null,
+      }))
       const { error } = await db.from('invoice_line_allocations').insert(rows)
       if (error) console.error('[purchase-notices] podział:', error.message)
       else split = true
     }
   }
-  const note = T.invoiceNote({ person: notice.user_name, date: notice.purchase_date, transcript: notice.transcript, channel: notice.channel })
+  const note = T.invoiceNote({
+    person: notice.user_name,
+    date: notice.purchase_date,
+    transcript: notice.transcript,
+    channel: notice.channel,
+  })
   const patch: Record<string, unknown> = {
     notes: inv.notes ? `${inv.notes}\n${note}` : note,
     description_status: 'described',
@@ -281,10 +380,25 @@ async function applyNotice(notice: NoticeRow, inv: InvoiceRow, o: { auto: boolea
   const { error } = await db.from('ksef_imported_invoices').update(patch).eq('id', inv.id)
   if (error) {
     console.error('[purchase-notices] opis faktury:', error.message)
-    await db.from('purchase_notices').update({ status: notice.status, invoice_id: notice.invoice_id, matched_auto: false, matched_at: null, matched_by: null }).eq('id', notice.id)
+    await db
+      .from('purchase_notices')
+      .update({
+        status: notice.status,
+        invoice_id: notice.invoice_id,
+        matched_auto: false,
+        matched_at: null,
+        matched_by: null,
+      })
+      .eq('id', notice.id)
     return false
   }
-  const applied: Applied = { prev_status: prevStatus, prev_notes: inv.notes, prev_suggested: notice.applied?.prev_suggested ?? null, split, note }
+  const applied: Applied = {
+    prev_status: prevStatus,
+    prev_notes: inv.notes,
+    prev_suggested: notice.applied?.prev_suggested ?? null,
+    split,
+    note,
+  }
   await db.from('purchase_notices').update({ applied, match_note: null }).eq('id', notice.id)
   return true
 }
@@ -296,7 +410,13 @@ async function suggestNotice(notice: NoticeRow, inv: InvoiceRow, doubts: string[
   const applied: Applied = { prev_status: inv.description_status, prev_suggested: inv.suggested_project_id }
   const { data: claimed } = await db
     .from('purchase_notices')
-    .update({ status: 'suggested', invoice_id: inv.id, match_note: [...new Set(doubts)].join(','), applied, updated_at: now })
+    .update({
+      status: 'suggested',
+      invoice_id: inv.id,
+      match_note: [...new Set(doubts)].join(','),
+      applied,
+      updated_at: now,
+    })
     .eq('id', notice.id)
     .eq('status', 'pending')
     .select('id')
@@ -323,10 +443,20 @@ export async function confirmNotice(noticeId: string, userId: string): Promise<{
   if (!inv) return { error: T.errors.invoiceNotFound }
   if (inv.project_id || inv.cost_split) {
     // ktoś już opisał fakturę ręcznie – zapowiedź tylko oznaczamy
-    await db.from('purchase_notices').update({ status: 'matched', matched_by: userId, matched_at: new Date().toISOString(), updated_at: new Date().toISOString() }).eq('id', notice.id)
+    await db
+      .from('purchase_notices')
+      .update({
+        status: 'matched',
+        matched_by: userId,
+        matched_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      })
+      .eq('id', notice.id)
     return { ok: true }
   }
-  return (await applyNotice(notice, inv, { auto: false, by: userId })) ? { ok: true } : { error: T.errors.describeFailed }
+  return (await applyNotice(notice, inv, { auto: false, by: userId }))
+    ? { ok: true }
+    : { error: T.errors.describeFailed }
 }
 
 /** „To nie ta” (podpowiedź) albo „Cofnij” (opis z zapowiedzi): faktura wraca do stanu sprzed, zapowiedź czeka na inną fakturę. */
@@ -334,7 +464,8 @@ export async function releaseNotice(noticeId: string): Promise<{ ok: true } | { 
   const db = createServiceRoleClient()
   const { data } = await db.from('purchase_notices').select(NOTICE_COLS).eq('id', noticeId).maybeSingle()
   const notice = data as NoticeRow | null
-  if (!notice || !notice.invoice_id || (notice.status !== 'suggested' && notice.status !== 'matched')) return { error: T.errors.notLinked }
+  if (!notice || !notice.invoice_id || (notice.status !== 'suggested' && notice.status !== 'matched'))
+    return { error: T.errors.notLinked }
   const inv = await loadInvoice(db, notice.invoice_id)
   const now = new Date().toISOString()
   if (inv) {
@@ -353,7 +484,7 @@ export async function releaseNotice(noticeId: string): Promise<{ ok: true } | { 
     patch.description_status = a.prev_status ?? null
     if (inv.suggested_project_id === notice.project_id) patch.suggested_project_id = a.prev_suggested ?? null
     const { error } = await db.from('ksef_imported_invoices').update(patch).eq('id', inv.id)
-    if (error) return { error: error.message }
+    if (error) return { error: safeErrorText(error.message) }
   }
   await db
     .from('purchase_notices')
@@ -381,7 +512,10 @@ export async function cancelNotice(noticeId: string): Promise<{ ok: true } | { e
     const r = await releaseNotice(noticeId)
     if ('error' in r) return r
   }
-  await db.from('purchase_notices').update({ status: 'cancelled', updated_at: new Date().toISOString() }).eq('id', noticeId)
+  await db
+    .from('purchase_notices')
+    .update({ status: 'cancelled', updated_at: new Date().toISOString() })
+    .eq('id', noticeId)
   return { ok: true }
 }
 
@@ -389,7 +523,11 @@ export async function cancelNotice(noticeId: string): Promise<{ ok: true } | { e
 export async function settleSuggestedForInvoice(invoiceId: string, userId: string) {
   const db = createServiceRoleClient()
   const now = new Date().toISOString()
-  await db.from('purchase_notices').update({ status: 'matched', matched_by: userId, matched_at: now, updated_at: now }).eq('invoice_id', invoiceId).eq('status', 'suggested')
+  await db
+    .from('purchase_notices')
+    .update({ status: 'matched', matched_by: userId, matched_at: now, updated_at: now })
+    .eq('invoice_id', invoiceId)
+    .eq('status', 'suggested')
 }
 
 /** Ocena podpowiedzi do pokazania (co się nie zgadza) – dla karty faktury. */
@@ -402,14 +540,25 @@ export function doubtsOf(notice: NoticeRow, inv: InvoiceForMatch): string[] {
 export async function runNoticeReminders(deadline: number): Promise<{ companies: number }> {
   const db = createServiceRoleClient()
   const before = addDays(todayLocal(), -14)
-  const { data, error } = await db.from('purchase_notices').select('id, company_id, user_name, seller, gross_amount, purchase_date').eq('status', 'pending').is('reminded_at', null).lte('purchase_date', before).limit(500)
+  const { data, error } = await db
+    .from('purchase_notices')
+    .select('id, company_id, user_name, seller, gross_amount, purchase_date')
+    .eq('status', 'pending')
+    .is('reminded_at', null)
+    .lte('purchase_date', before)
+    .limit(500)
   if (error || !data?.length) return { companies: 0 }
   const byCompany = new Map<string, typeof data>()
   for (const n of data) byCompany.set(n.company_id, [...(byCompany.get(n.company_id) ?? []), n])
   let companies = 0
   for (const [cid, list] of byCompany) {
     if (Date.now() > deadline) break
-    const items = list.slice(0, 10).map(n => `${n.seller ?? '?'} ${Number(n.gross_amount ?? 0).toLocaleString(L.numberLocale, { minimumFractionDigits: 2 })} ${L.currencyLabel} (${n.user_name ?? '?'}, ${daysBetween(n.purchase_date, todayLocal())} d)`)
+    const items = list
+      .slice(0, 10)
+      .map(
+        n =>
+          `${n.seller ?? '?'} ${Number(n.gross_amount ?? 0).toLocaleString(L.numberLocale, { minimumFractionDigits: 2 })} ${L.currencyLabel} (${n.user_name ?? '?'}, ${daysBetween(n.purchase_date, todayLocal())} d)`,
+      )
     const { error: e } = await db.from('client_notifications').insert({
       company_id: cid,
       title: T.reminderTitle(list.length),
@@ -422,7 +571,13 @@ export async function runNoticeReminders(deadline: number): Promise<{ companies:
       console.error('[purchase-notices] przypomnienie:', e.message)
       continue
     }
-    await db.from('purchase_notices').update({ reminded_at: new Date().toISOString() }).in('id', list.map(n => n.id))
+    await db
+      .from('purchase_notices')
+      .update({ reminded_at: new Date().toISOString() })
+      .in(
+        'id',
+        list.map(n => n.id),
+      )
     companies++
   }
   return { companies }

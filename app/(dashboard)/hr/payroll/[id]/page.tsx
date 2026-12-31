@@ -1,5 +1,6 @@
 'use client'
 
+import { APP_LOCALE } from '@/lib/country'
 import Link from 'next/link'
 import { Fragment, useCallback, useEffect, useState } from 'react'
 import { useParams } from 'next/navigation'
@@ -9,8 +10,10 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Badge } from '@/components/ui/badge'
+import { recordCompany, useFollowCompany } from '@/lib/use-follow-company'
 import { toast } from 'sonner'
-import { Calculator, ChevronDown, ChevronRight, Download, Printer, Users } from 'lucide-react'
+import { Calculator, ChevronDown, ChevronRight, Download, FileSpreadsheet, Printer, Users } from 'lucide-react'
+import { noFormula } from '@/lib/security/csv-safe'
 
 type Line = { label: string; amount: number }
 type Entry = PayrollEntry & {
@@ -30,11 +33,19 @@ const STATUS: Record<string, { label: string; cls: string }> = {
   archived: { label: 'Archiwum', cls: 'bg-gray-100 text-gray-800' },
 }
 const LOCKED = ['approved_by_accountant', 'paid', 'booked', 'archived']
-const TYPE: Record<string, string> = { employment_contract: 'Umowa o pracę', civil_law: 'Zlecenie', task_order: 'Dzieło', b2b: 'B2B' }
+const TYPE: Record<string, string> = {
+  employment_contract: 'Umowa o pracę',
+  civil_law: 'Zlecenie',
+  task_order: 'Dzieło',
+  b2b: 'B2B',
+}
 
-const zl = (n: number | null | undefined) => (Number(n) || 0).toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-const nameOf = (e: Entry) => e.details?.name || `${e.employee?.first_name ?? ''} ${e.employee?.last_name ?? ''}`.trim() || 'Pracownik'
-const grossOf = (e: Entry) => (Number(e.gross_salary) || 0) + (Number(e.bonuses) || 0) + (Number(e.details?.benefits) || 0)
+const zl = (n: number | null | undefined) =>
+  (Number(n) || 0).toLocaleString(APP_LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+const nameOf = (e: Entry) =>
+  e.details?.name || `${e.employee?.first_name ?? ''} ${e.employee?.last_name ?? ''}`.trim() || 'Pracownik'
+const grossOf = (e: Entry) =>
+  (Number(e.gross_salary) || 0) + (Number(e.bonuses) || 0) + (Number(e.details?.benefits) || 0)
 
 export default function PayrollDetailPage() {
   const { id } = useParams<{ id: string }>()
@@ -44,10 +55,15 @@ export default function PayrollDetailPage() {
   const [open, setOpen] = useState<Record<string, boolean>>({})
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
+  // Zmiana firmy w nagłówku zamyka kartę poprzedniej firmy
+  const { mismatch } = useFollowCompany(recordCompany(payroll), '/hr/payroll')
 
   const load = useCallback(async () => {
     try {
-      const [l, e] = await Promise.all([fetch(`/api/hr/payroll/${id}`), fetch(`/api/hr/payroll/entries?payrollListId=${id}`)])
+      const [l, e] = await Promise.all([
+        fetch(`/api/hr/payroll/${id}`),
+        fetch(`/api/hr/payroll/entries?payrollListId=${id}`),
+      ])
       if (l.ok) setPayroll(await l.json())
       if (e.ok) setEntries(await e.json())
     } catch {
@@ -66,6 +82,7 @@ export default function PayrollDetailPage() {
     try {
       const res = await fetch(`/api/hr/payroll/${id}/calculate`, { method: 'POST' })
       const j = await res.json().catch(() => ({}))
+      if (res.status === 409) await load() // listę zatwierdził w międzyczasie ktoś inny
       if (!res.ok) throw new Error(j.error || 'Nie udało się naliczyć listy')
       setWarnings(j.warnings ?? [])
       toast.success(`Naliczono ${j.entries} ${j.entries === 1 ? 'osobę' : 'osób'}`)
@@ -78,7 +95,11 @@ export default function PayrollDetailPage() {
   }
 
   const setStatus = async (status: string) => {
-    const res = await fetch(`/api/hr/payroll/${id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status }) })
+    const res = await fetch(`/api/hr/payroll/${id}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status }),
+    })
     if (!res.ok) return toast.error('Nie udało się zmienić statusu')
     toast.success('Zapisano')
     load()
@@ -87,21 +108,56 @@ export default function PayrollDetailPage() {
   const saveBonus = async (entry: Entry, value: string) => {
     const bonuses = Number(value.replace(',', '.')) || 0
     if (bonuses === (Number(entry.bonuses) || 0)) return
-    const res = await fetch('/api/hr/payroll/entries', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: entry.id, bonuses }) })
+    const res = await fetch('/api/hr/payroll/entries', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: entry.id, bonuses }),
+    })
     if (!res.ok) return toast.error('Nie udało się zapisać premii')
     await calculate()
   }
 
   const exportCsv = () => {
-    const head = ['Pracownik', 'Umowa', 'Brutto', 'Premia', 'ZUS pracownika', 'Zdrowotna', 'PIT', 'PPK', 'Netto', 'Koszt pracodawcy']
-    const rows = entries.map(e => [nameOf(e), TYPE[e.contract_type] ?? e.contract_type, grossOf(e), e.bonuses, e.zus_employee, e.health_insurance, e.pit_tax, e.zus_ppk, e.net_salary, e.zus_employer])
-    const csv = [head, ...rows].map(r => r.map(v => (typeof v === 'number' ? String(v).replace('.', ',') : `"${String(v ?? '').replace(/"/g, '""')}"`)).join(';')).join('\n')
+    const head = [
+      'Pracownik',
+      'Umowa',
+      'Brutto',
+      'Premia',
+      'ZUS pracownika',
+      'Zdrowotna',
+      'PIT',
+      'PPK',
+      'Netto',
+      'Koszt pracodawcy',
+    ]
+    const rows = entries.map(e => [
+      nameOf(e),
+      TYPE[e.contract_type] ?? e.contract_type,
+      grossOf(e),
+      e.bonuses,
+      e.zus_employee,
+      e.health_insurance,
+      e.pit_tax,
+      e.zus_ppk,
+      e.net_salary,
+      e.zus_employer,
+    ])
+    const csv = [head, ...rows]
+      .map(r =>
+        r
+          .map(v =>
+            typeof v === 'number' ? String(v).replace('.', ',') : `"${noFormula(String(v ?? '')).replace(/"/g, '""')}"`,
+          )
+          .join(';'),
+      )
+      .join('\n')
     const a = document.createElement('a')
     a.href = URL.createObjectURL(new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' }))
     a.download = `${payroll?.name ?? 'lista-plac'}.csv`
     a.click()
   }
 
+  if (mismatch) return <p className="p-6 text-sm text-muted-foreground">Przełączam firmę…</p>
   if (loading) return <div>Ładowanie...</div>
   if (!payroll) return <div>Nie znaleziono listy płac</div>
 
@@ -116,8 +172,9 @@ export default function PayrollDetailPage() {
         <div>
           <h1 className="text-3xl font-bold tracking-tight">{payroll.name}</h1>
           <p className="mt-1 text-muted-foreground">
-            {new Date(payroll.pay_period_start).toLocaleDateString('pl-PL')} – {new Date(payroll.pay_period_end).toLocaleDateString('pl-PL')}
-            {payroll.payment_date && <> · wypłata {new Date(payroll.payment_date).toLocaleDateString('pl-PL')}</>}
+            {new Date(payroll.pay_period_start).toLocaleDateString(APP_LOCALE)} –{' '}
+            {new Date(payroll.pay_period_end).toLocaleDateString(APP_LOCALE)}
+            {payroll.payment_date && <> · wypłata {new Date(payroll.payment_date).toLocaleDateString(APP_LOCALE)}</>}
           </p>
         </div>
         <Badge className={st.cls}>{st.label}</Badge>
@@ -125,23 +182,37 @@ export default function PayrollDetailPage() {
 
       <div className="grid gap-4 sm:grid-cols-3">
         <Card>
-          <CardHeader className="pb-2"><CardTitle className="text-sm font-medium text-muted-foreground">Brutto (z chorobowym)</CardTitle></CardHeader>
-          <CardContent><p className="text-2xl font-bold">{zl(totalGross)} zł</p></CardContent>
+          <CardHeader className="pb-2">
+            <CardTitle className="text-sm font-medium text-muted-foreground">Brutto (z chorobowym)</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <p className="text-2xl font-bold">{zl(totalGross)} грн</p>
+          </CardContent>
         </Card>
         <Card>
-          <CardHeader className="pb-2"><CardTitle className="text-sm font-medium text-muted-foreground">Do wypłaty netto</CardTitle></CardHeader>
-          <CardContent><p className="text-2xl font-bold text-green-600">{zl(payroll.total_net)} zł</p></CardContent>
+          <CardHeader className="pb-2">
+            <CardTitle className="text-sm font-medium text-muted-foreground">Do wypłaty netto</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <p className="text-2xl font-bold text-green-700 dark:text-green-400">{zl(payroll.total_net)} грн</p>
+          </CardContent>
         </Card>
         <Card>
-          <CardHeader className="pb-2"><CardTitle className="text-sm font-medium text-muted-foreground">Koszt pracodawcy ponad brutto</CardTitle></CardHeader>
-          <CardContent><p className="text-2xl font-bold text-orange-600">{zl(totalEmployer)} zł</p></CardContent>
+          <CardHeader className="pb-2">
+            <CardTitle className="text-sm font-medium text-muted-foreground">Koszt pracodawcy ponad brutto</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <p className="text-2xl font-bold text-orange-700 dark:text-orange-400">{zl(totalEmployer)} грн</p>
+          </CardContent>
         </Card>
       </div>
 
       {warnings.length > 0 && (
         <Card className="border-amber-300 bg-amber-50 dark:bg-amber-950/30">
           <CardContent className="space-y-1 pt-4 text-sm">
-            {warnings.map(w => <p key={w}>⚠ {w}</p>)}
+            {warnings.map(w => (
+              <p key={w}>⚠ {w}</p>
+            ))}
           </CardContent>
         </Card>
       )}
@@ -171,6 +242,12 @@ export default function PayrollDetailPage() {
               <Button variant="outline" size="sm" onClick={() => window.print()} disabled={!entries.length}>
                 <Printer className="mr-2 h-4 w-4" />
                 Drukuj
+              </Button>
+              <Button variant="outline" size="sm" asChild disabled={!entries.length}>
+                <Link href={`/hr/payroll/zbiorcza?list=${id}`}>
+                  <FileSpreadsheet className="mr-2 h-4 w-4" />
+                  Lista płac zbiorcza
+                </Link>
               </Button>
               <Button variant="outline" size="sm" asChild>
                 <Link href="/hr/employees">
@@ -227,20 +304,32 @@ export default function PayrollDetailPage() {
                       <TableCell className="text-right">{zl(e.health_insurance)}</TableCell>
                       <TableCell className="text-right">{zl(e.pit_tax)}</TableCell>
                       <TableCell className="text-right">{zl(e.zus_ppk)}</TableCell>
-                      <TableCell className="text-right font-semibold text-green-600">{zl(e.net_salary)}</TableCell>
+                      <TableCell className="text-right font-semibold text-green-700 dark:text-green-400">
+                        {zl(e.net_salary)}
+                      </TableCell>
                       <TableCell className="text-right">{zl(e.zus_employer)}</TableCell>
                     </TableRow>
                     {open[e.id] && (
                       <TableRow>
                         <TableCell colSpan={10} className="bg-muted/40">
                           <div className="space-y-1 text-sm">
-                            {(e.details?.lines ?? (e.notes ?? '').split('\n').filter(Boolean).map(l => ({ label: l, amount: NaN }))).map((l, i) => (
+                            {(
+                              e.details?.lines ??
+                              (e.notes ?? '')
+                                .split('\n')
+                                .filter(Boolean)
+                                .map(l => ({ label: l, amount: NaN }))
+                            ).map((l, i) => (
                               <div key={i} className="flex justify-between gap-4">
                                 <span>{l.label}</span>
-                                {Number.isFinite(l.amount) && <span className="tabular-nums">{zl(l.amount)} zł</span>}
+                                {Number.isFinite(l.amount) && <span className="tabular-nums">{zl(l.amount)} грн</span>}
                               </div>
                             ))}
-                            {(e.details?.warnings ?? []).map(w => <p key={w} className="text-amber-700">⚠ {w}</p>)}
+                            {(e.details?.warnings ?? []).map(w => (
+                              <p key={w} className="text-amber-700">
+                                ⚠ {w}
+                              </p>
+                            ))}
                           </div>
                         </TableCell>
                       </TableRow>
@@ -254,10 +343,14 @@ export default function PayrollDetailPage() {
       </Card>
 
       <div className="flex flex-wrap justify-end gap-2 print:hidden">
-        {payroll.status === 'calculated' && <Button onClick={() => setStatus('approved_by_accountant')}>Zatwierdź listę</Button>}
+        {payroll.status === 'calculated' && (
+          <Button onClick={() => setStatus('approved_by_accountant')}>Zatwierdź listę</Button>
+        )}
         {payroll.status === 'approved_by_accountant' && (
           <>
-            <Button variant="outline" onClick={() => setStatus('calculated')}>Cofnij zatwierdzenie</Button>
+            <Button variant="outline" onClick={() => setStatus('calculated')}>
+              Cofnij zatwierdzenie
+            </Button>
             <Button onClick={() => setStatus('paid')}>Oznacz jako wypłaconą</Button>
           </>
         )}

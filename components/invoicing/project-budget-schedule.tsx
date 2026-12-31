@@ -6,7 +6,18 @@ import { Button } from '@/components/ui/button'
 import { addDays, daysBetween, scheduleRange, type BudgetRow } from '@/lib/invoicing/project-budget-core'
 import { BUDGET_T } from '@/lib/invoicing/project-budget-texts'
 
-const PALETTE = ['#2563eb', '#16a34a', '#d97706', '#9333ea', '#0891b2', '#db2777', '#65a30d', '#ea580c', '#4f46e5', '#0d9488']
+const PALETTE = [
+  '#2563eb',
+  '#16a34a',
+  '#d97706',
+  '#9333ea',
+  '#0891b2',
+  '#db2777',
+  '#65a30d',
+  '#ea580c',
+  '#4f46e5',
+  '#0d9488',
+]
 export const lineColor = (i: number) => PALETTE[i % PALETTE.length]
 
 const TIMING_CLS: Record<string, string> = {
@@ -18,25 +29,44 @@ const TIMING_CLS: Record<string, string> = {
 
 export function TimingBadge({ timing }: { timing: string }) {
   if (timing === 'none' || !BUDGET_T.timing[timing]) return null
-  return <span className={`whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-medium ${TIMING_CLS[timing] ?? ''}`}>{BUDGET_T.timing[timing]}</span>
+  return (
+    <span className={`whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-medium ${TIMING_CLS[timing] ?? ''}`}>
+      {BUDGET_T.timing[timing]}
+    </span>
+  )
 }
 
 const fmt = (d: string) => `${Number(d.slice(8, 10))} ${BUDGET_T.monthsShort[Number(d.slice(5, 7)) - 1]}`
 
 /** Harmonogram (wykres Gantta): paski etapów na osi czasu, wypełnienie = zaawansowanie, linia „Dziś”. */
-export function BudgetGantt({ rows, project, today }: { rows: BudgetRow[]; project: { start_date?: string | null; end_date?: string | null }; today: string }) {
+export function BudgetGantt({
+  rows,
+  project,
+  today,
+}: {
+  rows: BudgetRow[]
+  project: { start_date?: string | null; end_date?: string | null }
+  today: string
+}) {
   const dated = rows.filter(r => r.start_date || r.end_date)
   const undated = rows.filter(r => !r.start_date && !r.end_date)
   const range0 = scheduleRange(dated, project)
-  if (!range0 || !dated.length) return <p className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">{BUDGET_T.ganttEmpty}</p>
+  if (!range0 || !dated.length)
+    return (
+      <p className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
+        {BUDGET_T.ganttEmpty}
+      </p>
+    )
   // Oś od początku pierwszego miesiąca do końca ostatniego
   const from = range0.from.slice(0, 8) + '01'
-  const lastMonth = new Date(Date.UTC(Number(range0.to.slice(0, 4)), Number(range0.to.slice(5, 7)), 0)).toISOString().slice(0, 10)
+  const lastMonth = new Date(Date.UTC(Number(range0.to.slice(0, 4)), Number(range0.to.slice(5, 7)), 0))
+    .toISOString()
+    .slice(0, 10)
   const to = lastMonth
   const span = Math.max(1, daysBetween(from, to) + 1)
   const pos = (d: string) => (Math.min(Math.max(daysBetween(from, d), 0), span) / span) * 100
   const months: { start: string; label: string }[] = []
-  for (let d = from; d <= to; ) {
+  for (let d = from; d <= to;) {
     months.push({ start: d, label: `${BUDGET_T.monthsShort[Number(d.slice(5, 7)) - 1]} ${d.slice(2, 4)}` })
     const y = Number(d.slice(0, 4))
     const m = Number(d.slice(5, 7))
@@ -52,7 +82,11 @@ export function BudgetGantt({ rows, project, today }: { rows: BudgetRow[]; proje
             <div className="w-56 shrink-0 px-3 py-2 font-medium">{BUDGET_T.colName}</div>
             <div className="relative flex-1">
               {months.map(m => (
-                <div key={m.start} className="absolute top-0 h-full border-l px-1 py-2" style={{ left: `${pos(m.start)}%` }}>
+                <div
+                  key={m.start}
+                  className="absolute top-0 h-full border-l px-1 py-2"
+                  style={{ left: `${pos(m.start)}%` }}
+                >
                   {m.label}
                 </div>
               ))}
@@ -81,15 +115,32 @@ export function BudgetGantt({ rows, project, today }: { rows: BudgetRow[]; proje
                 </div>
                 <div className="relative flex-1">
                   {months.map(m => (
-                    <div key={m.start} className="absolute top-0 h-full border-l border-dashed border-muted" style={{ left: `${pos(m.start)}%` }} />
+                    <div
+                      key={m.start}
+                      className="absolute top-0 h-full border-l border-dashed border-muted"
+                      style={{ left: `${pos(m.start)}%` }}
+                    />
                   ))}
-                  {todayIn && <div className="absolute top-0 z-10 h-full w-px bg-destructive" style={{ left: `${pos(today)}%` }} />}
+                  {todayIn && (
+                    <div
+                      className="absolute top-0 z-10 h-full w-px bg-destructive"
+                      style={{ left: `${pos(today)}%` }}
+                    />
+                  )}
                   <div
                     className="absolute top-1/2 h-5 -translate-y-1/2 overflow-hidden rounded"
-                    style={{ left: `${left}%`, width: `${width}%`, background: `${color}33`, border: `1px solid ${color}` }}
+                    style={{
+                      left: `${left}%`,
+                      width: `${width}%`,
+                      background: `${color}33`,
+                      border: `1px solid ${color}`,
+                    }}
                     title={`${r.name}: ${r.progress_pct ?? 0}%`}
                   >
-                    <div className="h-full" style={{ width: `${Math.min(100, Number(r.progress_pct) || 0)}%`, background: color }} />
+                    <div
+                      className="h-full"
+                      style={{ width: `${Math.min(100, Number(r.progress_pct) || 0)}%`, background: color }}
+                    />
                   </div>
                 </div>
               </div>
@@ -125,7 +176,10 @@ export function BudgetCalendar({ rows, today }: { rows: BudgetRow[]; today: stri
   const first = `${month}-01`
   const dow = (new Date(Date.UTC(y, m - 1, 1)).getUTCDay() + 6) % 7
   const daysIn = new Date(Date.UTC(y, m, 0)).getUTCDate()
-  const cells: (string | null)[] = [...Array(dow).fill(null), ...Array.from({ length: daysIn }, (_, i) => addDays(first, i))]
+  const cells: (string | null)[] = [
+    ...Array(dow).fill(null),
+    ...Array.from({ length: daysIn }, (_, i) => addDays(first, i)),
+  ]
   while (cells.length % 7) cells.push(null)
   const shift = (k: number) => {
     const t = m - 1 + k
@@ -161,8 +215,17 @@ export function BudgetCalendar({ rows, today }: { rows: BudgetRow[]; today: stri
               })
             : []
           return (
-            <div key={k} className={`min-h-[78px] border-b border-r p-1 ${d === today ? 'bg-primary/5' : ''} ${d ? '' : 'bg-muted/20'}`}>
-              {d && <div className={`mb-0.5 text-right ${d === today ? 'font-bold text-primary' : 'text-muted-foreground'}`}>{Number(d.slice(8))}</div>}
+            <div
+              key={k}
+              className={`min-h-[78px] border-b border-r p-1 ${d === today ? 'bg-primary/5' : ''} ${d ? '' : 'bg-muted/20'}`}
+            >
+              {d && (
+                <div
+                  className={`mb-0.5 text-right ${d === today ? 'font-bold text-primary' : 'text-muted-foreground'}`}
+                >
+                  {Number(d.slice(8))}
+                </div>
+              )}
               {active.slice(0, 3).map(r => {
                 const i = rows.indexOf(r)
                 const s = r.start_date ?? r.end_date

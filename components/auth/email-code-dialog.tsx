@@ -4,14 +4,22 @@ import { useEffect, useState } from 'react'
 import { Loader2, MailCheck } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
 
-/** Okno „Wpisz kod z e-maila” (rejestracja). Kod: 6 cyfr, ważny 15 minut. */
+/** Okno „Wpisz kod z e-maila” (rejestracja, wejście właściciela do firmy). Kod: 6 cyfr, ważny 15 minut. */
 export function EmailCodeDialog({
   open,
   email,
   error,
   busy,
+  submitLabel = 'Potwierdź i załóż konto',
   onSubmit,
   onResend,
   onClose,
@@ -20,6 +28,7 @@ export function EmailCodeDialog({
   email: string
   error: string | null
   busy: boolean
+  submitLabel?: string
   onSubmit: (code: string) => void
   onResend: () => void
   onClose: () => void
@@ -38,12 +47,15 @@ export function EmailCodeDialog({
           </div>
           <DialogTitle>Potwierdź adres e-mail</DialogTitle>
           <DialogDescription>
-            Wysłaliśmy 6-cyfrowy kod na <strong className="text-foreground">{email}</strong>. Wpisz go poniżej (kod jest ważny 15 minut).
+            Wysłaliśmy 6-cyfrowy kod na <strong className="text-foreground">{email}</strong>. Wpisz go poniżej (kod jest
+            ważny 15 minut).
           </DialogDescription>
         </DialogHeader>
         <form
           onSubmit={e => {
             e.preventDefault()
+            // W React zdarzenie z okna (portal) dochodzi też do formularza, w którym okno leży – wysłałoby nowy kod
+            e.stopPropagation()
             if (clean.length === 6) onSubmit(clean)
           }}
           className="space-y-3"
@@ -62,7 +74,7 @@ export function EmailCodeDialog({
           <DialogFooter className="flex-col gap-2 sm:flex-col">
             <Button type="submit" disabled={busy || clean.length !== 6} className="w-full">
               {busy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-              Potwierdź i załóż konto
+              {submitLabel}
             </Button>
             <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={onResend}>
               Wyślij kod ponownie

@@ -4,7 +4,9 @@ import { jsonError, requireCompanyAccess } from '@/lib/auth/company-access'
 import { countSignatures, safeStorageName } from '@/lib/hr/contracts/esign'
 import { putPrivateFile } from '@/lib/storage/private-blob'
 import { formFile, StagedFileError } from '@/lib/storage/upload-staging'
+import { hiddenHrDocumentIds } from '@/lib/documents/hr-only'
 import { ST } from '@/lib/stamps/texts'
+import { safeErrorText } from '@/lib/security/safe-error'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
@@ -29,17 +31,18 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   const { data: row } = await db.from('documents').select('*').eq('id', id).maybeSingle()
   if (!row?.company_id) return jsonError(404, ST.errNoFile)
   const companyId = String(row.company_id)
-  const g = await requireCompanyAccess(companyId, { view: 'documents', ownOnly: true })
+  const g = await requireCompanyAccess(companyId, { view: 'documents', ownOnly: true, write: true })
   if (g.error) return g.error
   if (g.access.user.previewBy) return jsonError(403, ST.errPreview)
   if (g.access.ownOnly && row.uploaded_by !== g.access.user.id) return jsonError(404, ST.errNoFile)
+  if ((await hiddenHrDocumentIds(g.access, companyId)).has(id)) return jsonError(404, ST.errNoFile)
 
   const fd = await request.formData().catch(() => null)
   let file: File | null
   try {
     file = await formFile(fd, companyId)
   } catch (e) {
-    return jsonError(400, e instanceof StagedFileError ? e.message : ST.errNoFile)
+    return jsonError(400, e instanceof StagedFileError ? safeErrorText(e.message) : ST.errNoFile)
   }
   if (!file) return jsonError(400, ST.errNoFile)
   if (file.size > 25 * 1024 * 1024) return jsonError(400, ST.eSign.errTooBig)
@@ -92,10 +95,10 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   if (error) {
     console.error('[e-signature] update', error.message)
     try {
-      const { del } = await import('@vercel/blob')
-      await del(blob.blobUrl)
+      const { deletePrivateFiles } = await import('@/lib/storage/private-blob')
+      await deletePrivateFiles([blob.pathname])
     } catch {}
-    return jsonError(500, /e_signature|column/.test(error.message) ? ST.errMissingTable : ST.errSave)
+    return jsonError(500, /e_signature|column/.test(safeErrorText(error.message)) ? ST.errMissingTable : ST.errSave)
   }
   return NextResponse.json({
     success: true,

@@ -3,6 +3,7 @@ import { createServiceRoleClient } from '@/lib/supabase/server'
 import { guardCompany } from '@/lib/invoicing/api-guard'
 import { normalizePhone } from '@/lib/phone'
 import type { WorkerKind } from '@/lib/site-workers/core'
+import { allRows } from '@/lib/supabase/fetch-all'
 
 export const dynamic = 'force-dynamic'
 
@@ -26,11 +27,22 @@ export async function GET(request: NextRequest) {
   const companyId = request.nextUrl.searchParams.get('company_id')
   const g = await guardCompany(companyId, undefined, 'site_workers', 'site_workers')
   if (g.error) return g.error
+  // Stawka z Kadr tylko dla osoby z dostępem do Kadr; sama „Pracownicy na budowach” jej nie pokazuje (P2-03)
+  const seesRates = g.access.permissions.includes('hr')
   const supabase = createServiceRoleClient()
   const [hr, emp, contr, linked] = await Promise.all([
-    supabase.from('attendance_workers').select('id, first_name, last_name, phone, hourly_rate, contract_type, position, active').eq('company_id', companyId!).eq('active', true),
-    supabase.from('employees').select('id, first_name, last_name, phone, position, status').eq('company_id', companyId!),
-    supabase.from('invoice_contractors').select('id, name, nip, phone').eq('company_id', companyId!).order('name').limit(1000),
+    supabase
+      .from('attendance_workers')
+      .select('id, first_name, last_name, phone, hourly_rate, contract_type, position, active')
+      .eq('company_id', companyId!)
+      .eq('active', true),
+    supabase
+      .from('employees')
+      .select('id, first_name, last_name, phone, position, status')
+      .eq('company_id', companyId!),
+    allRows(
+      supabase.from('invoice_contractors').select('id, name, nip, phone').eq('company_id', companyId!).order('name'),
+    ),
     supabase.from('site_workers').select('employee_id, phone').eq('company_id', companyId!).eq('active', true),
   ])
   const usedIds = new Set((linked.data ?? []).map(l => l.employee_id).filter(Boolean))
@@ -46,7 +58,7 @@ export async function GET(request: NextRequest) {
       id: w.id,
       name,
       phone: phone(w.phone),
-      hourly_rate: w.contract_type === 'b2b' ? null : Number(w.hourly_rate) || null,
+      hourly_rate: !seesRates || w.contract_type === 'b2b' ? null : Number(w.hourly_rate) || null,
       kind: w.contract_type === 'b2b' ? 'subcontractor' : 'employee',
       hint: w.position ?? (w.contract_type === 'b2b' ? 'Kadry · B2B' : 'Kadry'),
     })
@@ -55,11 +67,27 @@ export async function GET(request: NextRequest) {
     const name = `${e.first_name} ${e.last_name}`.trim()
     if (names.has(name.toLowerCase()) || e.status === 'terminated' || e.status === 'inactive') continue
     names.add(name.toLowerCase())
-    out.push({ source: 'employee', id: e.id, name, phone: phone(e.phone), hourly_rate: null, kind: 'employee', hint: e.position ?? 'Pracownicy' })
+    out.push({
+      source: 'employee',
+      id: e.id,
+      name,
+      phone: phone(e.phone),
+      hourly_rate: null,
+      kind: 'employee',
+      hint: e.position ?? 'Pracownicy',
+    })
   }
   for (const c of contr.data ?? []) {
     if (!c.name) continue
-    out.push({ source: 'contractor', id: c.id, name: c.name, phone: phone(c.phone), hourly_rate: null, kind: 'subcontractor', hint: c.nip ? `Kontrahent · NIP ${c.nip}` : 'Kontrahent' })
+    out.push({
+      source: 'contractor',
+      id: c.id,
+      name: c.name,
+      phone: phone(c.phone),
+      hourly_rate: null,
+      kind: 'subcontractor',
+      hint: c.nip ? `Kontrahent · NIP ${c.nip}` : 'Kontrahent',
+    })
   }
   return NextResponse.json({
     sources: out.filter(s => !usedIds.has(s.id) && !(s.phone && usedPhones.has(s.phone))),

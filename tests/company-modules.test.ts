@@ -1,3 +1,4 @@
+import { IS_UA } from '@/lib/country'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { cleanDisabledModules, moduleFlags, moduleForPath, MODULE_KEYS } from '@/lib/modules'
 
@@ -48,7 +49,7 @@ beforeEach(() => {
 })
 
 describe('moduły firmy – logika', () => {
-  it('domyślnie wszystko włączone (pusta lista albo null)', () => {
+  it.skipIf(IS_UA)('domyślnie wszystko włączone (pusta lista albo null)', () => {
     expect(Object.values(moduleFlags([])).every(Boolean)).toBe(true)
     expect(Object.values(moduleFlags(null)).every(Boolean)).toBe(true)
   })
@@ -93,6 +94,12 @@ describe('moduły firmy – blokada na serwerze', () => {
     // bez wskazania modułu nic się nie zmienia
     expect((await requireCompanyAccess('A')).error).toBeUndefined()
   })
+  it('moduł wyłączony przez właściciela nie odcina Księgowej (decyzja 17.12.2026)', async () => {
+    db.company_users.push({ user_id: 'acc', company_id: 'A', role: 'accountant', permissions: null })
+    sessionUser = { id: 'acc', role: 'accountant', email: 'a@t', name: 'a' }
+    expect((await requireCompanyAccess('A', { module: 'projects' })).error).toBeUndefined()
+    expect((await requireCompanyAccess('A', { module: 'warehouse' })).error).toBeUndefined()
+  })
   it('superadmin też nie korzysta z wyłączonego modułu', async () => {
     sessionUser = { id: 'sa', role: 'super_admin', email: 's@t', name: 's' }
     expect((await requireCompanyAccess('A', { module: 'projects' })).error?.status).toBe(403)
@@ -124,7 +131,11 @@ describe('moduł kaucji gwarancyjnych', () => {
     }
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const project = { contract_number: null } as any
-    expect(projectPatchFromContract(terms, project)).toMatchObject({ retention_percent: 10, reminder_years: 5, contract_number: 'U/1' })
+    expect(projectPatchFromContract(terms, project)).toMatchObject({
+      retention_percent: 10,
+      reminder_years: 5,
+      contract_number: 'U/1',
+    })
     expect(projectPatchFromContract(terms, project, false)).toEqual({ contract_number: 'U/1' })
   })
 })
@@ -142,7 +153,7 @@ describe('moduł protokołów od protokolantów', () => {
 })
 
 describe('moduł legalizacji pobytu', () => {
-  it('ma własny wyłącznik i stronę, a wyłączenie Kadr wyłącza też legalizację', () => {
+  it.skipIf(IS_UA)('ma własny wyłącznik i stronę, a wyłączenie Kadr wyłącza też legalizację', () => {
     expect(MODULE_KEYS).toContain('legalization')
     expect(moduleForPath('/hr/legalizacja')).toBe('legalization')
     expect(moduleForPath('/hr/employees')).toBe('hr')

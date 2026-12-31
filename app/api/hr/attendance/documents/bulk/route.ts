@@ -1,3 +1,4 @@
+import { apiError } from '@/lib/http/api-errors'
 import crypto from 'crypto'
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
@@ -10,6 +11,7 @@ import { extraFields, syncWorkerDate } from '@/lib/hr/documents/server'
 import { notifyImportantDocument } from '@/lib/hr/documents/notify'
 import { linkScanToRegister } from '@/lib/hr/contracts/register-server'
 import { sanitizeReading } from '@/lib/hr/documents/privacy'
+import { safeFileName } from '@/lib/utils'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
@@ -26,17 +28,12 @@ export const maxDuration = 60
 const BUCKET = 'invoice-attachments'
 const MAX_BYTES = 20 * 1024 * 1024
 
-function safeName(name: string) {
-  const base = name.normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^\w.-]+/g, '_')
-  return base.slice(-120) || 'umowa.pdf'
-}
-
 const isoOrNull = (v: unknown) => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null)
 
 export async function POST(request: NextRequest) {
   const body = (await request.json().catch(() => ({}))) as Record<string, unknown>
   const companyId = typeof body.company_id === 'string' ? body.company_id : null
-  const auth = await requireHrAccess(companyId)
+  const auth = await requireHrAccess(companyId, { write: true })
   if (auth.error) return auth.error
   const supabase = createServiceRoleClient()
   const inbox = `hr/${companyId}/_inbox/`
@@ -44,25 +41,29 @@ export async function POST(request: NextRequest) {
   const pathOk = path.startsWith(inbox) && !path.includes('..')
 
   if (body.action === 'prepare') {
-    if (Number(body.size ?? 0) > MAX_BYTES) return jsonError(400, 'Plik może mieć najwyżej 20 MB')
-    const p = inbox + crypto.randomUUID().slice(0, 8) + '/' + safeName(String(body.file_name ?? 'umowa.pdf'))
+    if (Number(body.size ?? 0) > MAX_BYTES) return apiError(400, 'file_max_20mb')
+    const p =
+      inbox + crypto.randomUUID().slice(0, 8) + '/' + safeFileName(String(body.file_name ?? 'umowa.pdf'), 'umowa.pdf')
     const { data, error } = await supabase.storage.from(BUCKET).createSignedUploadUrl(p)
     if (error || !data) return jsonError(500, 'Nie udało się przygotować wysyłki')
     return NextResponse.json({ path: data.path, token: data.token })
   }
 
   if (body.action === 'discard') {
-    if (!pathOk) return jsonError(400, 'Nieprawidłowa ścieżka pliku')
+    if (!pathOk) return apiError(400, 'file_path_invalid')
     await supabase.storage.from(BUCKET).remove([path])
     return NextResponse.json({ success: true })
   }
 
   if (body.action === 'read') {
-    if (!pathOk) return jsonError(400, 'Nieprawidłowa ścieżka pliku')
+    if (!pathOk) return apiError(400, 'file_path_invalid')
     const [{ data: file, error }, { data: company }, { data: workers }] = await Promise.all([
       supabase.storage.from(BUCKET).download(path),
       supabase.from('companies').select('name').eq('id', companyId!).maybeSingle(),
-      supabase.from('attendance_workers').select('id, first_name, last_name, pesel, contract_number').eq('company_id', companyId!),
+      supabase
+        .from('attendance_workers')
+        .select('id, first_name, last_name, pesel, contract_number')
+        .eq('company_id', companyId!),
     ])
     if (error || !file) return jsonError(404, 'Nie znaleziono wysłanego pliku')
     const mime = typeof body.mime_type === 'string' && body.mime_type ? body.mime_type : file.type
@@ -77,11 +78,13 @@ export async function POST(request: NextRequest) {
   }
 
   if (body.action === 'confirm') {
-    if (!pathOk) return jsonError(400, 'Nieprawidłowa ścieżka pliku')
+    if (!pathOk) return apiError(400, 'file_path_invalid')
     const workerId = typeof body.worker_id === 'string' ? body.worker_id : ''
     const { data: w } = await supabase
       .from('attendance_workers')
-      .select('id, company_id, first_name, last_name, contract_number, contract_date, contract_start, contract_end, hourly_rate, contract_sign_status')
+      .select(
+        'id, company_id, first_name, last_name, contract_number, contract_date, contract_start, contract_end, hourly_rate, contract_sign_status',
+      )
       .eq('id', workerId)
       .eq('company_id', companyId!)
       .maybeSingle()
@@ -97,11 +100,20 @@ export async function POST(request: NextRequest) {
     const a = (body.analysis ?? {}) as Record<string, unknown>
     // badania bez streszczenia, L4 bez kodów chorób (minimalizacja danych medycznych)
     const { actions, summary } = sanitizeReading(kind, {
-      actions: Array.isArray(a.actions) ? a.actions.filter((x): x is string => typeof x === 'string').map(x => x.slice(0, 300)).slice(0, 6) : [],
+      actions: Array.isArray(a.actions)
+        ? a.actions
+            .filter((x): x is string => typeof x === 'string')
+            .map(x => x.slice(0, 300))
+            .slice(0, 6)
+        : [],
       summary: typeof a.summary === 'string' ? a.summary.slice(0, 600) || null : null,
     })
     const f0 = (body.fields ?? {}) as Record<string, unknown>
-    const { deadline, important } = docDeadline(kind, { deadline: isoOrNull(a.deadline), important: a.important === true, contract_end: isoOrNull(f0.contract_end) })
+    const { deadline, important } = docDeadline(kind, {
+      deadline: isoOrNull(a.deadline),
+      important: a.important === true,
+      contract_end: isoOrNull(f0.contract_end),
+    })
     const { data: doc, error: docErr } = await supabase
       .from('attendance_worker_documents')
       .insert({
@@ -142,7 +154,10 @@ export async function POST(request: NextRequest) {
       })
     }
     if (!isContract) {
-      const synced = await syncWorkerDate({ worker_id: workerId, ...(doc as { kind: string; valid_until: string | null; issued_on: string | null }) })
+      const synced = await syncWorkerDate({
+        worker_id: workerId,
+        ...(doc as { kind: string; valid_until: string | null; issued_on: string | null }),
+      })
       return NextResponse.json({ success: true, updated: synced ? [synced] : [], older: false, notified: important })
     }
 
@@ -157,11 +172,17 @@ export async function POST(request: NextRequest) {
     })
     const now = new Date().toISOString()
     const patch: Record<string, unknown> = { ...update }
-    if ('contract_end' in update) Object.assign(patch, { contract_reminder_month_sent_at: null, contract_reminder_week_sent_at: null })
+    if ('contract_end' in update)
+      Object.assign(patch, { contract_reminder_month_sent_at: null, contract_reminder_week_sent_at: null })
     // Skan podpisanej zamyka sprawę; nowa (niepodpisana) umowa zaczyna pilnowanie podpisu od nowa.
     // Starsza umowa nie zmienia stanu podpisu obecnej.
     if (signed) Object.assign(patch, { contract_sign_status: 'scanned', contract_sign_since: now })
-    else if (!older) Object.assign(patch, { contract_sign_status: 'to_sign', contract_sign_since: now, contract_sign_reminder_sent_at: null })
+    else if (!older)
+      Object.assign(patch, {
+        contract_sign_status: 'to_sign',
+        contract_sign_since: now,
+        contract_sign_reminder_sent_at: null,
+      })
     // rejestr umów: podpisany skan zamyka umowę czekającą na podpis (dopasowanie po numerze umowy)
     if (signed) {
       await linkScanToRegister(supabase, {
@@ -175,11 +196,15 @@ export async function POST(request: NextRequest) {
     }
     if (Object.keys(patch).length) {
       patch.updated_at = now
-      const { error: upErr } = await supabase.from('attendance_workers').update(patch).eq('id', workerId).eq('company_id', companyId!)
+      const { error: upErr } = await supabase
+        .from('attendance_workers')
+        .update(patch)
+        .eq('id', workerId)
+        .eq('company_id', companyId!)
       if (upErr) return jsonError(500, 'Plik zapisano, ale nie udało się uzupełnić danych umowy')
     }
     return NextResponse.json({ success: true, updated: Object.keys(update), older })
   }
 
-  return jsonError(400, 'Nieznana akcja')
+  return apiError(400, 'unknown_action')
 }

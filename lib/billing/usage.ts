@@ -1,4 +1,5 @@
 import { createServiceRoleClient } from '@/lib/supabase/server'
+import { costUsd, pricedModel } from '@/lib/si-msk/pricing'
 
 /**
  * Licznik zużycia firmy w miesiącu i cennik aplikacji (ceny netto, edytowalne w /nimda/rozliczenia):
@@ -52,6 +53,16 @@ export function periodOf(month: string): Period {
   return { month, from: `${month}-01`, to: `${next}-01` }
 }
 
+/**
+ * Od tego dnia liczymy zużycie i koszty komunikacji (decyzja właściciela z 22.12.2026: wcześniej były próby).
+ * Historia zostaje w bazie, tylko nie wchodzi do liczników pakietów i raportów kosztów MiSKi.
+ */
+export const COUNTING_START = '2026-12-22'
+
+/** Okres bez dni sprzed COUNTING_START (wcześniejszy miesiąc wychodzi pusty: from po to). */
+export const countedPeriod = <T extends { from: string }>(p: T): T =>
+  p.from < COUNTING_START ? { ...p, from: COUNTING_START } : p
+
 /** Miesiąc poprzedzający datę (YYYY-MM-DD) — za ten okres liczymy zużycie na fakturze. */
 export function previousMonth(date: string): string {
   const y = Number(date.slice(0, 4))
@@ -85,7 +96,8 @@ async function count(q: PromiseLike<{ count: number | null; error: { message: st
   return c ?? 0
 }
 
-async function sumTokens(table: 'ai_assistant_usage' | 'ai_token_usage', companyId: string, p: Period) {
+async function sumTokens(table: 'ai_assistant_usage' | 'ai_token_usage', companyId: string, period: Period) {
+  const p = countedPeriod(period)
   const supabase = createServiceRoleClient()
   let input = 0
   let output = 0
@@ -96,6 +108,7 @@ async function sumTokens(table: 'ai_assistant_usage' | 'ai_token_usage', company
       .eq('company_id', companyId)
       .gte('created_at', p.from)
       .lt('created_at', p.to)
+      .order('id')
       .range(offset, offset + 999)
     if (error) {
       if (/does not exist|Could not find the table|schema cache/i.test(error.message)) break
@@ -112,8 +125,9 @@ async function sumTokens(table: 'ai_assistant_usage' | 'ai_token_usage', company
 
 const missingTable = (m: string) => /does not exist|Could not find the (table|function)|schema cache/i.test(m)
 
-/** Wiadomości wychodzące: w rozmowie (darmowe u Meta w oknie 24 h) albo płatne szablony wg kategorii. */
-async function countOutgoing(companyId: string, p: Period) {
+/** Wiadomości wychodzące: w rozmowie (okno 24 h) albo szablony wg kategorii; bez niedostarczonych – Meta ich nie liczy. */
+export async function countOutgoing(companyId: string, period: Period) {
+  const p = countedPeriod(period)
   const supabase = createServiceRoleClient()
   const base = () =>
     supabase
@@ -121,6 +135,7 @@ async function countOutgoing(companyId: string, p: Period) {
       .select('id', { count: 'exact', head: true })
       .eq('company_id', companyId)
       .eq('direction', 'outgoing')
+      .not('status', 'in', '(failed,queued,sending)')
       .gte('created_at', p.from)
       .lt('created_at', p.to)
   const [all, notification, marketing] = await Promise.all([
@@ -131,8 +146,40 @@ async function countOutgoing(companyId: string, p: Period) {
   return { conversation: Math.max(0, all - notification - marketing), notification, marketing }
 }
 
+/** Pytania do MiSKi (aplikacja i WhatsApp), na które odpowiedziała; nieudane nie mają zapisanych tokenów. */
+export async function countQuestions(companyId: string, period: Period): Promise<number> {
+  const p = countedPeriod(period)
+  return count(
+    createServiceRoleClient()
+      .from('ai_assistant_usage')
+      .select('id', { count: 'exact', head: true })
+      .eq('company_id', companyId)
+      .not('output_tokens', 'is', null)
+      .gte('created_at', p.from)
+      .lt('created_at', p.to),
+  )
+}
+
+/** Dokumenty (bez pobranych z KSeF) i zdjęcia dodane przez firmę w okresie. */
+export async function countFiles(companyId: string, period: Period): Promise<{ docs: number; photos: number }> {
+  const p = countedPeriod(period)
+  const { data, error } = await createServiceRoleClient()
+    .rpc('company_file_counts', {
+      p_company: companyId,
+      p_from: `${p.from}T00:00:00Z`,
+      p_until: `${p.to}T00:00:00Z`,
+    })
+    .single()
+  if (error) {
+    if (missingTable(error.message)) return { docs: 0, photos: 0 }
+    throw new Error(error.message)
+  }
+  const r = data as { docs: number; photos: number }
+  return { docs: Number(r.docs) || 0, photos: Number(r.photos) || 0 }
+}
+
 /** Bajty dokumentów firmy (XML z KSeF, „Moje dokumenty”, załączniki) dodanych przed końcem okresu. */
-async function storageBytes(companyId: string, p: Period): Promise<number> {
+export async function storageBytes(companyId: string, p: Period): Promise<number> {
   const { data, error } = await createServiceRoleClient().rpc('company_storage_bytes', {
     p_company: companyId,
     p_until: `${p.to}T00:00:00Z`,
@@ -162,6 +209,7 @@ async function subscriptionQuantity(companyId: string, p: Period): Promise<numbe
 export async function getUsage(companyId: string, month: string): Promise<UsageCounts> {
   const supabase = createServiceRoleClient()
   const p = periodOf(month)
+  const counted = countedPeriod(p)
   const [subscription, sales, ksef, ocr, waIn, waOut, si, other, storage] = await Promise.all([
     subscriptionQuantity(companyId, p),
     count(
@@ -193,7 +241,7 @@ export async function getUsage(companyId: string, month: string): Promise<UsageC
         .select('id', { count: 'exact', head: true })
         .eq('company_id', companyId)
         .in('document_type', ['invoice', 'cost_invoice', 'receipt'])
-        .gte('created_at', p.from)
+        .gte('created_at', counted.from)
         .lt('created_at', p.to),
     ),
     count(
@@ -202,7 +250,7 @@ export async function getUsage(companyId: string, month: string): Promise<UsageC
         .select('id', { count: 'exact', head: true })
         .eq('company_id', companyId)
         .eq('direction', 'incoming')
-        .gte('created_at', p.from)
+        .gte('created_at', counted.from)
         .lt('created_at', p.to),
     ),
     countOutgoing(companyId, p),
@@ -274,7 +322,7 @@ export function usageLines(items: UsageItem[], u: UsageCounts, pricing: UsagePri
   return out
 }
 
-/** Zapis zużycia tokenów z funkcji AI (poza MiSKĄ). Nigdy nie przerywa głównej operacji. */
+/** Zapis zużycia tokenów z funkcji AI (poza MiSKą). Nigdy nie przerywa głównej operacji. */
 export async function recordAiTokens(entry: {
   companyId: string | null | undefined
   userId?: string | null
@@ -282,21 +330,28 @@ export async function recordAiTokens(entry: {
   model?: string | null
   usage?: { inputTokens?: number | null; outputTokens?: number | null } | null
 }) {
-  if (!entry.companyId || !entry.usage) return
+  // bez firmy (tłumaczenia, ankiety, rejestracja) zapis z company_id null = koszt platformy
+  if (!entry.usage) return
   const input = Number(entry.usage.inputTokens ?? 0)
   const output = Number(entry.usage.outputTokens ?? 0)
   if (!input && !output) return
+  const row: Record<string, unknown> = {
+    company_id: entry.companyId,
+    user_id: entry.userId ?? null,
+    source: entry.source,
+    model: entry.model ?? null,
+    input_tokens: input,
+    output_tokens: output,
+  }
+  // Koszt w USD wg cennika modeli (strona „Koszt MiSK”); model spoza cennika = brak kwoty
+  const usd = costUsd(pricedModel(entry.model, entry.source), input, output)
   try {
-    await createServiceRoleClient()
+    const sb = createServiceRoleClient()
+    const { error } = await sb
       .from('ai_token_usage')
-      .insert({
-        company_id: entry.companyId,
-        user_id: entry.userId ?? null,
-        source: entry.source,
-        model: entry.model ?? null,
-        input_tokens: input,
-        output_tokens: output,
-      })
+      .insert(usd === null ? row : { ...row, cost_usd: Math.round(usd * 1_000_000) / 1_000_000 })
+    // Baza bez kolumny cost_usd (przed migracją 338) – zapis samych tokenów
+    if (error && usd !== null) await sb.from('ai_token_usage').insert(row)
   } catch (e) {
     console.error('[ai-usage] nie zapisano zużycia tokenów', e)
   }

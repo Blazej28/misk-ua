@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { api } from './api'
 import { money } from './invoice-payments-panel'
+import { todayInCountry } from '@/lib/today'
 
 export interface ProjectExpenseRow {
   id: string
@@ -35,8 +36,15 @@ interface FormValues {
   notes: string
 }
 
-const today = () => new Date().toISOString().slice(0, 10)
-const emptyForm = (): FormValues => ({ expense_date: today(), title: '', contractor: '', payment_method: '', amount: '', notes: '' })
+const today = () => todayInCountry()
+const emptyForm = (): FormValues => ({
+  expense_date: today(),
+  title: '',
+  contractor: '',
+  payment_method: '',
+  amount: '',
+  notes: '',
+})
 const toForm = (e: ProjectExpenseRow): FormValues => ({
   expense_date: e.expense_date,
   title: e.title,
@@ -61,7 +69,8 @@ export function ProjectExpenses({
   const [form, setForm] = useState<FormValues | null>(null)
   const [editId, setEditId] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  const set = (k: keyof FormValues) => (e: { target: { value: string } }) => setForm(prev => (prev ? { ...prev, [k]: e.target.value } : prev))
+  const set = (k: keyof FormValues) => (e: { target: { value: string } }) =>
+    setForm(prev => (prev ? { ...prev, [k]: e.target.value } : prev))
 
   const save = async () => {
     if (!form) return
@@ -101,7 +110,9 @@ export function ProjectExpenses({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 className="font-semibold">Wydatki poza księgami</h2>
-          <p className="text-xs text-muted-foreground">Wpisywane ręcznie, bez faktur. Nie trafiają do KPiR, VAT ani kosztów firmy.</p>
+          <p className="text-xs text-muted-foreground">
+            Wpisywane ręcznie, bez faktur. Nie trafiają do KPiR, VAT ani kosztów firmy.
+          </p>
         </div>
         {!form && (
           <Button
@@ -126,19 +137,35 @@ export function ProjectExpenses({
         >
           <div className="space-y-1 sm:col-span-2">
             <Label>Data</Label>
-            <Input type="date" value={form.expense_date} onChange={set('expense_date')} />
+            <Input aria-label="Data" type="date" value={form.expense_date} onChange={set('expense_date')} />
           </div>
           <div className="space-y-1 sm:col-span-4">
             <Label>Za co</Label>
-            <Input required value={form.title} onChange={set('title')} placeholder="np. wyburzenia, płytki do łazienki" />
+            <Input
+              aria-label="Za co"
+              required
+              value={form.title}
+              onChange={set('title')}
+              placeholder="np. wyburzenia, płytki do łazienki"
+            />
           </div>
           <div className="space-y-1 sm:col-span-2">
             <Label>Komu (kto, sklep)</Label>
-            <Input value={form.contractor} onChange={set('contractor')} placeholder="np. Szymon" />
+            <Input
+              aria-label="Komu (kto, sklep)"
+              value={form.contractor}
+              onChange={set('contractor')}
+              placeholder="np. Szymon"
+            />
           </div>
           <div className="space-y-1 sm:col-span-2">
             <Label>Forma płatności</Label>
-            <select className="h-9 w-full rounded-md border bg-background px-2 text-sm" value={form.payment_method} onChange={set('payment_method')}>
+            <select
+              aria-label="Forma płatności"
+              className="h-9 w-full rounded-md border bg-background px-2 text-sm"
+              value={form.payment_method}
+              onChange={set('payment_method')}
+            >
               <option value="">—</option>
               <option value="cash">gotówka</option>
               <option value="transfer">przelew</option>
@@ -148,11 +175,18 @@ export function ProjectExpenses({
           </div>
           <div className="space-y-1 sm:col-span-2">
             <Label>Kwota (грн)</Label>
-            <Input required inputMode="decimal" value={form.amount} onChange={set('amount')} placeholder="np. 3980" />
+            <Input
+              aria-label="Kwota (грн)"
+              required
+              inputMode="decimal"
+              value={form.amount}
+              onChange={set('amount')}
+              placeholder="np. 3980"
+            />
           </div>
           <div className="space-y-1 sm:col-span-6">
             <Label>Uwagi</Label>
-            <Input value={form.notes} onChange={set('notes')} />
+            <Input aria-label="Uwagi" value={form.notes} onChange={set('notes')} />
           </div>
           <div className="flex gap-2 sm:col-span-6">
             <Button type="submit" disabled={busy}>
@@ -214,7 +248,14 @@ export function ProjectExpenses({
                     >
                       <Pencil className="h-4 w-4" />
                     </Button>
-                    <Button size="icon" variant="ghost" className="h-7 w-7" title="Usuń" disabled={busy} onClick={() => remove(e)}>
+                    <Button
+                      size="icon"
+                      variant="ghost"
+                      className="h-7 w-7"
+                      title="Usuń"
+                      disabled={busy}
+                      onClick={() => remove(e)}
+                    >
                       <Trash2 className="h-4 w-4" />
                     </Button>
                   </td>

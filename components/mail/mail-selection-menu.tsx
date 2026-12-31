@@ -7,7 +7,14 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
 import { ProjectSelect, type ProjectChoice } from '@/components/invoicing/project-select'
 import { appendUploadFile } from '@/lib/storage/staged-upload'
 import { NS } from '@/lib/documents/next-actions-texts'
@@ -20,7 +27,7 @@ export interface SelectionMailInfo {
   date: string
 }
 
-/** Pytanie do MiSKI w pływającym czacie (okno otwiera się z gotowym tekstem). */
+/** Pytanie do MiSKi w pływającym czacie (okno otwiera się z gotowym tekstem). */
 export function askMiska(text: string) {
   window.dispatchEvent(new CustomEvent('miska:ask', { detail: { text } }))
 }
@@ -28,8 +35,16 @@ export function askMiska(text: string) {
 /** Plik .ics z jednym wydarzeniem i przypomnieniem 15 min wcześniej. */
 function icsFile(title: string, body: string, startLocal: string): File {
   const d = new Date(startLocal)
-  const stamp = (x: Date) => x.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '')
-  const esc = (s: string) => s.replace(/\\/g, '\\\\').replace(/\n/g, '\\n').replace(/[,;]/g, m => `\\${m}`)
+  const stamp = (x: Date) =>
+    x
+      .toISOString()
+      .replace(/[-:]/g, '')
+      .replace(/\.\d{3}/, '')
+  const esc = (s: string) =>
+    s
+      .replace(/\\/g, '\\\\')
+      .replace(/\n/g, '\\n')
+      .replace(/[,;]/g, m => `\\${m}`)
   const end = new Date(d.getTime() + 30 * 60000)
   const ics = [
     'BEGIN:VCALENDAR',
@@ -55,7 +70,7 @@ function icsFile(title: string, body: string, startLocal: string): File {
 
 /**
  * Zaznaczony tekst w treści maila: pływający pasek nad zaznaczeniem (albo menu w miejscu prawego kliknięcia):
- * Kopiuj, Zapytaj MiSKĘ, Wyślij / prześlij, Zrób PDF (zapis w Moich dokumentach + „Co z tym zrobić?”),
+ * Kopiuj, Zapytaj MiSKę, Wyślij / prześlij, Zrób PDF (zapis w Moich dokumentach + „Co z tym zrobić?”),
  * Dodaj notatkę (do kontrahenta / projektu), Przypomnienie (.ics do kalendarza).
  */
 export function MailSelectionMenu({
@@ -112,7 +127,8 @@ export function MailSelectionMenu({
       fd.append('description', NS.pdfMeta(mail.from, mail.date).slice(0, 500))
       const up = await fetch('/api/documents/upload', { method: 'POST', body: fd })
       const data = await up.json().catch(() => ({}))
-      if (!up.ok || data.success === false || !data.document?.id) throw new Error(data.error || data.message || res.statusText)
+      if (!up.ok || data.success === false || !data.document?.id)
+        throw new Error(data.error || data.message || res.statusText)
       toast.dismiss(tid)
       onClose()
       onPdfSaved(String(data.document.id), file)
@@ -177,8 +193,14 @@ export function MailSelectionMenu({
   ]
 
   const W = sel?.context ? 220 : 470
-  const left = sel ? Math.max(8, Math.min((sel.context ? sel.x : sel.x - W / 2), window.innerWidth - W - 8)) : 0
-  const top = sel ? (sel.context ? Math.min(sel.y, window.innerHeight - 260) : sel.y > 70 ? sel.y - 48 : sel.bottom + 8) : 0
+  const left = sel ? Math.max(8, Math.min(sel.context ? sel.x : sel.x - W / 2, window.innerWidth - W - 8)) : 0
+  const top = sel
+    ? sel.context
+      ? Math.min(sel.y, window.innerHeight - 260)
+      : sel.y > 70
+        ? sel.y - 48
+        : sel.bottom + 8
+    : 0
 
   return (
     <>
@@ -204,13 +226,25 @@ export function MailSelectionMenu({
           ))}
         </div>
       )}
-      {note !== null && companyId && <NoteDialog companyId={companyId} text={note} mail={mail} onClose={() => setNote(null)} />}
+      {note !== null && companyId && (
+        <NoteDialog companyId={companyId} text={note} mail={mail} onClose={() => setNote(null)} />
+      )}
       {reminder !== null && <ReminderDialog text={reminder} subject={mail.subject} onClose={() => setReminder(null)} />}
     </>
   )
 }
 
-function NoteDialog({ companyId, text, mail, onClose }: { companyId: string; text: string; mail: SelectionMailInfo; onClose: () => void }) {
+function NoteDialog({
+  companyId,
+  text,
+  mail,
+  onClose,
+}: {
+  companyId: string
+  text: string
+  mail: SelectionMailInfo
+  onClose: () => void
+}) {
   const [title, setTitle] = useState(mail.subject.slice(0, 200))
   const [body, setBody] = useState(text)
   const [who, setWho] = useState(mail.fromName.slice(0, 300))
@@ -220,7 +254,16 @@ function NoteDialog({ companyId, text, mail, onClose }: { companyId: string; tex
   useEffect(() => {
     fetch(`/api/projects?company_id=${encodeURIComponent(companyId)}`)
       .then(r => (r.ok ? r.json() : { projects: [] }))
-      .then(j => setProjects(((j.projects ?? []) as ProjectChoice[]).map(p => ({ id: p.id, name: p.name, status: p.status }))))
+      .then(j =>
+        setProjects(
+          ((j.projects ?? []) as ProjectChoice[]).map(p => ({
+            id: p.id,
+            name: p.name,
+            status: p.status,
+            kind: p.kind,
+          })),
+        ),
+      )
       .catch(() => undefined)
   }, [companyId])
   const save = async () => {
@@ -236,7 +279,11 @@ function NoteDialog({ companyId, text, mail, onClose }: { companyId: string; tex
       const up = await fetch('/api/documents/upload', { method: 'POST', body: fd })
       const data = await up.json().catch(() => ({}))
       if (!up.ok || data.success === false) throw new Error(data.error || up.statusText)
-      toast.success(NS.noteDone, { action: data.document?.id ? { label: NS.noteTitle, onClick: () => window.open(`/client/documents?doc=${data.document.id}`, '_blank') } : undefined })
+      toast.success(NS.noteDone, {
+        action: data.document?.id
+          ? { label: NS.noteTitle, onClick: () => window.open(`/client/documents?doc=${data.document.id}`, '_blank') }
+          : undefined,
+      })
       onClose()
     } catch (e) {
       toast.error((e as Error).message)
@@ -254,16 +301,27 @@ function NoteDialog({ companyId, text, mail, onClose }: { companyId: string; tex
         <div className="space-y-3">
           <div className="space-y-1.5">
             <Label>{NS.noteName}</Label>
-            <Input value={title} onChange={e => setTitle(e.target.value)} maxLength={200} />
+            <Input aria-label={NS.noteName} value={title} onChange={e => setTitle(e.target.value)} maxLength={200} />
           </div>
           <div className="space-y-1.5">
             <Label>{NS.noteText}</Label>
-            <Textarea value={body} onChange={e => setBody(e.target.value)} rows={6} maxLength={4800} />
+            <Textarea
+              aria-label={NS.noteText}
+              value={body}
+              onChange={e => setBody(e.target.value)}
+              rows={6}
+              maxLength={4800}
+            />
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1.5">
               <Label>{NS.noteCounterparty}</Label>
-              <Input value={who} onChange={e => setWho(e.target.value)} maxLength={300} />
+              <Input
+                aria-label={NS.noteCounterparty}
+                value={who}
+                onChange={e => setWho(e.target.value)}
+                maxLength={300}
+              />
             </div>
             <div className="space-y-1.5">
               <Label>{NS.noteProject}</Label>
@@ -289,7 +347,9 @@ function ReminderDialog({ text, subject, onClose }: { text: string; subject: str
   const tomorrow = new Date(Date.now() + 86400000)
   tomorrow.setHours(9, 0, 0, 0)
   const pad = (n: number) => String(n).padStart(2, '0')
-  const [when, setWhen] = useState(`${tomorrow.getFullYear()}-${pad(tomorrow.getMonth() + 1)}-${pad(tomorrow.getDate())}T09:00`)
+  const [when, setWhen] = useState(
+    `${tomorrow.getFullYear()}-${pad(tomorrow.getMonth() + 1)}-${pad(tomorrow.getDate())}T09:00`,
+  )
   const [what, setWhat] = useState(subject.slice(0, 200))
   const save = () => {
     const f = icsFile(what || subject, text, when)
@@ -314,11 +374,16 @@ function ReminderDialog({ text, subject, onClose }: { text: string; subject: str
         <div className="space-y-3">
           <div className="space-y-1.5">
             <Label>{NS.reminderWhat}</Label>
-            <Input value={what} onChange={e => setWhat(e.target.value)} maxLength={200} />
+            <Input aria-label={NS.reminderWhat} value={what} onChange={e => setWhat(e.target.value)} maxLength={200} />
           </div>
           <div className="space-y-1.5">
             <Label>{NS.reminderWhen}</Label>
-            <Input type="datetime-local" value={when} onChange={e => setWhen(e.target.value)} />
+            <Input
+              aria-label={NS.reminderWhen}
+              type="datetime-local"
+              value={when}
+              onChange={e => setWhen(e.target.value)}
+            />
           </div>
           <p className="line-clamp-4 rounded-md bg-muted/60 p-2 text-xs text-muted-foreground">{text}</p>
         </div>

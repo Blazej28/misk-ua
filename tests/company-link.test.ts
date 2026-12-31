@@ -7,7 +7,9 @@ describe('withCompany', () => {
   })
   it('zachowuje inne parametry i kotwicę', () => {
     expect(withCompany('/messages?rozmowa=t1#x', 'c1')).toBe('/messages?rozmowa=t1&firma=c1#x')
-    expect(withCompany('https://mojasuperksiegowa.pl/hr/documents?doc=5', 'c1')).toBe('https://mojasuperksiegowa.pl/hr/documents?doc=5&firma=c1')
+    expect(withCompany('https://mojasuperksiegowa.pl/hr/documents?doc=5', 'c1')).toBe(
+      'https://mojasuperksiegowa.pl/hr/documents?doc=5&firma=c1',
+    )
   })
   it('bez firmy zostawia adres', () => {
     expect(withCompany('/si-msk', null)).toBe('/si-msk')
@@ -19,7 +21,10 @@ describe('withCompany', () => {
 
 describe('takeCompanyFromUrl', () => {
   it('odczytuje firmę i zwraca adres bez niej', () => {
-    expect(takeCompanyFromUrl('https://a.pl/messages?rozmowa=t1&firma=c1')).toEqual({ companyId: 'c1', cleanUrl: '/messages?rozmowa=t1' })
+    expect(takeCompanyFromUrl('https://a.pl/messages?rozmowa=t1&firma=c1')).toEqual({
+      companyId: 'c1',
+      cleanUrl: '/messages?rozmowa=t1',
+    })
   })
   it('bez parametru nic nie zmienia', () => {
     expect(takeCompanyFromUrl('https://a.pl/messages').companyId).toBeNull()

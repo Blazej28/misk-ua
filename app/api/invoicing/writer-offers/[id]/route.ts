@@ -10,11 +10,20 @@ export async function DELETE(_request: NextRequest, { params }: { params: Promis
   const { id } = await params
   if (!/^[0-9a-f-]{36}$/i.test(id)) return NextResponse.json({ error: WO_T.cannotCancel }, { status: 404 })
   const supabase = createServiceRoleClient()
-  const { data: offer } = await supabase.from('protocol_writer_offers').select('id, from_company_id, status').eq('id', id).maybeSingle()
+  const { data: offer } = await supabase
+    .from('protocol_writer_offers')
+    .select('id, from_company_id, status')
+    .eq('id', id)
+    .maybeSingle()
   if (!offer) return NextResponse.json({ error: WO_T.cannotCancel }, { status: 404 })
-  const g = await guardCompany(offer.from_company_id as string, 'invoices')
+  const g = await guardCompany(offer.from_company_id as string, 'invoices', undefined, undefined, true)
   if (g.error) return g.error
-  const { data, error } = await supabase.from('protocol_writer_offers').update({ status: 'cancelled', token: null }).eq('id', id).eq('status', 'pending').select('id')
+  const { data, error } = await supabase
+    .from('protocol_writer_offers')
+    .update({ status: 'cancelled', token: null })
+    .eq('id', id)
+    .eq('status', 'pending')
+    .select('id')
   if (error) return dbError(error.message)
   if (!data?.length) return NextResponse.json({ error: WO_T.cannotCancel }, { status: 409 })
   return NextResponse.json({ ok: true })

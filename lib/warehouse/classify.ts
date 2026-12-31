@@ -36,19 +36,34 @@ export function warehouseUnit(unit?: string | null): string {
   return (unit ?? 'szt.').slice(0, 12)
 }
 
-export const WAREHOUSE_CATEGORIES = ['Narzędzia i sprzęt', 'BHP i odzież', 'Instalacje', 'Chemia i środki czystości', 'Biuro i inne']
+export const WAREHOUSE_CATEGORIES = [
+  'Narzędzia i sprzęt',
+  'BHP i odzież',
+  'Instalacje',
+  'Chemia i środki czystości',
+  'Biuro i inne',
+]
 
 export function warehouseCategory(name: string): string {
   const n = normalizePhrase(name)
-  if (/\brekawic|\bobuwie|\bbuty|\bokulary|\bkask|\bmaska|\bbezrekawnik|\bkurtk|\bspodni|\bodziez|\bnauszn/.test(n)) return 'BHP i odzież'
+  if (/\brekawic|\bobuwie|\bbuty|\bokulary|\bkask|\bmaska|\bbezrekawnik|\bkurtk|\bspodni|\bodziez|\bnauszn/.test(n))
+    return 'BHP i odzież'
   if (
     /\bwiert|\btarcz|\botwornic|\bpila\b|\bkielni|\bpaca\b|\bszpachel|\bwalek|\bklucz|\bmiara\b|\blata\b|\bdrabin|\bwyrzynark|\bmlot|\bbrzeszczot|\bdluta|\bakumulator|\btarnik|\bkatownik|\bmaszynk|\bprzecinark|\bzaciskark|\bostrz|\bnoz|\bpoziomic|\bmieszadl|\bwiadro|\bmiotl|\bszufelk|\bzamiatacz|\bpedzel|\bkrazk|\bpapier (wodny|scier)|\brzep\b|\blamp|\bprzedl|\brozgaleziacz|\bladowark|\bwkretark|\bszlifierk|\bkij\b|\bskrobak|\bsciagacz|\bnasadk|\bbit\b/.test(
       n,
     )
   )
     return 'Narzędzia i sprzęt'
-  if (/\bkolano|\brura\b|\brury\b|\bzawor|\bsyfon|\blacznik pp|\bzlaczk|\bredukcj|\bumywalk|\bbateri\w* (umyw|wann|prysz)|\bkompakt|\bwago\b|\bszybkozl|\bmocowanie sanit|\bodplyw|\bkorek prob|\bpex\b|\bwent/.test(n)) return 'Instalacje'
+  if (
+    /\bkolano|\brura\b|\brury\b|\bzawor|\bsyfon|\blacznik pp|\bzlaczk|\bredukcj|\bumywalk|\bbateri\w* (umyw|wann|prysz)|\bkompakt|\bwago\b|\bszybkozl|\bmocowanie sanit|\bodplyw|\bkorek prob|\bpex\b|\bwent/.test(
+      n,
+    )
+  )
+    return 'Instalacje'
   if (isMaterialLine(name)) return materialCategory(name)
-  if (/\bplyn|\bzmywacz|\bsrodek|\bgabk|\brecznik|\bworek|\bfolia|\btasma malarska|\bpasta|\bimpregnat|\bpianka/.test(n)) return 'Chemia i środki czystości'
+  if (
+    /\bplyn|\bzmywacz|\bsrodek|\bgabk|\brecznik|\bworek|\bfolia|\btasma malarska|\bpasta|\bimpregnat|\bpianka/.test(n)
+  )
+    return 'Chemia i środki czystości'
   return 'Biuro i inne'
 }

@@ -8,7 +8,22 @@ import type { HistoryTx } from './history-groups'
  * → wynagrodzenia → zwrot → opłata bankowa → gotówka → faktura (dostawca / klient) → honorarium → karta → inne.
  * Same obliczenia (bez bazy), wspólne dla PL/SK/UA; słowa z tytułów są w pliku krajowym tx-category-texts.ts.
  */
-export type TxCategory = 'transfer' | 'tax' | 'salary' | 'fee' | 'supplier' | 'customer' | 'refund' | 'wrong_payment' | 'private' | 'deposit' | 'bank_fee' | 'cash' | 'card' | 'other_in' | 'other_out'
+export type TxCategory =
+  | 'transfer'
+  | 'tax'
+  | 'salary'
+  | 'fee'
+  | 'supplier'
+  | 'customer'
+  | 'refund'
+  | 'wrong_payment'
+  | 'private'
+  | 'deposit'
+  | 'bank_fee'
+  | 'cash'
+  | 'card'
+  | 'other_in'
+  | 'other_out'
 
 /** Kolejność chipów w filtrze. */
 export const CATEGORY_ORDER: TxCategory[] = [
@@ -38,7 +53,9 @@ const TAG_CATEGORY: Record<string, TxCategory> = {
   bank_fee: 'bank_fee',
 }
 
-type Tx = Pick<HistoryTx, 'amount' | 'title' | 'counterparty_name' | 'transfer_kind' | 'payments'> & { transfer_kind?: string | null }
+type Tx = Pick<HistoryTx, 'amount' | 'title' | 'counterparty_name' | 'transfer_kind' | 'payments'> & {
+  transfer_kind?: string | null
+}
 
 export function txCategory(tx: Tx, noteTag?: string | null): TxCategory {
   if (noteTag && TAG_CATEGORY[noteTag]) return TAG_CATEGORY[noteTag]
@@ -46,7 +63,8 @@ export function txCategory(tx: Tx, noteTag?: string | null): TxCategory {
   const title = tx.title ?? ''
   const text = `${tx.counterparty_name ?? ''} ${title}`
   const reason = noInvoiceReason(tx)
-  if (reason === 'ZUS' || reason === 'podatek' || reason === 'rachunek VAT') return reason === 'rachunek VAT' ? 'transfer' : 'tax'
+  if (reason === 'ZUS' || reason === 'podatek' || reason === 'rachunek VAT')
+    return reason === 'rachunek VAT' ? 'transfer' : 'tax'
   if (reason === 'przelew własny') return 'transfer'
   if (CATEGORY_WORDS.tax?.test(text)) return 'tax'
   if (reason === 'wynagrodzenie' && !CATEGORY_WORDS.fee.test(title)) return 'salary'

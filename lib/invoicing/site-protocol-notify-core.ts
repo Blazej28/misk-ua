@@ -6,4 +6,5 @@
 export const SITE_PROTOCOL_NOTIFICATION = 'site_protocol_submitted'
 export const PROTOCOL_NOTIFY_EXCLUDED_ROLES = ['hr', 'accountant', 'accountant_admin']
 
-export const getsProtocolNotice = (role: string | null | undefined) => !!role && !PROTOCOL_NOTIFY_EXCLUDED_ROLES.includes(role)
+export const getsProtocolNotice = (role: string | null | undefined) =>
+  !!role && !PROTOCOL_NOTIFY_EXCLUDED_ROLES.includes(role)

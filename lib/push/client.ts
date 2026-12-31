@@ -12,7 +12,10 @@ const supported = () =>
 /** Liczba na ikonie aplikacji w pasku zadań / na ekranie głównym (0 czyści). Poza aplikacją – bez efektu. */
 export function setIconBadge(n: number) {
   if (typeof navigator === 'undefined') return
-  const nav = navigator as Navigator & { setAppBadge?: (n?: number) => Promise<void>; clearAppBadge?: () => Promise<void> }
+  const nav = navigator as Navigator & {
+    setAppBadge?: (n?: number) => Promise<void>
+    clearAppBadge?: () => Promise<void>
+  }
   try {
     if (n > 0) nav.setAppBadge?.(n)?.catch(() => {})
     else nav.clearAppBadge?.()?.catch(() => {})
@@ -96,9 +99,14 @@ export async function enablePush(): Promise<PushState> {
   let sub = await reg.pushManager.getSubscription()
   // klucz serwera potrzebny tylko do nowej subskrypcji (istniejącą tylko zapisujemy)
   if (!sub) {
-    const k = await fetch('/api/push/key', { cache: 'no-store' }).then(r => (r.ok ? r.json() : null)).catch(() => null)
+    const k = await fetch('/api/push/key', { cache: 'no-store' })
+      .then(r => (r.ok ? r.json() : null))
+      .catch(() => null)
     if (!k?.key) throw new Error('Powiadomienia nie są jeszcze skonfigurowane na serwerze')
-    sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(k.key) as BufferSource })
+    sub = await reg.pushManager.subscribe({
+      userVisibleOnly: true,
+      applicationServerKey: keyBytes(k.key) as BufferSource,
+    })
   }
   await saveOnServer(sub)
   return 'on'

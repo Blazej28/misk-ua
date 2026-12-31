@@ -1,14 +1,29 @@
+import { APP_LOCALE, APP_TIME_ZONE } from '@/lib/country'
+
 /** Miesiące rozliczeniowe w formacie YYYY-MM liczone z dzisiejszej daty (czas polski). */
 
 const NAMES = [
-  'Styczeń', 'Luty', 'Marzec', 'Kwiecień', 'Maj', 'Czerwiec',
-  'Lipiec', 'Sierpień', 'Wrzesień', 'Październik', 'Listopad', 'Grudzień',
+  'Січень',
+  'Лютий',
+  'Березень',
+  'Квітень',
+  'Травень',
+  'Червень',
+  'Липень',
+  'Серпень',
+  'Вересень',
+  'Жовтень',
+  'Листопад',
+  'Грудень',
 ]
 
 /** Bieżący miesiąc w strefie Europe/Warsaw, np. "2026-11". */
 export function currentMonth(now: Date = new Date()): string {
-  const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Warsaw', year: 'numeric', month: '2-digit' })
-    .formatToParts(now)
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: APP_TIME_ZONE,
+    year: 'numeric',
+    month: '2-digit',
+  }).formatToParts(now)
   const y = parts.find(p => p.type === 'year')?.value
   const m = parts.find(p => p.type === 'month')?.value
   return `${y}-${m}`
@@ -30,7 +45,7 @@ export function monthLabel(month: string): string {
 
 /** "2026-11" → "listopad 2026" (do wstawienia w zdanie). */
 export function monthLabelLower(month: string): string {
-  return monthLabel(month).toLocaleLowerCase('pl-PL')
+  return monthLabel(month).toLocaleLowerCase(APP_LOCALE)
 }
 
 /** Ostatnie `count` miesięcy od bieżącego wstecz, do list wyboru. */

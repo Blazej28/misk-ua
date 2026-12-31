@@ -26,11 +26,27 @@ describe('MISK-006 ankieta wartości', () => {
   })
 
   it('pokazuje ankietę po 5 h i nigdy po wypełnieniu', () => {
-    expect(isSurveyDue({ active_seconds: SURVEY_THRESHOLD_SECONDS - 1, next_show_seconds: SURVEY_THRESHOLD_SECONDS, completed_at: null })).toBe(false)
-    expect(isSurveyDue({ active_seconds: SURVEY_THRESHOLD_SECONDS, next_show_seconds: SURVEY_THRESHOLD_SECONDS, completed_at: null })).toBe(true)
-    expect(isSurveyDue({ active_seconds: 99_999, next_show_seconds: 0, completed_at: '2026-12-07T10:00:00Z' })).toBe(false)
+    expect(
+      isSurveyDue({
+        active_seconds: SURVEY_THRESHOLD_SECONDS - 1,
+        next_show_seconds: SURVEY_THRESHOLD_SECONDS,
+        completed_at: null,
+      }),
+    ).toBe(false)
+    expect(
+      isSurveyDue({
+        active_seconds: SURVEY_THRESHOLD_SECONDS,
+        next_show_seconds: SURVEY_THRESHOLD_SECONDS,
+        completed_at: null,
+      }),
+    ).toBe(true)
+    expect(isSurveyDue({ active_seconds: 99_999, next_show_seconds: 0, completed_at: '2026-12-07T10:00:00Z' })).toBe(
+      false,
+    )
     const next = snoozedNextShow(SURVEY_THRESHOLD_SECONDS + 10)
-    expect(isSurveyDue({ active_seconds: SURVEY_THRESHOLD_SECONDS + 100, next_show_seconds: next, completed_at: null })).toBe(false)
+    expect(
+      isSurveyDue({ active_seconds: SURVEY_THRESHOLD_SECONDS + 100, next_show_seconds: next, completed_at: null }),
+    ).toBe(false)
     expect(isSurveyDue({ active_seconds: next, next_show_seconds: next, completed_at: null })).toBe(true)
   })
 
@@ -47,7 +63,13 @@ describe('MISK-006 ankieta wartości', () => {
     expect(moduleForPath('/invoices/sales/123')).toBe('invoices')
     expect(moduleForPath('/hr/payroll')).toBe('hr')
     expect(moduleForPath('/nieznany')).toBeNull()
-    expect(usedModules([{ path: '/hr', seconds: 10 }, { path: '/invoices/bank', seconds: 50 }, { path: '/si-msk', seconds: 0 }])).toEqual(['bank', 'hr'])
+    expect(
+      usedModules([
+        { path: '/hr', seconds: 10 },
+        { path: '/invoices/bank', seconds: 50 },
+        { path: '/si-msk', seconds: 0 },
+      ]),
+    ).toEqual(['bank', 'hr'])
   })
 
   it('sprawdza odpowiedzi i nie wymyśla kwot', () => {
@@ -75,9 +97,22 @@ describe('MISK-006 ankieta wartości', () => {
     expect(median([3, 1, 2])).toBe(2)
     expect(median([1, 2, 3, 4])).toBe(2.5)
     const base: SurveyRow = {
-      user_id: 'u1', mode: 'demo', active_seconds: 18000, first_shown_at: 'x', dismiss_count: 0, completed_at: '2026-12-07',
-      overall_score: 8, module_scores: { invoices: 4 }, valuable_features: ['invoicing'], valuable_other: null,
-      price_app: '100', price_with_accounting: 300, currency: SURVEY_TEXTS.currency, missing: 'eksport', dream_feature: null, industry_key: 'it',
+      user_id: 'u1',
+      mode: 'demo',
+      active_seconds: 18000,
+      first_shown_at: 'x',
+      dismiss_count: 0,
+      completed_at: '2026-12-07',
+      overall_score: 8,
+      module_scores: { invoices: 4 },
+      valuable_features: ['invoicing'],
+      valuable_other: null,
+      price_app: '100',
+      price_with_accounting: 300,
+      currency: SURVEY_TEXTS.currency,
+      missing: 'eksport',
+      dream_feature: null,
+      industry_key: 'it',
     }
     const rows: SurveyRow[] = [
       base,

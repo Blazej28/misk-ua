@@ -70,8 +70,8 @@ export default function ProtocolistInvitePage({ params }: { params: Promise<{ to
               </div>
               <CardTitle>Protokoły dla firmy {info.company}</CardTitle>
               <CardDescription>
-                {info.name}, firma zaprasza Cię do sporządzania protokołów odbioru robót. Zobaczysz tylko swoje protokoły i faktury wystawione na ich
-                podstawie, bez dostępu do innych danych firmy.
+                {info.name}, firma zaprasza Cię do sporządzania protokołów odbioru robót. Zobaczysz tylko swoje
+                protokoły i faktury wystawione na ich podstawie, bez dostępu do innych danych firmy.
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-3">
@@ -95,7 +95,11 @@ export default function ProtocolistInvitePage({ params }: { params: Promise<{ to
               ) : (
                 <>
                   <Button className="w-full" asChild>
-                    <Link href={`/register?next=${encodeURIComponent(self)}${info.email ? `&email=${encodeURIComponent(info.email)}` : ''}`}>Załóż konto</Link>
+                    <Link
+                      href={`/register?next=${encodeURIComponent(self)}${info.email ? `&email=${encodeURIComponent(info.email)}` : ''}`}
+                    >
+                      Załóż konto
+                    </Link>
                   </Button>
                   <Button variant="outline" className="w-full" asChild>
                     <Link href={`/login?next=${encodeURIComponent(self)}`}>Mam już konto – zaloguj się</Link>

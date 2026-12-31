@@ -12,7 +12,8 @@ export async function startCronJob(path: string, secret: string): Promise<'start
       headers: { authorization: `Bearer ${secret}`, ...(bypass ? { 'x-vercel-protection-bypass': bypass } : {}) },
       signal: AbortSignal.timeout(3_000),
     })
-    return res.status === 401 || res.status === 403 ? 'failed' : 'started'
+    // Każda odpowiedź błędu (401/403, 404, 5xx w pierwszych 3 s) znaczy, że zadanie nie ruszyło albo od razu padło
+    return res.ok ? 'started' : 'failed'
   } catch {
     // Przerwane po 3 s: endpoint działa dalej sam
     return 'started'

@@ -1,3 +1,4 @@
+import { apiError } from '@/lib/http/api-errors'
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { guardCompanyAdmin } from '@/lib/invoicing/api-guard'
@@ -9,7 +10,11 @@ export const dynamic = 'force-dynamic'
 
 async function load(id: string) {
   const supabase = createServiceRoleClient()
-  const { data } = await supabase.from('invoice_scopes').select('id, company_id, archived_at').eq('id', id).maybeSingle()
+  const { data } = await supabase
+    .from('invoice_scopes')
+    .select('id, company_id, archived_at')
+    .eq('id', id)
+    .maybeSingle()
   return data as { id: string; company_id: string; archived_at: string | null } | null
 }
 
@@ -26,7 +31,7 @@ async function usage(id: string): Promise<number> {
 export async function PUT(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
   const s = await load(id)
-  if (!s) return NextResponse.json({ error: 'Nie znaleziono zakresu' }, { status: 404 })
+  if (!s) return apiError(404, 'scope_not_found')
   const g = await guardCompanyAdmin(s.company_id, 'projects')
   if (g.error) return g.error
   const body = (await request.json().catch(() => ({}))) as Record<string, unknown>
@@ -38,12 +43,21 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
   }
   if (c.color) update.color = c.color
   if (c.sort_order !== undefined && body.sort_order !== undefined) update.sort_order = c.sort_order
-  if (typeof body.archived === 'boolean') update.archived_at = body.archived ? s.archived_at ?? new Date().toISOString() : null
+  if (typeof body.archived === 'boolean')
+    update.archived_at = body.archived ? (s.archived_at ?? new Date().toISOString()) : null
   const supabase = createServiceRoleClient()
-  const { data, error } = await supabase.from('invoice_scopes').update(update).eq('id', id).select(SCOPE_COLUMNS).single()
+  const { data, error } = await supabase
+    .from('invoice_scopes')
+    .update(update)
+    .eq('id', id)
+    .select(SCOPE_COLUMNS)
+    .single()
   if (error) {
     const dup = /duplicate key|uq_invoice_scopes_name/i.test(error.message)
-    return NextResponse.json({ error: dup ? 'Zakres o tej nazwie już istnieje' : error.message }, { status: 400 })
+    return NextResponse.json(
+      { error: dup ? 'Zakres o tej nazwie już istnieje' : safeErrorText(error.message) },
+      { status: 400 },
+    )
   }
   return NextResponse.json({ category: toScope(data) })
 }
@@ -56,7 +70,7 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
 export async function DELETE(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
   const s = await load(id)
-  if (!s) return NextResponse.json({ error: 'Nie znaleziono zakresu' }, { status: 404 })
+  if (!s) return apiError(404, 'scope_not_found')
   const g = await guardCompanyAdmin(s.company_id, 'projects')
   if (g.error) return g.error
   const supabase = createServiceRoleClient()
@@ -75,10 +89,19 @@ export async function DELETE(request: NextRequest, { params }: { params: Promise
   if (replaceWith) {
     if (replaceWith === id) return NextResponse.json({ error: 'Wybierz inny zakres' }, { status: 400 })
     const target = await load(replaceWith)
-    if (!target || target.company_id !== s.company_id) return NextResponse.json({ error: 'Nie znaleziono zakresu docelowego' }, { status: 400 })
+    if (!target || target.company_id !== s.company_id)
+      return NextResponse.json({ error: 'Nie znaleziono zakresu docelowego' }, { status: 400 })
     const [a, b] = await Promise.all([
-      supabase.from('ksef_imported_invoices').update({ scope_id: replaceWith }).eq('scope_id', id).eq('company_id', s.company_id),
-      supabase.from('invoice_line_allocations').update({ scope_id: replaceWith }).eq('scope_id', id).eq('company_id', s.company_id),
+      supabase
+        .from('ksef_imported_invoices')
+        .update({ scope_id: replaceWith })
+        .eq('scope_id', id)
+        .eq('company_id', s.company_id),
+      supabase
+        .from('invoice_line_allocations')
+        .update({ scope_id: replaceWith })
+        .eq('scope_id', id)
+        .eq('company_id', s.company_id),
     ])
     const err = a.error ?? b.error
     if (err) return NextResponse.json({ error: safeErrorText(err?.message) }, { status: 400 })
@@ -86,7 +109,10 @@ export async function DELETE(request: NextRequest, { params }: { params: Promise
 
   const used = await usage(id)
   if (used > 0) {
-    return NextResponse.json({ error: 'Zakres jest przypisany do faktur. Zamień go na inny albo zarchiwizuj.', in_use: used }, { status: 409 })
+    return NextResponse.json(
+      { error: 'Zakres jest przypisany do faktur. Zamień go na inny albo zarchiwizuj.', in_use: used },
+      { status: 409 },
+    )
   }
   const { error } = await supabase.from('invoice_scopes').delete().eq('id', id)
   if (error) return NextResponse.json({ error: safeErrorText(error?.message) }, { status: 400 })

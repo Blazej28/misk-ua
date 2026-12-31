@@ -1,5 +1,7 @@
+import { APP_TIME_ZONE } from '@/lib/country'
+
 /** Dzień w czasie polskim (RRRR-MM-DD). */
-export const warsawDay = (d: Date) => d.toLocaleDateString('sv-SE', { timeZone: 'Europe/Warsaw' })
+export const warsawDay = (d: Date) => d.toLocaleDateString('sv-SE', { timeZone: APP_TIME_ZONE })
 
 /**
  * Firmy, których dziś (czas polski) jeszcze nie pobierano automatycznie.

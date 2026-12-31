@@ -1,16 +1,33 @@
+import { APP_LOCALE } from '@/lib/country'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { escapeData } from './scope'
+import { allRows } from '@/lib/supabase/fetch-all'
 
 /**
- * Dane księgowe firmy dla MiSKI (sekcja „taxes”, czyli uprawnienie do finansów):
+ * Dane księgowe firmy dla MiSKi (sekcja „taxes”, czyli uprawnienie do finansów):
  * KPiR / ryczałt i zaliczki PIT, pełna księgowość (wynik, rozrachunki, CIT), środki trwałe, terminy.
  * Tylko sumy i terminy – bez list kontrahentów i bez danych osobowych.
  * Każda funkcja zwraca linie tekstu; brak tabel (skrypt SQL nieuruchomiony) opisuje słowami zamiast rzucać błąd.
  */
 
-const pln = (n: number) => `${(Math.round(n * 100) / 100).toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} zł`
-const MONTHS = ['styczeń', 'luty', 'marzec', 'kwiecień', 'maj', 'czerwiec', 'lipiec', 'sierpień', 'wrzesień', 'październik', 'listopad', 'grudzień']
-const NOT_READY = 'moduł nie jest jeszcze uruchomiony w bazie (administrator musi uruchomić skrypt SQL) – brak zapisanych danych'
+const pln = (n: number) =>
+  `${(Math.round(n * 100) / 100).toLocaleString(APP_LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} грн`
+const MONTHS = [
+  'січень',
+  'лютий',
+  'березень',
+  'квітень',
+  'травень',
+  'червень',
+  'липень',
+  'серпень',
+  'вересень',
+  'жовтень',
+  'листопад',
+  'грудень',
+]
+const NOT_READY =
+  'moduł nie jest jeszcze uruchomiony w bazie (administrator musi uruchomić skrypt SQL) – brak zapisanych danych'
 
 export interface BooksCompany {
   tax_form: string | null
@@ -56,7 +73,10 @@ export function profileLines(c: BooksCompany): string[] {
 }
 
 /** KPiR / ewidencja ryczałtu i zaliczki PIT za bieżący rok. */
-export async function pitLines(companyId: string, today: string): Promise<{ lines: string[]; quarterly: boolean } | null> {
+export async function pitLines(
+  companyId: string,
+  today: string,
+): Promise<{ lines: string[]; quarterly: boolean } | null> {
   const { buildKpirBook } = await import('@/lib/kpir/book')
   const { computePitYear, pitFormOf } = await import('@/lib/kpir/settlement')
   const year = Number(today.slice(0, 4))
@@ -76,24 +96,44 @@ export async function pitLines(companyId: string, today: string): Promise<{ line
       : `KPiR ${year} (od stycznia do dziś): przychód ${pln(sum('revenue'))}, koszty ${pln(sum('costs'))}, dochód ${pln(sum('income'))}`,
   )
   const last = ytd.at(-1)
-  if (last) out.push(`Bieżący miesiąc (${MONTHS[last.month - 1]}, niepełny): przychód ${pln(last.revenue)}${isRyczalt ? '' : `, koszty ${pln(last.costs)}`}`)
-  out.push(`Zaliczki ${quarterly ? 'kwartalne' : 'miesięczne'}, ZUS społeczny właściciela ${pln(pit.months[0]?.social ?? 0)} / mies.`)
+  if (last)
+    out.push(
+      `Bieżący miesiąc (${MONTHS[last.month - 1]}, niepełny): przychód ${pln(last.revenue)}${isRyczalt ? '' : `, koszty ${pln(last.costs)}`}`,
+    )
+  out.push(
+    `Zaliczki ${quarterly ? 'kwartalne' : 'miesięczne'}, ZUS społeczny właściciela ${pln(pit.months[0]?.social ?? 0)} / mies.`,
+  )
   // zamknięte okresy (do poprzedniego miesiąca), ostatnie 3
   const closed = pit.periods.filter(p => p.month < curMonth).slice(-3)
   for (const p of closed) {
     const label = quarterly ? `${Math.ceil(p.month / 3)}. kwartał` : MONTHS[p.month - 1]
-    const due = p.month === 12 ? `do 30.04.${year + 1} w zeznaniu` : `do 20.${String(p.month + 1).padStart(2, '0')}.${year}`
-    out.push(`- zaliczka ${isRyczalt ? 'ryczałtu' : 'PIT'} za ${label}: ${pln(p.advance)} (${due}; narastająco podatek ${pln(p.taxCum)})`)
+    const due =
+      p.month === 12 ? `do 30.04.${year + 1} w zeznaniu` : `do 20.${String(p.month + 1).padStart(2, '0')}.${year}`
+    out.push(
+      `- zaliczka ${isRyczalt ? 'ryczałtu' : 'PIT'} za ${label}: ${pln(p.advance)} (${due}; narastająco podatek ${pln(p.taxCum)})`,
+    )
   }
   const health = ytd.at(-1)?.health
   if (health != null) out.push(`Składka zdrowotna za bieżący miesiąc: ok. ${pln(health)}`)
-  if (book.warnings.length) out.push(`Uwagi z księgi: ${book.warnings.slice(0, 3).map(w => escapeData(w)).join('; ')}`)
-  out.push('Szczegóły: Księgowość → KPiR i ewidencja ryczałtu → Zaliczki PIT (kwoty orientacyjne do potwierdzenia przez księgową).')
+  if (book.warnings.length)
+    out.push(
+      `Uwagi z księgi: ${book.warnings
+        .slice(0, 3)
+        .map(w => escapeData(w))
+        .join('; ')}`,
+    )
+  out.push(
+    'Szczegóły: Księgowość → KPiR i ewidencja ryczałtu → Zaliczki PIT (kwoty orientacyjne do potwierdzenia przez księgową).',
+  )
   return { lines: out, quarterly }
 }
 
 /** Pełna księgowość: wynik, należności i zobowiązania, CIT. */
-export async function glLines(supabase: SupabaseClient, companyId: string, today: string): Promise<{ lines: string[]; citQuarterly: boolean } | null> {
+export async function glLines(
+  supabase: SupabaseClient,
+  companyId: string,
+  today: string,
+): Promise<{ lines: string[]; citQuarterly: boolean } | null> {
   const { loadAccounts, loadLines, statements } = await import('@/lib/gl/ledger')
   const { accounts, ready } = await loadAccounts(companyId)
   if (!ready) return { lines: [`Pełna księgowość: ${NOT_READY}`], citQuarterly: false }
@@ -103,11 +143,17 @@ export async function glLines(supabase: SupabaseClient, companyId: string, today
   const out: string[] = []
   const posted = lines.filter(l => l.journal !== 'ZAM')
   const st = statements(posted, accounts, today)
-  out.push(`Wynik ${year} z zaksięgowanych dekretów (do dziś): przychody ${pln(st.revenue)}, koszty ${pln(st.costs)}, wynik brutto ${pln(st.grossResult)}`)
+  out.push(
+    `Wynik ${year} z zaksięgowanych dekretów (do dziś): przychody ${pln(st.revenue)}, koszty ${pln(st.costs)}, wynik brutto ${pln(st.grossResult)}`,
+  )
   out.push(`Suma bilansowa: aktywa ${pln(st.assets)}, pasywa ${pln(st.liabilities)}`)
   if (st.unmapped.length) out.push(`Konta bez przypisanej pozycji bilansu/RZiS: ${st.unmapped.length}`)
 
-  const { count: buffer } = await supabase.from('gl_entries').select('id', { count: 'exact', head: true }).eq('company_id', companyId).eq('status', 'buffer')
+  const { count: buffer } = await supabase
+    .from('gl_entries')
+    .select('id', { count: 'exact', head: true })
+    .eq('company_id', companyId)
+    .eq('status', 'buffer')
   if (buffer) out.push(`Dekrety w buforze (niezaksięgowane): ${buffer}`)
 
   // rozrachunki
@@ -118,35 +164,60 @@ export async function glLines(supabase: SupabaseClient, companyId: string, today
   const open = settlementItems(sLines, today).filter(i => i.remaining > 0.004)
   const parties = partySummaries(open)
   const tot = parties.reduce(
-    (s, p) => ({ r: s.r + p.receivable, p: s.p + p.payable, or: s.or + p.overdueReceivable, op: s.op + p.overduePayable }),
+    (s, p) => ({
+      r: s.r + p.receivable,
+      p: s.p + p.payable,
+      or: s.or + p.overdueReceivable,
+      op: s.op + p.overduePayable,
+    }),
     { r: 0, p: 0, or: 0, op: 0 },
   )
   out.push(
     `Rozrachunki na dziś: należności ${pln(tot.r)} (po terminie ${pln(tot.or)}), zobowiązania ${pln(tot.p)} (po terminie ${pln(tot.op)}), kontrahentów z otwartymi pozycjami: ${parties.length}`,
   )
   const old = open.filter(i => i.direction === 1 && i.daysOverdue > 90).length
-  if (old) out.push(`Należności przeterminowane ponad 90 dni: ${old} dok. (można wysłać wezwanie lub notę odsetkową w Rozrachunkach)`)
+  if (old)
+    out.push(
+      `Należności przeterminowane ponad 90 dni: ${old} dok. (można wysłać wezwanie lub notę odsetkową w Rozrachunkach)`,
+    )
 
   // CIT
   const { computeCit, DEFAULT_CIT, monthlyPl } = await import('@/lib/gl/cit')
   const [{ data: s, error: se }, { data: adj, error: ae }, { data: flags, error: fe }] = await Promise.all([
     supabase.from('cit_settings').select('*').eq('company_id', companyId).eq('year', year).maybeSingle(),
     supabase.from('cit_adjustments').select('*').eq('company_id', companyId).eq('year', year),
-    supabase.from('gl_accounts').select('number, tax_flag').eq('company_id', companyId),
+    allRows(supabase.from('gl_accounts').select('number, tax_flag').eq('company_id', companyId)),
   ])
-  const settings: import('@/lib/gl/cit').CitSettings = !se && s
-    ? { rate: Number(s.rate) === 9 ? 9 : 19, method: s.method === 'quarterly' || s.method === 'simplified' ? s.method : 'monthly', simplified_tax: s.simplified_tax == null ? null : Number(s.simplified_tax), loss_deduction: Number(s.loss_deduction) || 0, estonian: !!s.estonian }
-    : DEFAULT_CIT
+  const settings: import('@/lib/gl/cit').CitSettings =
+    !se && s
+      ? {
+          rate: Number(s.rate) === 9 ? 9 : 19,
+          method: s.method === 'quarterly' || s.method === 'simplified' ? s.method : 'monthly',
+          simplified_tax: s.simplified_tax == null ? null : Number(s.simplified_tax),
+          loss_deduction: Number(s.loss_deduction) || 0,
+          estonian: !!s.estonian,
+        }
+      : DEFAULT_CIT
   const taxFlags: Record<string, 'nkup' | 'npnp' | null> = {}
   for (const f of (fe ? [] : flags) ?? []) if (f.tax_flag) taxFlags[f.number] = f.tax_flag
-  const adjustments = ((ae ? [] : adj) ?? []).map(a => ({ ...a, amount: Number(a.amount) }))
+  const { depreciationCitAdjustments } = await import('@/lib/gl/depreciation-cit')
+  const adjustments = [
+    ...((ae ? [] : adj) ?? []).map(a => ({ ...a, amount: Number(a.amount) })),
+    ...(await depreciationCitAdjustments(companyId, year)),
+  ]
   const cit = computeCit(monthlyPl(lines, accounts, taxFlags), adjustments, settings, settings.loss_deduction)
-  if (settings.estonian) out.push('CIT: estoński CIT (ryczałt od dochodów spółek) – podatek przy wypłacie zysku, bez zaliczek miesięcznych.')
+  if (settings.estonian)
+    out.push('CIT: estoński CIT (ryczałt od dochodów spółek) – podatek przy wypłacie zysku, bez zaliczek miesięcznych.')
   else {
-    out.push(`CIT ${year} (stawka ${settings.rate}%, zaliczki ${settings.method === 'quarterly' ? 'kwartalne' : settings.method === 'simplified' ? 'uproszczone' : 'miesięczne'}): dochód podatkowy ${pln(cit.annual.income)}, podatek narastająco ${pln(cit.annual.tax)}, wpłacone/naliczone zaliczki ${pln(cit.annual.advances)}`)
+    out.push(
+      `CIT ${year} (stawka ${settings.rate}%, zaliczki ${settings.method === 'quarterly' ? 'kwartalne' : settings.method === 'simplified' ? 'uproszczone' : 'miesięczne'}): dochód podatkowy ${pln(cit.annual.income)}, podatek narastająco ${pln(cit.annual.tax)}, wpłacone/naliczone zaliczki ${pln(cit.annual.advances)}`,
+    )
     const curMonth = Number(today.slice(5, 7))
     const prev = cit.months.find(m => m.month === curMonth - 1)
-    if (prev) out.push(`- zaliczka CIT za ${MONTHS[prev.month - 1]}: ${pln(prev.advance)} (do 20.${String(curMonth).padStart(2, '0')}.${year})`)
+    if (prev)
+      out.push(
+        `- zaliczka CIT za ${MONTHS[prev.month - 1]}: ${pln(prev.advance)} (do 20.${String(curMonth).padStart(2, '0')}.${year})`,
+      )
   }
   if (se) out.push('Ustawienia CIT nie są jeszcze zapisane (liczone wg domyślnych: 19%, miesięcznie).')
   out.push('Szczegóły: Księgowość → Pełna księgowość / Rozrachunki i windykacja / Sprawozdania, CIT, zamknięcie roku.')
@@ -171,7 +242,7 @@ export async function assetLines(today: string, companyId: string): Promise<stri
   ]
 }
 
-/** Najbliższe terminy podatkowe i ЄСВ tej firmy (45 dni). */
+/** Najbliższe terminy podatkowe i ZUS tej firmy (45 dni). */
 export async function deadlineLines(
   supabase: SupabaseClient,
   companyId: string,
@@ -181,7 +252,10 @@ export async function deadlineLines(
   opts: { citQuarterly: boolean },
 ): Promise<string[]> {
   const { deadlinesFor } = await import('@/lib/tax/deadlines')
-  const { count: staff } = await supabase.from('employees').select('id', { count: 'exact', head: true }).eq('company_id', companyId)
+  const { count: staff } = await supabase
+    .from('employees')
+    .select('id', { count: 'exact', head: true })
+    .eq('company_id', companyId)
   const to = new Date(Date.parse(today) + 45 * 86400000).toISOString().slice(0, 10)
   const items = deadlinesFor(
     {
@@ -198,5 +272,10 @@ export async function deadlineLines(
     to,
   )
   if (!items.length) return ['Brak terminów w najbliższych 45 dniach']
-  return items.slice(0, 15).map(d => `- ${d.date}: ${escapeData(d.label)}${d.period ? ` za ${escapeData(d.period)}` : ''}${d.date !== d.nominal ? ' (przesunięty z dnia wolnego)' : ''}`)
+  return items
+    .slice(0, 15)
+    .map(
+      d =>
+        `- ${d.date}: ${escapeData(d.label)}${d.period ? ` za ${escapeData(d.period)}` : ''}${d.date !== d.nominal ? ' (przesunięty z dnia wolnego)' : ''}`,
+    )
 }

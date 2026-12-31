@@ -1,11 +1,14 @@
 'use client'
 
+import { FIN_CURRENCY, FIN_LOCALE, FIN_T } from '@/lib/financing/financing-texts'
+
+import { APP_LOCALE } from '@/lib/country'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { HandCoins, Link2, Loader2, Paperclip, Pencil, Plus, Trash2, Unlink, Upload } from 'lucide-react'
 import { toast } from 'sonner'
 import { useApp } from '@/lib/context'
 import { browserSupabase } from '@/lib/supabase/lazy-client'
-import { api } from '@/components/invoicing/api'
+import { api } from '@/lib/http/client'
 import { InfoTip } from '@/components/personal/info-tip'
 import { BankPageTabs } from '@/components/nav/page-tabs'
 import { Button } from '@/components/ui/button'
@@ -17,12 +20,20 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { FINANCING_KINDS, LENDER_TYPES, MAX_FINANCING_FILES, kindLabel, lenderTypeLabel, type FinancingKind, type LenderType } from '@/lib/financing/core'
-import { FIN_CURRENCY, FIN_LOCALE, FIN_T } from '@/lib/financing/financing-texts'
+import {
+  FINANCING_KINDS,
+  LENDER_TYPES,
+  MAX_FINANCING_FILES,
+  kindLabel,
+  lenderTypeLabel,
+  type FinancingKind,
+  type LenderType,
+} from '@/lib/financing/core'
 import type { FinancingData, FinancingSummary, UnpinnedTx } from '@/lib/financing/store'
 
-const money = (n: number, cur = FIN_CURRENCY) => `${n.toLocaleString(FIN_LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${cur}`
-const day = (d: string | null) => (d ? new Date(`${d}T12:00:00`).toLocaleDateString(FIN_LOCALE) : '')
+const money = (n: number, cur = 'UAH') =>
+  `${n.toLocaleString(APP_LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${cur}`
+const day = (d: string | null) => (d ? new Date(`${d}T12:00:00`).toLocaleDateString(APP_LOCALE) : '')
 const URL = '/api/invoicing/financing'
 
 type Form = {
@@ -57,7 +68,7 @@ const emptyForm = (): Form => ({
 /** Ładna nazwa kontrahenta z wyciągu (bez adresu i form prawnych w środku). */
 const cleanName = (s: string | null) =>
   (s ?? '')
-    .replace(FIN_T.addressCut, '')
+    .replace(/\s+(UL\.?|ul\.)\s.*$/i, '')
     .replace(/\s+/g, ' ')
     .trim()
 
@@ -89,7 +100,11 @@ export default function FinancingPage() {
     void load()
   }, [load])
 
-  const post = (body: Record<string, unknown>) => api<{ ok: boolean; id?: string; pinned?: number }>(URL, { method: 'POST', body: JSON.stringify({ company_id: cid, ...body }) })
+  const post = (body: Record<string, unknown>) =>
+    api<{ ok: boolean; id?: string; pinned?: number }>(URL, {
+      method: 'POST',
+      body: JSON.stringify({ company_id: cid, ...body }),
+    })
   const run = async (key: string, fn: () => Promise<unknown>, msg = FIN_T.saved) => {
     setBusy(key)
     try {
@@ -104,7 +119,10 @@ export default function FinancingPage() {
   }
 
   // Podpowiedzi „przypnij do istniejącego wpisu”, pogrupowane
-  const ready = useMemo(() => (data?.unpinned ?? []).filter(t => t.suggestion?.financing_id && t.suggestion.confident), [data])
+  const ready = useMemo(
+    () => (data?.unpinned ?? []).filter(t => t.suggestion?.financing_id && t.suggestion.confident),
+    [data],
+  )
 
   const newFromTx = (txs: UnpinnedTx[]) => {
     const first = txs[0]
@@ -169,7 +187,8 @@ export default function FinancingPage() {
       'suggested',
       async () => {
         const by = new Map<string, string[]>()
-        for (const t of ready) by.set(t.suggestion!.financing_id!, [...(by.get(t.suggestion!.financing_id!) ?? []), t.id])
+        for (const t of ready)
+          by.set(t.suggestion!.financing_id!, [...(by.get(t.suggestion!.financing_id!) ?? []), t.id])
         for (const [id, txIds] of by) await post({ action: 'pin', id, tx_ids: txIds })
       },
       FIN_T.pinnedSuggested,
@@ -186,11 +205,20 @@ export default function FinancingPage() {
           method: 'POST',
           body: JSON.stringify({ company_id: cid, action: 'prepare', id, file_name: file.name, size: file.size }),
         })
-        const { error: e } = await (await browserSupabase())
-          .storage.from('invoice-attachments')
+        const { error: e } = await (
+          await browserSupabase()
+        ).storage
+          .from('invoice-attachments')
           .uploadToSignedUrl(prep.path, prep.token, file, { contentType: file.type || 'application/pdf' })
         if (e) throw new Error(FIN_T.errUpload(e.message))
-        await post({ action: 'add_file', id, path: prep.path, file_name: file.name, mime_type: file.type || 'application/pdf', size: file.size })
+        await post({
+          action: 'add_file',
+          id,
+          path: prep.path,
+          file_name: file.name,
+          mime_type: file.type || 'application/pdf',
+          size: file.size,
+        })
       },
       FIN_T.fileAdded,
     )
@@ -212,15 +240,23 @@ export default function FinancingPage() {
       <BankPageTabs />
       <div className="flex flex-wrap items-center gap-3">
         <h1 className="text-2xl font-semibold">
-          {FIN_T.title}{' '}
-          <InfoTip icon="help">{FIN_T.help(MAX_FINANCING_FILES)}</InfoTip>
+          Pożyczki i użyczenia{' '}
+          <InfoTip icon="help">
+            Pieniądze, które wpłynęły na rachunek, a nie są zapłatą od klienta: pożyczki od firm, użyczenia od
+            udziałowców i właściciela, wpłaty własne, dopłaty do kapitału. Do każdego wpisu dodasz do{' '}
+            {MAX_FINANCING_FILES} plików umów i przypniesz wpływy oraz spłaty z wyciągu – program pokaże, ile jeszcze
+            trzeba oddać. Przypięte operacje znikają z „Do rozliczenia” w Wyciągach. To nie jest kasa (gotówka) –
+            pożyczka przelewem jest w banku.
+          </InfoTip>
         </h1>
         <Button className="ml-auto" onClick={() => setForm(emptyForm())}>
           <Plus className="mr-1 h-4 w-4" /> {FIN_T.add}
         </Button>
       </div>
 
-      {error && <p className="rounded-md border border-destructive/40 bg-destructive/5 p-3 text-sm text-destructive">{error}</p>}
+      {error && (
+        <p className="rounded-md border border-destructive/40 bg-destructive/5 p-3 text-sm text-destructive">{error}</p>
+      )}
       {!data && !error && (
         <div className="flex justify-center p-8">
           <Loader2 className="h-5 w-5 animate-spin" />
@@ -246,7 +282,8 @@ export default function FinancingPage() {
 
           {data.items.length === 0 && (
             <p className="rounded-md border border-dashed p-4 text-sm text-muted-foreground">
-              {FIN_T.empty}
+              Rejestr jest pusty. Kliknij „Dodaj pożyczkę / użyczenie” albo zaznacz wpływy poniżej i wybierz „Nowy wpis
+              z zaznaczonych”.
             </p>
           )}
 
@@ -268,7 +305,8 @@ export default function FinancingPage() {
                       title={FIN_T.del}
                       disabled={busy === `del:${f.id}`}
                       onClick={() => {
-                        if (window.confirm(FIN_T.delConfirm)) void run(`del:${f.id}`, () => post({ action: 'delete', id: f.id }), FIN_T.deleted)
+                        if (window.confirm(FIN_T.delConfirm))
+                          void run(`del:${f.id}`, () => post({ action: 'delete', id: f.id }), FIN_T.deleted)
                       }}
                     >
                       <Trash2 className="h-4 w-4" />
@@ -285,10 +323,17 @@ export default function FinancingPage() {
                     {FIN_T.repaid}: <b className="tabular-nums">{money(f.repaid, f.currency)}</b>
                   </span>
                   <span>
-                    {FIN_T.outstanding}: <b className={`tabular-nums ${f.outstanding > 0 ? 'text-amber-700' : 'text-emerald-700'}`}>{money(f.outstanding, f.currency)}</b>
+                    {FIN_T.outstanding}:{' '}
+                    <b className={`tabular-nums ${f.outstanding > 0 ? 'text-amber-700' : 'text-emerald-700'}`}>
+                      {money(f.outstanding, f.currency)}
+                    </b>
                   </span>
-                  {f.agreed_amount !== null && <span className="text-muted-foreground">{FIN_T.agreed(money(f.agreed_amount))}</span>}
-                  {f.interest_rate !== null && <span className="text-muted-foreground">{FIN_T.interest(f.interest_rate)}</span>}
+                  {f.agreed_amount !== null && (
+                    <span className="text-muted-foreground">{FIN_T.agreed(money(f.agreed_amount))}</span>
+                  )}
+                  {f.interest_rate !== null && (
+                    <span className="text-muted-foreground">{FIN_T.interest(f.interest_rate)}</span>
+                  )}
                   {f.repay_date && <span className="text-muted-foreground">{FIN_T.repayBy(day(f.repay_date))}</span>}
                 </div>
                 {f.notes && <p className="text-muted-foreground">{f.notes}</p>}
@@ -299,7 +344,11 @@ export default function FinancingPage() {
                   </span>
                   {f.files.map(x => (
                     <span key={x.id} className="inline-flex items-center gap-1 rounded border px-2 py-0.5">
-                      <button type="button" className="inline-flex items-center gap-1 hover:underline" onClick={() => openFile(x.id)}>
+                      <button
+                        type="button"
+                        className="inline-flex items-center gap-1 hover:underline"
+                        onClick={() => openFile(x.id)}
+                      >
                         <Paperclip className="h-3.5 w-3.5" /> {x.file_name}
                       </button>
                       <button
@@ -307,7 +356,12 @@ export default function FinancingPage() {
                         title={FIN_T.removeFile}
                         className="text-muted-foreground hover:text-destructive"
                         onClick={() => {
-                          if (window.confirm(FIN_T.removeFileConfirm)) void run(`rmf:${x.id}`, () => post({ action: 'remove_file', file_id: x.id }), FIN_T.fileRemoved)
+                          if (window.confirm(FIN_T.removeFileConfirm))
+                            void run(
+                              `rmf:${x.id}`,
+                              () => post({ action: 'remove_file', file_id: x.id }),
+                              FIN_T.fileRemoved,
+                            )
                         }}
                       >
                         <Trash2 className="h-3.5 w-3.5" />
@@ -324,7 +378,12 @@ export default function FinancingPage() {
                         fileInput.current?.click()
                       }}
                     >
-                      {busy === `file:${f.id}` ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <Upload className="mr-1 h-4 w-4" />} {FIN_T.addFile}
+                      {busy === `file:${f.id}` ? (
+                        <Loader2 className="mr-1 h-4 w-4 animate-spin" />
+                      ) : (
+                        <Upload className="mr-1 h-4 w-4" />
+                      )}{' '}
+                      {FIN_T.addFile}
                     </Button>
                   )}
                 </div>
@@ -339,8 +398,18 @@ export default function FinancingPage() {
                           {t.amount > 0 ? '+' : ''}
                           {money(t.amount, t.currency ?? FIN_CURRENCY)}
                         </span>
-                        <span className="w-20 text-xs text-muted-foreground">{t.amount > 0 ? FIN_T.txReceived : FIN_T.txRepay}</span>
-                        <Button size="sm" variant="ghost" title={FIN_T.unpin} disabled={busy === `un:${t.id}`} onClick={() => run(`un:${t.id}`, () => post({ action: 'unpin', tx_id: t.id }), FIN_T.unpinned)}>
+                        <span className="w-20 text-xs text-muted-foreground">
+                          {t.amount > 0 ? FIN_T.txReceived : FIN_T.txRepay}
+                        </span>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          title={FIN_T.unpin}
+                          disabled={busy === `un:${t.id}`}
+                          onClick={() =>
+                            run(`un:${t.id}`, () => post({ action: 'unpin', tx_id: t.id }), FIN_T.unpinned)
+                          }
+                        >
                           <Unlink className="h-4 w-4" />
                         </Button>
                       </div>
@@ -356,10 +425,20 @@ export default function FinancingPage() {
           <Card>
             <CardHeader className="pb-2">
               <CardTitle className="flex flex-wrap items-center gap-2 text-base">
-                {FIN_T.unpinnedTitle(data.unpinned.length)} <InfoTip>{FIN_T.unpinnedHelp}</InfoTip>
+                Nieprzypięte wpływy ({data.unpinned.length}){' '}
+                <InfoTip>
+                  Wpływy z wyciągu, które nie są rozliczone z fakturą ani z niczym innym (bez przelewów między
+                  rachunkami firmy), oraz wydatki do osób z rejestru (spłaty). Zaznacz je i przypnij do pożyczki, albo
+                  utwórz z nich nowy wpis. Zapłaty od klientów rozliczysz w „Wyciągi bankowe”.
+                </InfoTip>
                 {ready.length > 0 && (
                   <Button size="sm" className="ml-auto" disabled={busy === 'suggested'} onClick={pinSuggested}>
-                    {busy === 'suggested' ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <Link2 className="mr-1 h-4 w-4" />} {FIN_T.pinSuggested(ready.length)}
+                    {busy === 'suggested' ? (
+                      <Loader2 className="mr-1 h-4 w-4 animate-spin" />
+                    ) : (
+                      <Link2 className="mr-1 h-4 w-4" />
+                    )}{' '}
+                    {FIN_T.pinSuggested(ready.length)}
                   </Button>
                 )}
               </CardTitle>
@@ -385,12 +464,20 @@ export default function FinancingPage() {
                       </SelectContent>
                     </Select>
                     <Button size="sm" variant="outline" disabled={!picked.size || busy === 'pin'} onClick={pinPicked}>
-                      {busy === 'pin' ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <Link2 className="mr-1 h-4 w-4" />} {FIN_T.pin}
+                      {busy === 'pin' ? (
+                        <Loader2 className="mr-1 h-4 w-4 animate-spin" />
+                      ) : (
+                        <Link2 className="mr-1 h-4 w-4" />
+                      )}{' '}
+                      {FIN_T.pin}
                     </Button>
                   </div>
                   <div className="divide-y rounded-md border">
                     {data.unpinned.map(t => (
-                      <label key={t.id} className="flex cursor-pointer flex-wrap items-center gap-3 px-3 py-2 hover:bg-muted/40">
+                      <label
+                        key={t.id}
+                        className="flex cursor-pointer flex-wrap items-center gap-3 px-3 py-2 hover:bg-muted/40"
+                      >
                         <Checkbox
                           checked={picked.has(t.id)}
                           onCheckedChange={v => {
@@ -407,7 +494,9 @@ export default function FinancingPage() {
                         </span>
                         {t.suggestion && (
                           <Badge variant="secondary" title={t.suggestion.reason}>
-                            {t.suggestion.financing_id ? `→ ${t.suggestion.lender_name}` : FIN_T.looksLike(kindLabel(t.suggestion.kind).toLowerCase())}
+                            {t.suggestion.financing_id
+                              ? `→ ${t.suggestion.lender_name}`
+                              : FIN_T.looksLike(kindLabel(t.suggestion.kind).toLowerCase())}
                           </Badge>
                         )}
                         <span className={`tabular-nums ${t.amount > 0 ? 'text-emerald-700' : 'text-destructive'}`}>
@@ -446,7 +535,7 @@ export default function FinancingPage() {
               <div className="space-y-1">
                 <Label>{FIN_T.fKind}</Label>
                 <Select value={form.kind} onValueChange={v => setForm({ ...form, kind: v as FinancingKind })}>
-                  <SelectTrigger>
+                  <SelectTrigger aria-label="Rodzaj">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -460,8 +549,11 @@ export default function FinancingPage() {
               </div>
               <div className="space-y-1">
                 <Label>{FIN_T.fFrom}</Label>
-                <Select value={form.lender_type} onValueChange={v => setForm({ ...form, lender_type: v as LenderType })}>
-                  <SelectTrigger>
+                <Select
+                  value={form.lender_type}
+                  onValueChange={v => setForm({ ...form, lender_type: v as LenderType })}
+                >
+                  <SelectTrigger aria-label="Od kogo">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -475,38 +567,81 @@ export default function FinancingPage() {
               </div>
               <div className="space-y-1 sm:col-span-2">
                 <Label>{FIN_T.fName}</Label>
-                <Input value={form.lender_name} onChange={e => setForm({ ...form, lender_name: e.target.value })} />
+                <Input
+                  aria-label={FIN_T.fName}
+                  value={form.lender_name}
+                  onChange={e => setForm({ ...form, lender_name: e.target.value })}
+                />
               </div>
               <div className="space-y-1">
                 <Label>{FIN_T.fNip}</Label>
-                <Input value={form.lender_nip} onChange={e => setForm({ ...form, lender_nip: e.target.value })} />
+                <Input
+                  aria-label={FIN_T.fNip}
+                  value={form.lender_nip}
+                  onChange={e => setForm({ ...form, lender_nip: e.target.value })}
+                />
               </div>
               <div className="space-y-1">
                 <Label>{FIN_T.fHint}</Label>
-                <Input value={form.match_hint} placeholder={FIN_T.fHintPh} onChange={e => setForm({ ...form, match_hint: e.target.value })} />
+                <Input
+                  aria-label="Słowo w tytule przelewu (opcjonalnie)"
+                  value={form.match_hint}
+                  placeholder={FIN_T.fHintPh}
+                  onChange={e => setForm({ ...form, match_hint: e.target.value })}
+                />
               </div>
               <div className="space-y-1">
                 <Label>{FIN_T.fAgreed}</Label>
-                <Input inputMode="decimal" value={form.agreed_amount} onChange={e => setForm({ ...form, agreed_amount: e.target.value })} />
+                <Input
+                  aria-label="Kwota z umowy (грн)"
+                  inputMode="decimal"
+                  value={form.agreed_amount}
+                  onChange={e => setForm({ ...form, agreed_amount: e.target.value })}
+                />
               </div>
               <div className="space-y-1">
                 <Label>{FIN_T.fRate}</Label>
-                <Input inputMode="decimal" value={form.interest_rate} placeholder={FIN_T.fRatePh} onChange={e => setForm({ ...form, interest_rate: e.target.value })} />
+                <Input
+                  aria-label="Oprocentowanie (% rocznie)"
+                  inputMode="decimal"
+                  value={form.interest_rate}
+                  placeholder={FIN_T.fRatePh}
+                  onChange={e => setForm({ ...form, interest_rate: e.target.value })}
+                />
               </div>
               <div className="space-y-1">
                 <Label>{FIN_T.fStart}</Label>
-                <Input type="date" value={form.start_date} onChange={e => setForm({ ...form, start_date: e.target.value })} />
+                <Input
+                  aria-label="Data umowy"
+                  type="date"
+                  value={form.start_date}
+                  onChange={e => setForm({ ...form, start_date: e.target.value })}
+                />
               </div>
               <div className="space-y-1">
                 <Label>{FIN_T.fRepay}</Label>
-                <Input type="date" value={form.repay_date} onChange={e => setForm({ ...form, repay_date: e.target.value })} />
+                <Input
+                  aria-label="Termin spłaty"
+                  type="date"
+                  value={form.repay_date}
+                  onChange={e => setForm({ ...form, repay_date: e.target.value })}
+                />
               </div>
               <div className="space-y-1 sm:col-span-2">
                 <Label>{FIN_T.fNotes}</Label>
-                <Textarea rows={2} value={form.notes} onChange={e => setForm({ ...form, notes: e.target.value })} />
+                <Textarea
+                  aria-label={FIN_T.fNotes}
+                  rows={2}
+                  value={form.notes}
+                  onChange={e => setForm({ ...form, notes: e.target.value })}
+                />
               </div>
-              {form.tx_ids.length > 0 && <p className="text-sm text-muted-foreground sm:col-span-2">{FIN_T.willPin(form.tx_ids.length)}</p>}
-              {!form.id && <p className="text-xs text-muted-foreground sm:col-span-2">{FIN_T.filesLater(MAX_FINANCING_FILES)}</p>}
+              {form.tx_ids.length > 0 && (
+                <p className="text-sm text-muted-foreground sm:col-span-2">{FIN_T.willPin(form.tx_ids.length)}</p>
+              )}
+              {!form.id && (
+                <p className="text-xs text-muted-foreground sm:col-span-2">{FIN_T.filesLater(MAX_FINANCING_FILES)}</p>
+              )}
             </div>
           )}
           <DialogFooter>

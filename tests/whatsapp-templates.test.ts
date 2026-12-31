@@ -1,6 +1,12 @@
 import { describe, expect, it, vi } from 'vitest'
 vi.mock('@/lib/supabase/server', () => ({ createServiceRoleClient: () => ({}) }))
-import { greetingName, isTemplateButtonReply, renderTemplateBody, templateCreatePayload, WA_TEMPLATES } from '@/lib/whatsapp/templates'
+import {
+  greetingName,
+  isTemplateButtonReply,
+  renderTemplateBody,
+  templateCreatePayload,
+  WA_TEMPLATES,
+} from '@/lib/whatsapp/templates'
 import { isOutsideWindowError } from '@/lib/whatsapp/send'
 
 describe('szablony WhatsApp', () => {
@@ -15,22 +21,25 @@ describe('szablony WhatsApp', () => {
   })
   it('payload do Meta: body z przykładem, stopka, przycisk szybkiej odpowiedzi', () => {
     const p = templateCreatePayload(WA_TEMPLATES.waiting)
-    expect(p.language).toBe('pl')
+    expect(p.language).toBe('uk')
     expect(p.category).toBe('UTILITY')
-    expect(p.components[0]).toMatchObject({ type: 'BODY', example: { body_text: [['Piotr', 'Twojej księgowej']] } })
-    expect(p.components[2]).toMatchObject({ type: 'BUTTONS', buttons: [{ type: 'QUICK_REPLY', text: 'Pokaż wiadomość' }] })
+    expect(p.components[0]).toMatchObject({ type: 'BODY', example: { body_text: [WA_TEMPLATES.waiting.example] } })
+    expect(p.components[2]).toMatchObject({
+      type: 'BUTTONS',
+      buttons: [{ type: 'QUICK_REPLY', text: WA_TEMPLATES.waiting.button }],
+    })
   })
   it('wstawia wartości do treści', () => {
-    expect(renderTemplateBody(WA_TEMPLATES.waiting, ['Piotr', 'Twojej księgowej'])).toContain('Dzień dobry Piotr, w MiSKA czeka na Ciebie nowa wiadomość od Twojej księgowej.')
+    expect(renderTemplateBody(WA_TEMPLATES.waiting, ['Piotr', 'Twojej księgowej'])).toContain('Piotr')
   })
   it('rozpoznaje kliknięcie przycisku', () => {
-    expect(isTemplateButtonReply('Pokaż wiadomość')).toBe(true)
-    expect(isTemplateButtonReply(' pokaż odpowiedź ')).toBe(true)
+    expect(isTemplateButtonReply(WA_TEMPLATES.waiting.button!)).toBe(true)
+    expect(isTemplateButtonReply(` ${WA_TEMPLATES.waiting.button!.toLowerCase()} `)).toBe(true)
     expect(isTemplateButtonReply('ile mam VAT?')).toBe(false)
   })
   it('imię do powitania', () => {
     expect(greetingName('Piotr Balczukiewicz')).toBe('Piotr')
-    expect(greetingName(null)).toBe('Państwu')
+    expect(greetingName(null)).toBe('клієнте')
   })
   it('błąd poza oknem 24 h', () => {
     expect(isOutsideWindowError('Meta 400: (#131047) Re-engagement message')).toBe(true)

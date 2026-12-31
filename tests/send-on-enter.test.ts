@@ -1,7 +1,16 @@
 import { describe, it, expect } from 'vitest'
 import { isSendEnter } from '@/lib/send-on-enter'
 
-const k = (o: Partial<{ key: string; shiftKey: boolean; altKey: boolean; ctrlKey: boolean; metaKey: boolean; composing: boolean }>) => ({
+const k = (
+  o: Partial<{
+    key: string
+    shiftKey: boolean
+    altKey: boolean
+    ctrlKey: boolean
+    metaKey: boolean
+    composing: boolean
+  }>,
+) => ({
   key: o.key ?? 'Enter',
   shiftKey: !!o.shiftKey,
   altKey: !!o.altKey,

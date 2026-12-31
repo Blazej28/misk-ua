@@ -1,6 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getSessionUser } from '@/lib/session'
-import { acceptOffer, acceptableCompanies, loadOfferByToken, offerExpired, suggestedCompany } from '@/lib/invoicing/writer-offers'
+import {
+  acceptOffer,
+  acceptableCompanies,
+  loadOfferByToken,
+  offerExpired,
+  suggestedCompany,
+} from '@/lib/invoicing/writer-offers'
 import { WO_T } from '@/lib/invoicing/writer-offer-texts'
 
 export const dynamic = 'force-dynamic'
@@ -14,7 +20,8 @@ const noStore = { 'Cache-Control': 'no-store' }
 export async function GET(_request: NextRequest, { params }: { params: Promise<{ token: string }> }) {
   const { token } = await params
   const o = await loadOfferByToken(token)
-  if (!o || o.status !== 'pending') return NextResponse.json({ error: WO_T.notFound }, { status: 404, headers: noStore })
+  if (!o || o.status !== 'pending')
+    return NextResponse.json({ error: WO_T.notFound }, { status: 404, headers: noStore })
   if (offerExpired(o)) return NextResponse.json({ error: WO_T.expired }, { status: 410, headers: noStore })
   const user = await getSessionUser()
   const companies = user ? await acceptableCompanies(user.id, o.from_company_id) : []

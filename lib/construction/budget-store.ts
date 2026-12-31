@@ -6,12 +6,20 @@ import type { AlertItem, ProjectMoney } from './core'
  * Przed migracją: brak przypięć (available = false), stan ostrzeżeń się nie zapisuje.
  */
 export const isMissingConstruction = (msg?: string | null) =>
-  !!msg && /project_budget_assignments|project_diary_entries|project_budget_alerts/.test(msg) && /does not exist|schema cache|Could not find/i.test(msg)
+  !!msg &&
+  /project_budget_assignments|project_diary_entries|project_budget_alerts/.test(msg) &&
+  /does not exist|schema cache|Could not find/i.test(msg)
 
 export async function loadAssignments(projectId: string): Promise<{ map: Map<string, string>; available: boolean }> {
-  const { data, error } = await createServiceRoleClient().from('project_budget_assignments').select('cost_key, line_id').eq('project_id', projectId)
+  const { data, error } = await createServiceRoleClient()
+    .from('project_budget_assignments')
+    .select('cost_key, line_id')
+    .eq('project_id', projectId)
   if (error) return { map: new Map(), available: false }
-  return { map: new Map(((data ?? []) as { cost_key: string; line_id: string }[]).map(r => [r.cost_key, r.line_id])), available: true }
+  return {
+    map: new Map(((data ?? []) as { cost_key: string; line_id: string }[]).map(r => [r.cost_key, r.line_id])),
+    available: true,
+  }
 }
 
 export interface AlertState {
@@ -25,7 +33,10 @@ export interface AlertState {
 
 export async function loadAlertStates(projectIds: string[]): Promise<Map<string, AlertState>> {
   if (!projectIds.length) return new Map()
-  const { data, error } = await createServiceRoleClient().from('project_budget_alerts').select('project_id, state').in('project_id', projectIds)
+  const { data, error } = await createServiceRoleClient()
+    .from('project_budget_alerts')
+    .select('project_id, state')
+    .in('project_id', projectIds)
   if (error) return new Map()
   return new Map(((data ?? []) as { project_id: string; state: AlertState }[]).map(r => [r.project_id, r.state]))
 }
@@ -49,12 +60,23 @@ export async function saveAlertState(
     notified: notified ?? (prev?.notified ?? []).filter(k => keys.includes(k)),
   }
   // Bez zmian w ostrzeżeniach i liczbach – nie zapisujemy przy każdym otwarciu karty
-  if (prev && !notified && prev.keys?.join('|') === keys.join('|') && JSON.stringify(prev.figures) === JSON.stringify(figures) && (prev.notified ?? []).every(k => keys.includes(k))) return prev
+  if (
+    prev &&
+    !notified &&
+    prev.keys?.join('|') === keys.join('|') &&
+    JSON.stringify(prev.figures) === JSON.stringify(figures) &&
+    (prev.notified ?? []).every(k => keys.includes(k))
+  )
+    return prev
   const { error } = await db
     .from('project_budget_alerts')
-    .upsert({ project_id: project.id, company_id: project.company_id, state, updated_at: state.at }, { onConflict: 'project_id' })
+    .upsert(
+      { project_id: project.id, company_id: project.company_id, state, updated_at: state.at },
+      { onConflict: 'project_id' },
+    )
   if (error) {
-    if (!isMissingConstruction(error.message) && !/does not exist/i.test(error.message)) console.error('[construction] stan ostrzeżeń:', error.message)
+    if (!isMissingConstruction(error.message) && !/does not exist/i.test(error.message))
+      console.error('[construction] stan ostrzeżeń:', error.message)
     return null
   }
   return state

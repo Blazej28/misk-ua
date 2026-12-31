@@ -1,3 +1,4 @@
+import { apiError } from '@/lib/http/api-errors'
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { forbidden, getTeamAccess } from '@/lib/team-server'
@@ -5,7 +6,7 @@ import { grantError } from '@/lib/team-guard'
 import { accessToSave, isAssignableRole, isTeamRole, type Permission } from '@/lib/team'
 import { removeSharedByAccountant } from '@/lib/accountant-share'
 import { logAccessEvent, personOf } from '@/lib/access-history'
-import { safeErrorText } from '@/lib/security/safe-error'
+import { safeErrorStatus, safeErrorText } from '@/lib/security/safe-error'
 import { customRoleGrant } from '@/lib/team-roles'
 import { getCustomRole, syncMemberCustomRole } from '@/lib/team-roles-server'
 import { RT } from '@/lib/team-roles-texts'
@@ -30,6 +31,23 @@ async function ownerCount(companyId: string) {
   return count ?? 0
 }
 
+const NO_OWNER_LEFT = 'Firma musi mieć co najmniej jednego właściciela'
+
+/**
+ * Sprawdzenie po zapisie: dwóch Właścicieli odbierających sobie nawzajem dostęp w tej samej chwili przechodziło
+ * oba sprawdzenia „co najmniej jeden właściciel” (każde liczyło 2) – firma zostawała bez Właściciela (test).
+ * Gdy po naszym zapisie nie ma już Właściciela, cofamy własny zapis. Cofają oba żądania, które to zobaczą, więc
+ * w każdej kolejności zostaje co najmniej jeden Właściciel.
+ */
+async function noOwnerLeft(companyId: string) {
+  const { count, error } = await createServiceRoleClient()
+    .from('company_users')
+    .select('id', { count: 'exact', head: true })
+    .eq('company_id', companyId)
+    .eq('role', 'company_owner')
+  return !error && (count ?? 0) === 0
+}
+
 /** PATCH /api/team/members/[id] { role, permissions } → zmienia rolę i uprawnienia członka. */
 export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
@@ -37,13 +55,15 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   try {
     body = await request.json()
   } catch {
-    return NextResponse.json({ success: false, error: 'Nieprawidłowe żądanie' }, { status: 400 })
+    return apiError(400, 'invalid_request')
   }
   const member = await loadMember(id)
-  if (!member) return NextResponse.json({ success: false, error: 'Nie znaleziono osoby' }, { status: 404 })
+  if (!member) return apiError(404, 'person_not_found')
   const { access, error } = await getTeamAccess(member.company_id)
   if (error) return error
   if (!access.canManage) return forbidden()
+  if (access.chiefOnly && member.role !== 'accountant')
+    return forbidden('Główna księgowa zarządza tylko dostępem księgowych')
 
   // Własna rola firmy („Role w firmie”): rola bazowa i uprawnienia biorą się z roli
   const pickedRole =
@@ -58,8 +78,10 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   const isOwnerActor = access.isSuperAdmin || access.membership?.role === 'company_owner'
   // Własne uprawnienia: tylko Właściciel i tylko w swoich dodatkowych rolach (np. Księgowa) – bez zmiany roli
   if (member.user_id === access.user.id && !access.isSuperAdmin) {
-    if (!isOwnerActor || member.role === 'company_owner') return forbidden('Swoje uprawnienia może zmienić tylko właściciel firmy')
-    if (body.role && body.role !== member.role) return forbidden('Własnej roli nie można zmienić – usuń ją albo dodaj nową')
+    if (!isOwnerActor || member.role === 'company_owner')
+      return forbidden('Swoje uprawnienia może zmienić tylko właściciel firmy')
+    if (body.role && body.role !== member.role)
+      return forbidden('Własnej roli nie można zmienić – usuń ją albo dodaj nową')
   }
   const role = body.role ?? member.role
   if (!isTeamRole(role)) return NextResponse.json({ success: false, error: 'Nieznana rola' }, { status: 400 })
@@ -86,7 +108,18 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     .from('company_users')
     .update({ role, permissions: role === 'company_owner' ? null : permissions })
     .eq('id', id)
-  if (upErr) return NextResponse.json({ success: false, error: safeErrorText(upErr?.message) }, { status: 500 })
+  if (upErr)
+    return NextResponse.json(
+      { success: false, error: safeErrorText(upErr?.message) },
+      { status: safeErrorStatus(upErr?.message) },
+    )
+  if (member.role === 'company_owner' && role !== 'company_owner' && (await noOwnerLeft(member.company_id))) {
+    await supabase
+      .from('company_users')
+      .update({ role: member.role, permissions: member.permissions ?? null })
+      .eq('id', id)
+    return NextResponse.json({ success: false, error: NO_OWNER_LEFT }, { status: 409 })
+  }
   const newPerms = role === 'company_owner' ? null : permissions
   await syncMemberCustomRole(id, member.company_id, body.custom_role_id, pickedRole, role, newPerms)
   const before = [...((member.permissions as string[] | null) ?? [])].sort()
@@ -109,10 +142,12 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
 export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
   const member = await loadMember(id)
-  if (!member) return NextResponse.json({ success: false, error: 'Nie znaleziono osoby' }, { status: 404 })
+  if (!member) return apiError(404, 'person_not_found')
   const { access, error } = await getTeamAccess(member.company_id)
   if (error) return error
   if (!access.canManage) return forbidden()
+  if (access.chiefOnly && member.role !== 'accountant')
+    return forbidden('Główna księgowa zarządza tylko dostępem księgowych')
 
   if (member.user_id === access.user.id) {
     return NextResponse.json({ success: false, error: 'Nie możesz odebrać dostępu samemu sobie' }, { status: 400 })
@@ -132,8 +167,16 @@ export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ 
   }
 
   const supabase = createServiceRoleClient()
-  const { error: delErr } = await supabase.from('company_users').delete().eq('id', id)
-  if (delErr) return NextResponse.json({ success: false, error: safeErrorText(delErr?.message) }, { status: 500 })
+  const { data: removed, error: delErr } = await supabase.from('company_users').delete().eq('id', id).select('*')
+  if (delErr)
+    return NextResponse.json(
+      { success: false, error: safeErrorText(delErr?.message) },
+      { status: safeErrorStatus(delErr?.message) },
+    )
+  if (member.role === 'company_owner' && (await noOwnerLeft(member.company_id))) {
+    if (removed?.length) await supabase.from('company_users').insert(removed)
+    return NextResponse.json({ success: false, error: NO_OWNER_LEFT }, { status: 409 })
+  }
   await logAccessEvent({
     companyId: member.company_id,
     action: 'removed',

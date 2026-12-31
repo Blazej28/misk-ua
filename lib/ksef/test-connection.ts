@@ -1,3 +1,5 @@
+import { readChecked, readLogged } from '@/lib/supabase/checked'
+import { ksefEnvironment } from '@/lib/ksef/environment'
 import { KSEF_ENTITY_TARGET } from '@/lib/ksef/grant-target'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { createKsefClient } from '@/lib/ksef/ksef-client'
@@ -12,13 +14,10 @@ export async function testKsefConnection(company_id: string): Promise<{ status?:
   const supabase = createServiceRoleClient()
 
   // Get company NIP
-  const { data: company } = await supabase
-    .from('companies')
-    .select('nip, name')
-    .eq('id', company_id)
-    .single()
+  const { data: company } = await readChecked(
+    supabase.from('companies').select('nip, name').eq('id', company_id).single(),
+  )
 
-  console.log('[KSeF] test_connection NIP:', company?.nip, 'company_id:', company_id)
   if (!company?.nip) {
     return { status: 400, body: { success: false, message: 'Firma nie ma NIP w bazie danych' } }
   }
@@ -26,7 +25,7 @@ export async function testKsefConnection(company_id: string): Promise<{ status?:
   const client = createKsefClient({
     companyId: company_id,
     nip: company.nip,
-    environment: 'production',
+    environment: ksefEnvironment(),
     authMethod: 'certificate',
     canReceiveInvoices: true,
     canSendInvoices: true,
@@ -36,7 +35,7 @@ export async function testKsefConnection(company_id: string): Promise<{ status?:
     company_id,
     nip: company.nip,
     enabled: true,
-    environment: 'production' as const,
+    environment: ksefEnvironment(),
     auth_method: 'certificate' as const,
     last_verified_at: new Date().toISOString(),
     last_connection_test_at: new Date().toISOString(),
@@ -45,14 +44,9 @@ export async function testKsefConnection(company_id: string): Promise<{ status?:
   try {
     // ALWAYS do full XAdES auth — this is the only reliable way to check current state
     // This detects: cert expired, permissions removed, permissions changed
-    console.log('[KSeF] test_connection: full XAdES auth for NIP:', company.nip)
     const tokens = await client.authenticateXades(company.nip)
 
     // Auth + permission probe succeeded
-    console.log('[KSeF] Result:', {
-      canReceive: tokens.canReceiveInvoices,
-      canSend: tokens.canSendInvoices,
-    })
 
     // Determine connection_status based on actual permissions
     let connectionStatus: string
@@ -81,16 +75,20 @@ export async function testKsefConnection(company_id: string): Promise<{ status?:
       .from('ksef_integrations')
       .upsert(sealKsefTokens(saveData), { onConflict: 'company_id' })
       // Do przeglądarki bez tokenów KSeF
-      .select('id, company_id, nip, enabled, environment, auth_method, can_receive_invoices, can_send_invoices, connection_status, last_verified_at, last_sync_at, last_error, created_at, updated_at, sync_subject_types, sync_start_date')
+      .select(
+        'id, company_id, nip, enabled, environment, auth_method, can_receive_invoices, can_send_invoices, connection_status, last_verified_at, last_sync_at, last_error, created_at, updated_at, sync_subject_types, sync_start_date',
+      )
       .single()
 
     if (saveError) {
       console.error('[KSeF] Save failed:', saveError)
-      return { body: {
-        success: false,
-        message: `Połączenie OK ale błąd zapisu: ${saveError.message}`,
-        hint: saveError.hint,
-      } }
+      return {
+        body: {
+          success: false,
+          message: `Połączenie OK ale błąd zapisu: ${saveError.message}`,
+          hint: saveError.hint,
+        },
+      }
     }
 
     // Return with clear message about permissions
@@ -101,21 +99,27 @@ export async function testKsefConnection(company_id: string): Promise<{ status?:
     // Którym certyfikatem weszliśmy (okres przejściowy V-Task / PESEL)
     const via = tokens.credentialOwner
       ? ` (${tokens.credential === 'company_token' ? 'token firmy' : 'certyfikat księgowej'}: ${tokens.credentialOwner})`
-      : tokens.credential === 'company_token' ? ' (token firmy)'
-      : tokens.credential === 'entity' ? ` (dostęp podmiotu${KSEF_ENTITY_TARGET.name ? ` ${KSEF_ENTITY_TARGET.name}` : ''})`
-      : tokens.credential === 'personal' ? ' (stary dostęp osobisty)' : ''
+      : tokens.credential === 'company_token'
+        ? ' (token firmy)'
+        : tokens.credential === 'entity'
+          ? ` (dostęp podmiotu${KSEF_ENTITY_TARGET.name ? ` ${KSEF_ENTITY_TARGET.name}` : ''})`
+          : tokens.credential === 'personal'
+            ? ' (stary dostęp osobisty)'
+            : ''
 
-    return { body: {
-      success: connectionStatus === 'connected',
-      message: connectionStatus === 'connected'
-        ? `Połączono${via} — ${permissionMessage}`
-        : `Certyfikat aktywny ale brak uprawnień — ${permissionMessage}`,
-      canReceiveInvoices: tokens.canReceiveInvoices,
-      canSendInvoices: tokens.canSendInvoices,
-      credential: tokens.credential,
-      integration: saved,
-    } }
-
+    return {
+      body: {
+        success: connectionStatus === 'connected',
+        message:
+          connectionStatus === 'connected'
+            ? `Połączono${via} — ${permissionMessage}`
+            : `Certyfikat aktywny ale brak uprawnień — ${permissionMessage}`,
+        canReceiveInvoices: tokens.canReceiveInvoices,
+        canSendInvoices: tokens.canSendInvoices,
+        credential: tokens.credential,
+        integration: saved,
+      },
+    }
   } catch (authError: any) {
     console.error('[KSeF] Auth failed:', {
       message: authError.message,
@@ -149,15 +153,45 @@ export async function testKsefConnection(company_id: string): Promise<{ status?:
       userMessage = `Błąd połączenia: ${authError.message}`
     }
 
+    // Chwilowa awaria (sieć, KSeF niedostępny, 5xx): nie zmieniamy stanu połączenia ani tokenów – inaczej test
+    // w czasie awarii KSeF wyłączał firmie automatyczne pobieranie faktur (audyt architektury 20.12.2026, AR2-N08)
+    const transient =
+      authError.noPermissions !== true &&
+      authError.statusCode !== 415 &&
+      authError.noConnection !== true &&
+      authError.certInvalid !== true
+    if (transient) {
+      const { data: existing } = await readLogged(
+        supabase
+          .from('ksef_integrations')
+          .update({
+            last_connection_test_status: 'failed',
+            last_error: authError.message,
+            updated_at: new Date().toISOString(),
+          })
+          .eq('company_id', company_id)
+          .select('company_id'),
+      )
+      if (existing?.length)
+        return {
+          body: {
+            success: false,
+            message: `${userMessage}. To wygląda na chwilową awarię – połączenie z KSeF zostaje bez zmian, spróbuj za kilka minut.`,
+          },
+        }
+    }
+
     // Always save the result — even failures update the database
     const saveData = {
       ...baseRecord,
       // Clear tokens if no_permission or auth_error
-      ...(authError.noPermissions ? {} : {
-        access_token: null,
-        refresh_token: null,
-        token_valid_until: null,
-      }),
+      ...(authError.noPermissions
+        ? {}
+        : {
+            access_token: null,
+            refresh_token: null,
+            token_valid_until: null,
+          }),
       can_receive_invoices: false,
       can_send_invoices: false,
       connection_status: connectionStatus,
@@ -166,15 +200,15 @@ export async function testKsefConnection(company_id: string): Promise<{ status?:
       last_error: authError.message,
     }
 
-    await supabase
-      .from('ksef_integrations')
-      .upsert(saveData, { onConflict: 'company_id' })
+    await supabase.from('ksef_integrations').upsert(saveData, { onConflict: 'company_id' })
 
-    return { body: {
-      success: false,
-      message: userMessage,
-      noPermissions: authError.noPermissions === true,
-      certInvalid: authError.certInvalid === true,
-    } }
+    return {
+      body: {
+        success: false,
+        message: userMessage,
+        noPermissions: authError.noPermissions === true,
+        certInvalid: authError.certInvalid === true,
+      },
+    }
   }
 }

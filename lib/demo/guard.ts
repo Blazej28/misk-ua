@@ -25,34 +25,54 @@ export async function isDemoRequest(): Promise<boolean> {
 
 const norm = (v: string) => v.trim().toLowerCase()
 
-/** Czy któryś z adresów e-mail należy do konta demo. */
+/**
+ * Konto demo blokuje wysyłki na swój adres tylko wtedy, gdy adres jest jego: potwierdzony kodem z e-maila
+ * (users.demo_verified_at, migracja 336) albo techniczny adres demo przypiętego do prawdziwego konta
+ * (@demo.misk.work, lib/demo/linked.ts). Konto demo założone na cudzy, niepotwierdzony adres nie blokuje
+ * tej osobie wiadomości z prawdziwych firm (I-01, przegląd architektury).
+ */
+const LINKED_DEMO_DOMAIN = '@demo.misk.work'
+type DemoRow = { email?: string | null; demo_verified_at?: string | null }
+const blocks = (r: DemoRow) =>
+  !!r.demo_verified_at ||
+  String(r.email ?? '')
+    .toLowerCase()
+    .endsWith(LINKED_DEMO_DOMAIN)
+
+/** Konta demo pasujące do filtra; baza bez kolumny z migracji 336 – jak dawniej (każde konto demo blokuje). */
+async function demoRows(filter: (q: ReturnType<typeof demoQuery>) => ReturnType<typeof demoQuery>): Promise<DemoRow[]> {
+  const { data, error } = await filter(demoQuery('email, demo_verified_at'))
+  if (!error) return (data ?? []) as DemoRow[]
+  if (!/demo_verified_at/.test(error.message)) return []
+  const old = await filter(demoQuery('email'))
+  return ((old.data ?? []) as DemoRow[]).map(r => ({ ...r, demo_verified_at: 'legacy' }))
+}
+function demoQuery(cols: string) {
+  return createServiceRoleClient().from('users').select(cols).eq('is_demo', true)
+}
+
+/** Czy któryś z adresów e-mail należy do (potwierdzonego) konta demo. */
 export async function anyDemoEmail(emails: string[]): Promise<boolean> {
   const list = [...new Set(emails.map(norm).filter(Boolean))]
   if (!list.length) return false
   try {
-    const { data, error } = await createServiceRoleClient().from('users').select('email').eq('is_demo', true).in('email', list).limit(1)
-    if (error) return false
-    if (data && data.length) return true
+    if ((await demoRows(q => q.in('email', list).limit(20))).some(blocks)) return true
     // e-mail w bazie bywa zapisany z wielkimi literami
-    const { data: ci } = await createServiceRoleClient()
-      .from('users')
-      .select('email')
-      .eq('is_demo', true)
-      .or(list.map(e => `email.ilike.${e.replace(/[,()*%_\\]/g, '')}`).join(','))
-      .limit(1)
-    return !!ci && ci.length > 0
+    const ci = await demoRows(q =>
+      q.or(list.map(e => `email.ilike.${e.replace(/[,()*%_\\]/g, '')}`).join(',')).limit(20),
+    )
+    return ci.some(blocks)
   } catch {
     return false
   }
 }
 
-/** Czy numer telefonu należy do konta demo. */
+/** Czy numer telefonu należy do (potwierdzonego) konta demo. */
 export async function anyDemoPhone(phones: string[]): Promise<boolean> {
   const list = [...new Set(phones.map(p => p.replace(/^whatsapp:/, '').replace(/[\s()-]/g, '')).filter(Boolean))]
   if (!list.length) return false
   try {
-    const { data } = await createServiceRoleClient().from('users').select('id').eq('is_demo', true).in('phone', list).limit(1)
-    return !!data && data.length > 0
+    return (await demoRows(q => q.in('phone', list).limit(20))).some(blocks)
   } catch {
     return false
   }
@@ -62,7 +82,11 @@ export async function anyDemoPhone(phones: string[]): Promise<boolean> {
 export async function isDemoCompany(companyId: string | null | undefined): Promise<boolean> {
   if (!companyId) return false
   try {
-    const { data } = await createServiceRoleClient().from('companies').select('is_demo').eq('id', companyId).maybeSingle()
+    const { data } = await createServiceRoleClient()
+      .from('companies')
+      .select('is_demo')
+      .eq('id', companyId)
+      .maybeSingle()
     return (data as { is_demo?: boolean } | null)?.is_demo === true
   } catch {
     return false

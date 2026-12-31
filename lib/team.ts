@@ -3,10 +3,18 @@
  * Plik bez zależności serwerowych, używany i w API, i w UI.
  */
 
-import { MODULE_PARENT, moduleLabel, type ModuleKey } from '@/lib/modules'
+import { MODULE_PARENT, type ModuleKey, moduleLabel } from '@/lib/modules'
 import { isAccountantHiddenModule } from '@/lib/auth/accountant-hidden'
 
-export const TEAM_ROLES = ['company_owner', 'company_admin', 'accountant', 'hr', 'invoicer', 'viewer', 'employee'] as const
+export const TEAM_ROLES = [
+  'company_owner',
+  'company_admin',
+  'accountant',
+  'hr',
+  'invoicer',
+  'viewer',
+  'employee',
+] as const
 export type TeamRole = (typeof TEAM_ROLES)[number]
 
 /** Role, które można nadać zaproszeniem lub przy akceptacji prośby. */
@@ -39,10 +47,13 @@ export const PERMISSIONS = [
   { key: 'documents', label: 'Dodawanie faktur kosztowych i dokumentów' },
   { key: 'ksef', label: 'KSeF: pobieranie i wysyłka faktur' },
   { key: 'finance', label: 'Podatki, rozliczenia i JPK' },
+  { key: 'chief_accountant', label: 'Główna księgowa: otwiera zamknięte lata ksiąg i nadaje dostęp księgowym' },
   { key: 'fleet', label: 'Polisy, pojazdy i leasingi' },
   { key: 'bank', label: 'Rachunki bankowe i wyciągi' },
+  { key: 'bank_balance', label: 'Stan konta: salda rachunków z połączonego banku' },
   { key: 'reports', label: 'Zestawienia: wydatki, opłacalność projektów, koszty ogólne' },
   { key: 'hr', label: 'Kadry i płace' },
+  { key: 'payroll_view', label: 'Listy płac od kadr: tylko podgląd (do księgowania)' },
   { key: 'site_workers', label: 'Pracownicy na budowach: godziny, zdjęcia i dziennik budowy' },
   { key: 'cash_reports', label: 'Kasjer: dodawanie raportów z kasy fiskalnej' },
   { key: 'team', label: 'Zapraszanie osób i nadawanie uprawnień' },
@@ -53,10 +64,12 @@ export const PERMISSION_KEYS = PERMISSIONS.map(p => p.key) as Permission[]
 export const DEFAULT_PERMISSIONS: Record<TeamRole, Permission[]> = {
   company_owner: [...PERMISSION_KEYS],
   // Zestawienia domyślnie widzi tylko Właściciel; innym można je zaznaczyć ręcznie
-  company_admin: PERMISSION_KEYS.filter(p => p !== 'reports'),
+  // Salda rachunków (stan konta) domyślnie nie dla Administratora – Właściciel może je zaznaczyć w Dostępach firmy
+  company_admin: PERMISSION_KEYS.filter(p => p !== 'reports' && p !== 'chief_accountant' && p !== 'bank_balance'),
   // Księgowa nie widzi Pracowników na budowach ani innych modułów właściciela (lib/auth/accountant-hidden.ts)
-  accountant: ['invoices', 'documents', 'ksef', 'finance', 'fleet', 'bank', 'hr'],
-  // Kadry: cały moduł Kadr i godziny z budów (Pracownicy na budowach → listy obecności); audyt szablonów 10.12.2026
+  accountant: ['invoices', 'documents', 'ksef', 'finance', 'fleet', 'bank', 'bank_balance', 'hr'],
+  // Kadry: cały moduł Kadr (pracownicy, umowy, obecności, urlopy, delegacje, BHP, legalizacja, płace) i godziny
+  // z budów (Pracownicy na budowach → listy obecności)
   hr: ['hr', 'site_workers'],
   invoicer: ['invoices', 'ksef'],
   viewer: [],
@@ -91,12 +104,22 @@ export function cleanPermissions(v: unknown): Permission[] {
 }
 
 /** Uprawnienia członka: zapisane albo domyślne dla roli. Właściciel ma zawsze wszystko. */
+/** „Główna księgowa” to Księgowa z uprawnieniem chief_accountant (inne role go nie mają). */
+export function isChiefMember(role: string | null | undefined, permissions: readonly string[]): boolean {
+  return role === 'accountant' && permissions.includes('chief_accountant')
+}
+
+/** Uprawnienie głównej księgowej ma sens tylko przy roli Księgowa. */
+export function permissionsForRole(role: string, permissions: Permission[]): Permission[] {
+  return role === 'accountant' ? permissions : permissions.filter(p => p !== 'chief_accountant')
+}
+
 export function effectivePermissions(role: string, saved?: string[] | null): Permission[] {
-  if (role === 'company_owner') return [...PERMISSION_KEYS]
+  if (role === 'company_owner') return PERMISSION_KEYS.filter(p => p !== 'chief_accountant')
   if (role === OWN_ONLY_ROLE) {
     return Array.isArray(saved) ? cleanPermissions(saved).filter(p => EMPLOYEE_PERMISSIONS.includes(p)) : ['documents']
   }
-  if (Array.isArray(saved)) return cleanPermissions(saved)
+  if (Array.isArray(saved)) return permissionsForRole(role, cleanPermissions(saved))
   return isTeamRole(role) ? DEFAULT_PERMISSIONS[role] : []
 }
 
@@ -113,11 +136,23 @@ export function effectivePermissions(role: string, saved?: string[] | null): Per
  * - 'hr': Kadry
  * - 'site_workers': Pracownicy na budowach (godziny, dziennik budowy) – Właściciel i Administrator zawsze,
  *   inni tylko po zaznaczeniu w Dostępach firmy; Księgowa nigdy (moduł właściciela, lib/auth/accountant-hidden.ts)
+ * - 'timesheets': Listy godzin od brygadzistów – Kadry oraz brygadziści grup (sprawdzane na serwerze)
  * - 'team': Dostępy firmy (zespół, zaproszenia) – tylko Właściciel i Administrator
  * „Tylko podgląd” widzi całą księgowość, ale nie Kadry. Rola Kadry widzi tylko Kadry.
  * „Pracownik” widzi tylko 'documents', a w nich wyłącznie to, co sam dodał.
  */
-export type ViewArea = 'accounting' | 'invoices' | 'documents' | 'finance' | 'fleet' | 'bank' | 'reports' | 'hr' | 'team' | 'site_workers' | 'timesheets'
+export type ViewArea =
+  | 'accounting'
+  | 'invoices'
+  | 'documents'
+  | 'finance'
+  | 'fleet'
+  | 'bank'
+  | 'reports'
+  | 'hr'
+  | 'team'
+  | 'site_workers'
+  | 'timesheets'
 
 /** Zespołem firmy (Dostępy firmy) zarządzają tylko Właściciel i Administrator. */
 export function isTeamAdminRole(role: string | null | undefined): boolean {
@@ -132,8 +167,9 @@ export function canView(role: string | null | undefined, permissions: readonly s
   if (role === OWN_ONLY_ROLE) return area === 'documents' && has('documents')
   if (area === 'hr') return has('hr')
   if (area === 'reports') return has('reports')
-  if (area === 'team') return isTeamAdminRole(role) && has('team')
-  if (area === 'site_workers') return role !== 'accountant' && role !== 'accountant_admin' && (isTeamAdminRole(role) || has('site_workers'))
+  if (area === 'team') return (isTeamAdminRole(role) && has('team')) || isChiefMember(role, permissions)
+  if (area === 'site_workers')
+    return role !== 'accountant' && role !== 'accountant_admin' && (isTeamAdminRole(role) || has('site_workers'))
   if (role === 'viewer') return true
   switch (area) {
     case 'accounting':
@@ -187,26 +223,91 @@ export const PERSON_MODULES: {
 }[] = [
   { key: 'projects', label: 'Projekty, budżety i zakresy', area: 'invoices', write: 'invoices', levels: MODULE_LEVELS },
   { key: 'offers', label: 'Oferty i zamówienia', area: 'invoices', write: 'invoices', levels: MODULE_LEVELS },
-  { key: 'site_protocols', label: 'Protokoły odbioru robót (zatwierdzanie, faktura z protokołu)', area: 'invoices', write: 'invoices', levels: MODULE_LEVELS },
+  {
+    key: 'site_protocols',
+    label: 'Protokoły odbioru robót (zatwierdzanie, faktura z protokołu)',
+    area: 'invoices',
+    write: 'invoices',
+    levels: MODULE_LEVELS,
+  },
   { key: 'wz', label: moduleLabel('wz'), area: 'invoices', write: 'invoices', levels: MODULE_LEVELS },
   { key: 'recurring', label: 'Faktury cykliczne', area: 'invoices', write: 'invoices', levels: MODULE_LEVELS },
   { key: 'warehouse', label: moduleLabel('warehouse'), area: 'invoices', write: 'invoices', levels: MODULE_LEVELS },
-  { key: 'tire_storage', label: moduleLabel('tire_storage'), area: 'invoices', write: 'invoices', levels: MODULE_LEVELS },
-  { key: 'bookings', label: moduleLabel('bookings'), area: 'invoices', write: 'invoices', levels: MODULE_LEVELS },
-  { key: 'insurance', label: moduleLabel('insurance'), area: 'fleet', write: 'fleet', levels: MODULE_LEVELS },
-  { key: 'vehicles', label: moduleLabel('vehicles'), area: 'fleet', write: 'fleet', levels: MODULE_LEVELS },
-  { key: 'leases', label: moduleLabel('leases'), area: 'fleet', write: 'fleet', levels: MODULE_LEVELS },
-  { key: 'legalization', label: moduleLabel('legalization'), area: 'hr', write: 'hr', levels: MODULE_LEVELS },
-  { key: 'wz_received', label: moduleLabel('wz_received'), area: 'documents', write: 'documents', levels: ['none'] },
-  { key: 'cash_register', label: moduleLabel('cash_register'), area: 'invoices', write: 'invoices', levels: ['none'] },
-  { key: 'si_msk', label: 'MiSKA (asystentka w aplikacji)', area: 'accounting', write: 'invoices', levels: ['none'] },
+  {
+    key: 'product_cards',
+    label: moduleLabel('product_cards'),
+    area: 'invoices',
+    write: 'invoices',
+    levels: MODULE_LEVELS,
+  },
+  {
+    key: 'tire_storage',
+    label: moduleLabel('tire_storage'),
+    area: 'invoices',
+    write: 'invoices',
+    levels: MODULE_LEVELS,
+  },
+  { key: 'purchase_orders', label: 'Zamówienia zakupu', area: 'documents', write: 'documents', levels: MODULE_LEVELS },
+  {
+    key: 'nonconformities',
+    label: 'Niezgodności i reklamacje',
+    area: 'invoices',
+    write: 'invoices',
+    levels: MODULE_LEVELS,
+  },
+  { key: 'tire_storage', label: 'Przechowalnia opon', area: 'invoices', write: 'invoices', levels: MODULE_LEVELS },
+  {
+    key: 'vehicle_history',
+    label: 'Historia pojazdów (detailing, myjnia)',
+    area: 'invoices',
+    write: 'invoices',
+    levels: MODULE_LEVELS,
+  },
+  {
+    key: 'service_orders',
+    label: 'Zlecenia serwisowe',
+    area: 'invoices',
+    write: 'invoices',
+    levels: MODULE_LEVELS,
+  },
+  { key: 'complaints', label: 'Gwarancje i reklamacje', area: 'invoices', write: 'invoices', levels: MODULE_LEVELS },
+  { key: 'job_time', label: 'Czas pracy na zleceniach', area: 'invoices', write: 'invoices', levels: MODULE_LEVELS },
+  { key: 'fuel_cards', label: 'Karty paliwowe', area: 'fleet', write: 'fleet', levels: MODULE_LEVELS },
+  {
+    key: 'equipment_rental',
+    label: 'Wypożyczalnia sprzętu',
+    area: 'invoices',
+    write: 'invoices',
+    levels: MODULE_LEVELS,
+  },
+  {
+    key: 'rentals',
+    label: 'Najem lokali i rozliczanie mediów',
+    area: 'invoices',
+    write: 'invoices',
+    levels: MODULE_LEVELS,
+  },
+  { key: 'recipes', label: 'Receptury i koszt dania', area: 'invoices', write: 'invoices', levels: MODULE_LEVELS },
+  { key: 'passes', label: 'Karnety i pakiety usług', area: 'invoices', write: 'invoices', levels: MODULE_LEVELS },
+  { key: 'bookings', label: 'Wizyty i rezerwacje', area: 'invoices', write: 'invoices', levels: MODULE_LEVELS },
+  { key: 'insurance', label: 'Polisy', area: 'fleet', write: 'fleet', levels: MODULE_LEVELS },
+  { key: 'vehicles', label: 'Pojazdy', area: 'fleet', write: 'fleet', levels: MODULE_LEVELS },
+  { key: 'leases', label: 'Leasingi', area: 'fleet', write: 'fleet', levels: MODULE_LEVELS },
+  { key: 'work_agency', label: 'Agencja pracy', area: 'hr', write: 'hr', levels: MODULE_LEVELS },
+  { key: 'legalization', label: 'Legalizacja pobytu cudzoziemców', area: 'hr', write: 'hr', levels: MODULE_LEVELS },
+  { key: 'wz_received', label: 'WZ od dostawców', area: 'documents', write: 'documents', levels: ['none'] },
+  { key: 'cash_register', label: 'Kasa fiskalna', area: 'invoices', write: 'invoices', levels: ['none'] },
+  { key: 'si_msk', label: 'MiSKa (asystentka w aplikacji)', area: 'accounting', write: 'invoices', levels: ['none'] },
 ]
 export const PERSON_MODULE_KEYS = PERSON_MODULES.map(m => m.key)
 
 const MODULE_TOKEN = /^module:([a-z_]+):(full|view|none)$/
 
 /** Zapisane poziomy modułów osoby (tylko jawne wpisy). Właściciel – zawsze brak ograniczeń. */
-export function moduleLevels(role: string | null | undefined, saved?: readonly string[] | null): Partial<Record<ModuleKey, ModuleLevel>> {
+export function moduleLevels(
+  role: string | null | undefined,
+  saved?: readonly string[] | null,
+): Partial<Record<ModuleKey, ModuleLevel>> {
   if (role === 'company_owner' || !Array.isArray(saved)) return {}
   const out: Partial<Record<ModuleKey, ModuleLevel>> = {}
   for (const t of saved) {
@@ -219,35 +320,134 @@ export function moduleLevels(role: string | null | undefined, saved?: readonly s
 }
 
 /** Poziom modułu z uwzględnieniem modułu nadrzędnego (undefined = wg roli). */
-export function moduleLevelFor(levels: Partial<Record<ModuleKey, ModuleLevel>>, module: ModuleKey): ModuleLevel | undefined {
+export function moduleLevelFor(
+  levels: Partial<Record<ModuleKey, ModuleLevel>>,
+  module: ModuleKey,
+): ModuleLevel | undefined {
   if (levels[module]) return levels[module]
   const parent = MODULE_PARENT[module]
   return parent ? levels[parent] : undefined
 }
 
+/**
+ * Moduły z danymi szczególnie wrażliwymi (kancelaria: PESEL, dokumenty tożsamości, PEP i sankcje klientów). „Wg roli”
+ * mają je tylko Właściciel i Administrator; każdemu innemu dostęp nadaje się osobno w Dostępach firmy (audyt P6-01).
+ */
+export const GRANTED_ONLY_MODULES: readonly ModuleKey[] = []
+
+/** Poziom modułu do sprawdzania dostępu: jak moduleLevelFor, ale moduł wrażliwy bez wpisu = „Brak dostępu”. */
+export function accessLevelFor(
+  role: string | null | undefined,
+  levels: Partial<Record<ModuleKey, ModuleLevel>>,
+  module: ModuleKey,
+): ModuleLevel | undefined {
+  return (
+    moduleLevelFor(levels, module) ??
+    (GRANTED_ONLY_MODULES.includes(module) && !isTeamAdminRole(role) ? 'none' : undefined)
+  )
+}
+
+/**
+ * Węższe role w agencji pracy (Agencja pracy → „Zespół”), zapisane w tej samej kolumnie co uprawnienia:
+ * „agency:foreman:<projekt>” (jeden wpis na projekt) albo „agency:recruiter”. Taka osoba nie ma modułu ani żadnego
+ * uprawnienia: wpuszczają ją tylko trasy, które wymieniają jej rolę (lib/auth/company-access.ts). Zgubienie wpisu
+ * odbiera więc dostęp, a nie go poszerza.
+ *
+ * Firma może mieć kilka agencji (lib/work-agency/scope.ts). Rekruter i osoba od całej agencji widzą tylko wskazane
+ * („agency:of:<projekt główny>”, pierwsza agencja: „agency:of:first”), a bez wpisu samą pierwszą. Brygadzista widzi
+ * swoje projekty, więc tych wpisów nie ma.
+ */
+export const FIRST_AGENCY = 'first'
+const AGENCY_OF = /^agency:of:(first|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/
+export function agencyKeys(saved?: readonly string[] | null): string[] {
+  const keys = (saved ?? []).flatMap(t => AGENCY_OF.exec(String(t))?.[1] ?? [])
+  return keys.length ? [...new Set(keys)] : [FIRST_AGENCY]
+}
+/** Wpisy agencji do zapisania; sama pierwsza agencja nie potrzebuje wpisu. */
+export const agencyOfTokens = (keys: readonly string[]) =>
+  keys.length === 1 && keys[0] === FIRST_AGENCY ? [] : keys.map(k => `agency:of:${k}`)
+
+export type AgencyRole = 'foreman' | 'recruiter'
+export const AGENCY_ROLE_LABELS: Record<AgencyRole, string> = { foreman: 'Brygadzista', recruiter: 'Rekruter' }
+const AGENCY_TOKEN = /^agency:(?:(recruiter)|(foreman):([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}))$/
+
+export function agencyRole(
+  role: string | null | undefined,
+  saved?: readonly string[] | null,
+): { role: AgencyRole; projects: string[] } | null {
+  if (role !== 'invoicer' || !Array.isArray(saved)) return null
+  const rest = saved.filter(t => !AGENCY_OF.test(String(t)))
+  const found = rest.map(t => AGENCY_TOKEN.exec(String(t))).filter(m => m !== null)
+  // Wpis agencji obok jakiegokolwiek innego dostępu nic nie znaczy
+  if (!found.length || found.length !== rest.length) return null
+  const projects = [...new Set(found.flatMap(m => (m[3] ? [m[3]] : [])))]
+  if (found.some(m => m[1])) return projects.length ? null : { role: 'recruiter', projects: [] }
+  return { role: 'foreman', projects }
+}
+export const agencyTokens = (role: AgencyRole, projects: readonly string[]) =>
+  role === 'foreman' ? projects.map(p => `agency:foreman:${p}`) : ['agency:recruiter']
+
+/** Nazwa dostępu osoby (w zaproszeniu, w Dostępach firmy): rola w agencji albo zwykła rola. */
+export function accessLabel(role: string, saved?: readonly string[] | null): string {
+  const a = agencyRole(role, saved)
+  if (a) return `${AGENCY_ROLE_LABELS[a.role]} (Agencja pracy)`
+  return isAgencyOnly(role, saved) ? 'Agencja pracy' : roleLabel(role)
+}
+
+/**
+ * Osoba, która pracuje tylko w agencji (np. rekruterka w agencji prowadzonej przez większą firmę): jedyny jej dostęp to
+ * moduł „Agencja pracy”. Serwer odmawia jej wszędzie indziej (lib/auth/company-access.ts), a program pokazuje jej
+ * samą agencję pod jej nazwą i logo.
+ */
+export function isAgencyOnly(role: string | null | undefined, saved?: readonly string[] | null): boolean {
+  if (agencyRole(role, saved)) return true
+  if (role !== 'invoicer' && role !== 'hr') return false
+  if (effectivePermissions(role, saved ? [...saved] : null).length) return false
+  const granted = Object.entries(moduleLevels(role, saved)).filter(([, l]) => l !== 'none')
+  return granted.length === 1 && granted[0][0] === 'work_agency'
+}
+
 /** Wpisy modułów do zapisania (z żądania albo z mapy), tylko znane moduły i dozwolone poziomy. */
 export function cleanModuleTokens(v: unknown): string[] {
   if (!Array.isArray(v)) return []
-  return Object.entries(moduleLevels('x', v.filter((t): t is string => typeof t === 'string'))).map(([k, l]) => `module:${k}:${l}`)
+  return Object.entries(
+    moduleLevels(
+      'x',
+      v.filter((t): t is string => typeof t === 'string'),
+    ),
+  ).map(([k, l]) => `module:${k}:${l}`)
 }
 
 export function moduleTokens(levels: Partial<Record<ModuleKey, ModuleLevel>>): string[] {
-  return cleanModuleTokens(Object.entries(levels).filter(([, l]) => !!l).map(([k, l]) => `module:${k}:${l}`))
+  return cleanModuleTokens(
+    Object.entries(levels)
+      .filter(([, l]) => !!l)
+      .map(([k, l]) => `module:${k}:${l}`),
+  )
 }
 
 /** Uprawnienia + poziomy modułów w jednej liście do zapisu w company_users.permissions. */
 export function accessToSave(role: string, v: unknown): string[] {
-  const perms = cleanPermissions(v)
+  const perms = permissionsForRole(role, cleanPermissions(v))
   // Pracownik ma dostęp tylko do własnych dokumentów – poziomy modułów go nie dotyczą
   if (role === OWN_ONLY_ROLE) return perms
-  return [...perms, ...cleanModuleTokens(v)]
+  const saved = Array.isArray(v) ? v.map(String) : null
+  const agency = agencyRole(role, saved)
+  const of = isAgencyOnly(role, saved) && agency?.role !== 'foreman' ? agencyOfTokens(agencyKeys(saved)) : []
+  if (agency) return [...agencyTokens(agency.role, agency.projects), ...of]
+  return [...perms, ...cleanModuleTokens(v), ...of]
 }
 
 /**
  * Faktyczny dostęp osoby do modułu (do zestawienia „Kto ma jaki dostęp” i „Moje dostępy”).
  * Nie uwzględnia wyłączenia modułu w całej firmie – to pokazujemy osobno.
  */
-export function effectiveModuleLevel(role: string, permissions: readonly string[], levels: Partial<Record<ModuleKey, ModuleLevel>>, module: ModuleKey): ModuleLevel {
+export function effectiveModuleLevel(
+  role: string,
+  permissions: readonly string[],
+  levels: Partial<Record<ModuleKey, ModuleLevel>>,
+  module: ModuleKey,
+): ModuleLevel {
   if (role === 'company_owner') return 'full'
   if (role === OWN_ONLY_ROLE) {
     if (module === 'wz_received') return 'full'
@@ -255,7 +455,7 @@ export function effectiveModuleLevel(role: string, permissions: readonly string[
     return 'none'
   }
   if ((role === 'accountant' || role === 'accountant_admin') && isAccountantHiddenModule(module)) return 'none'
-  const explicit = moduleLevelFor(levels, module)
+  const explicit = accessLevelFor(role, levels, module)
   if (explicit) return explicit
   const def = PERSON_MODULES.find(m => m.key === module)
   if (!def) return 'full'
@@ -266,4 +466,9 @@ export function effectiveModuleLevel(role: string, permissions: readonly string[
 
 export function roleLabel(role: string): string {
   return isTeamRole(role) ? TEAM_ROLE_LABELS[role] : role
+}
+
+/** Nazwa roli osoby w zespole: Księgowa z uprawnieniem chief_accountant to „Główna księgowa”. */
+export function memberRoleLabel(role: string, permissions: readonly string[]): string {
+  return isChiefMember(role, permissions) ? 'Główna księgowa' : roleLabel(role)
 }

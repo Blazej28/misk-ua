@@ -1,3 +1,4 @@
+import { apiError } from '@/lib/http/api-errors'
 import { NextRequest, NextResponse } from 'next/server'
 import { getSessionUser } from '@/lib/session'
 import { moduleDisabledMessage } from '@/lib/modules/server'
@@ -13,10 +14,10 @@ export const dynamic = 'force-dynamic'
  */
 export async function POST(request: NextRequest) {
   const user = await getSessionUser()
-  if (!user) return NextResponse.json({ error: 'Zaloguj się ponownie' }, { status: 401 })
+  if (!user) return apiError(401, 'login')
   const body = (await request.json().catch(() => ({}))) as Record<string, unknown>
   const companyId = typeof body.company_id === 'string' ? body.company_id : null
-  if (!companyId) return NextResponse.json({ error: 'Brak firmy' }, { status: 400 })
+  if (!companyId) return apiError(400, 'company_missing')
   if (!(await ownProtocolCompanies(user.id)).has(companyId))
     return NextResponse.json({ error: WO_T.ownForbidden }, { status: 403 })
   const disabled = await moduleDisabledMessage(companyId, 'site_protocols')

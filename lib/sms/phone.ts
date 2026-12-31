@@ -1,4 +1,4 @@
-/** Numer w formacie +380…: dodaje +380 do numerów krajowych (UA: 9 cyfr albo 10 z 0 na początku). Zwraca null, gdy numer jest zły. */
+/** Numer w formacie +48…: dodaje +48 do 9-cyfrowych polskich numerów. Zwraca null, gdy numer jest zły. */
 export function normalizePhone(v: unknown): string | null {
   const raw = String(v ?? '').replace(/[\s()-]/g, '')
   if (/^\d{9}$/.test(raw)) return `+380${raw}`

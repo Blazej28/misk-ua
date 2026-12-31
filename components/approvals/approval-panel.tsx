@@ -1,5 +1,6 @@
 'use client'
 
+import { APP_LOCALE } from '@/lib/country'
 import { useCallback, useEffect, useState } from 'react'
 import { CheckCircle2, Circle, GitBranch, Loader2, Send, XCircle } from 'lucide-react'
 import { toast } from 'sonner'
@@ -20,14 +21,26 @@ interface State {
   path: PathView | null
   suggested_path: PathView | null
   has_paths: boolean
-  events: { id: string; step: number | null; action: string; user_name: string | null; note: string | null; created_at: string }[]
+  events: {
+    id: string
+    step: number | null
+    action: string
+    user_name: string | null
+    note: string | null
+    created_at: string
+  }[]
   can_act: boolean
   acting_as_admin: boolean
   can_start: boolean
   can_cancel: boolean
 }
 
-const ACTION_LABELS: Record<string, string> = { started: 'wysłano do akceptacji', approved: 'zaakceptowano', rejected: 'odrzucono', cancelled: 'anulowano akceptację' }
+const ACTION_LABELS: Record<string, string> = {
+  started: 'wysłano do akceptacji',
+  approved: 'zaakceptowano',
+  rejected: 'odrzucono',
+  cancelled: 'anulowano akceptację',
+}
 
 export const approvalBadgeClass: Record<ApprovalStatus, string> = {
   pending: 'border-amber-300 bg-amber-50 text-amber-800 dark:bg-amber-500/10 dark:text-amber-300',
@@ -102,11 +115,13 @@ export function ApprovalPanel({ type, id, onChange }: { type: ApprovalTarget; id
               return (
                 <li key={i} className="flex items-start gap-2">
                   {done ? (
-                    <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+                    <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700 dark:text-emerald-400" />
                   ) : rejected ? (
                     <XCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />
                   ) : (
-                    <Circle className={`mt-0.5 h-4 w-4 shrink-0 ${current ? 'text-amber-500' : 'text-muted-foreground'}`} />
+                    <Circle
+                      className={`mt-0.5 h-4 w-4 shrink-0 ${current ? 'text-amber-700 dark:text-amber-400' : 'text-muted-foreground'}`}
+                    />
                   )}
                   <span className={current ? 'font-medium' : undefined}>
                     {i + 1}. {st.name}: <span className="text-muted-foreground">{st.approvers.join(', ') || '—'}</span>
@@ -120,15 +135,38 @@ export function ApprovalPanel({ type, id, onChange }: { type: ApprovalTarget; id
 
         {s.can_act && (
           <div className="space-y-2 rounded-lg border bg-muted/30 p-3">
-            {s.acting_as_admin && <p className="text-xs text-muted-foreground">Decydujesz jako administrator firmy (nie jesteś akceptującym tego etapu).</p>}
-            <Textarea value={note} onChange={e => setNote(e.target.value)} rows={2} placeholder="Uwaga (przy odrzuceniu wymagana)…" />
+            {s.acting_as_admin && (
+              <p className="text-xs text-muted-foreground">
+                Decydujesz jako administrator firmy (nie jesteś akceptującym tego etapu).
+              </p>
+            )}
+            <Textarea
+              value={note}
+              onChange={e => setNote(e.target.value)}
+              rows={2}
+              placeholder="Uwaga (przy odrzuceniu wymagana)…"
+            />
             <div className="flex flex-wrap gap-2">
               <Button size="sm" onClick={() => act('approve')} disabled={!!busy}>
-                {busy === 'approve' ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <CheckCircle2 className="mr-1.5 h-4 w-4" />}
+                {busy === 'approve' ? (
+                  <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />
+                ) : (
+                  <CheckCircle2 className="mr-1.5 h-4 w-4" />
+                )}
                 {lastStep && type === 'sale' ? 'Akceptuj i wyślij do KSeF' : 'Akceptuj'}
               </Button>
-              <Button size="sm" variant="outline" className="text-red-700" onClick={() => act('reject')} disabled={!!busy}>
-                {busy === 'reject' ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <XCircle className="mr-1.5 h-4 w-4" />}
+              <Button
+                size="sm"
+                variant="outline"
+                className="text-red-700"
+                onClick={() => act('reject')}
+                disabled={!!busy}
+              >
+                {busy === 'reject' ? (
+                  <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />
+                ) : (
+                  <XCircle className="mr-1.5 h-4 w-4" />
+                )}
                 Odrzuć
               </Button>
             </div>
@@ -138,7 +176,11 @@ export function ApprovalPanel({ type, id, onChange }: { type: ApprovalTarget; id
         <div className="flex flex-wrap gap-2">
           {s.can_start && (
             <Button size="sm" variant="outline" onClick={() => act('start')} disabled={!!busy}>
-              {busy === 'start' ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Send className="mr-1.5 h-4 w-4" />}
+              {busy === 'start' ? (
+                <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />
+              ) : (
+                <Send className="mr-1.5 h-4 w-4" />
+              )}
               {s.status === 'rejected' ? 'Wyślij ponownie do akceptacji' : 'Wyślij do akceptacji'}
             </Button>
           )}
@@ -155,7 +197,8 @@ export function ApprovalPanel({ type, id, onChange }: { type: ApprovalTarget; id
             <ul className="space-y-1 text-xs text-muted-foreground">
               {s.events.map(e => (
                 <li key={e.id}>
-                  {new Date(e.created_at).toLocaleString('pl-PL', { dateStyle: 'short', timeStyle: 'short' })} · {e.user_name ?? 'automatycznie'}: {ACTION_LABELS[e.action] ?? e.action}
+                  {new Date(e.created_at).toLocaleString(APP_LOCALE, { dateStyle: 'short', timeStyle: 'short' })} ·{' '}
+                  {e.user_name ?? 'automatycznie'}: {ACTION_LABELS[e.action] ?? e.action}
                   {e.step !== null && e.action !== 'started' && e.action !== 'cancelled' ? ` (etap ${e.step + 1})` : ''}
                   {e.note ? ` – „${e.note}”` : ''}
                 </li>

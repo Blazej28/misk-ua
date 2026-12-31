@@ -2,13 +2,35 @@
 
 import Link from 'next/link'
 import { usePathname, useSearchParams } from 'next/navigation'
-import { AtSign, FileSignature, FolderUp, History, Landmark, Settings, Sparkles, UserCheck } from 'lucide-react'
+import {
+  AtSign,
+  FileSignature,
+  FolderUp,
+  History,
+  Landmark,
+  PiggyBank,
+  ReceiptText,
+  Settings,
+  Sparkles,
+  UserCheck,
+  Wallet,
+} from 'lucide-react'
 import { MailNavEntry } from '@/components/mail/mail-nav-tree'
-import { SidebarGroup, SidebarGroupContent, SidebarGroupLabel, SidebarMenu, SidebarMenuButton, SidebarMenuItem } from '@/components/ui/sidebar'
+import {
+  SidebarGroup,
+  SidebarGroupContent,
+  SidebarGroupLabel,
+  SidebarMenu,
+  SidebarMenuButton,
+  SidebarMenuItem,
+} from '@/components/ui/sidebar'
 
 export const PERSONAL_TABS = [
   { id: 'zeznanie', title: 'Moje zeznanie', icon: FileSignature },
-  { id: 'miska', title: 'Zapytaj MiSKĘ', icon: Sparkles },
+  { id: 'finanse', title: 'Moje finanse', icon: Wallet },
+  { id: 'paragony', title: 'Paragony i gwarancje', icon: ReceiptText },
+  { id: 'ike', title: 'IKE i IKZE', icon: PiggyBank },
+  { id: 'miska', title: 'Zapytaj MiSKę', icon: Sparkles },
   { id: 'dokumenty', title: 'Dokumenty i UPO', icon: FolderUp },
   { id: 'historia', title: 'Historia zeznań', icon: History },
   { id: 'urzad', title: 'e-Urząd Skarbowy', icon: Landmark },

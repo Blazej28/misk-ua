@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600" role="img" aria-label="Licznik przy przyjęciu">
+<rect width="800" height="600" fill="#111827"/>
+<circle cx="400" cy="340" r="190" fill="#1f2937" stroke="#4b5563" stroke-width="8"/>
+<path d="M400 340 L520 230" stroke="#ef4444" stroke-width="8"/>
+<rect x="300" y="420" width="200" height="56" rx="8" fill="#000"/>
+<text x="400" y="460" font-family="Arial, sans-serif" font-size="32" font-weight="700" fill="#22d3ee" text-anchor="middle">61 200 km</text>
+<text x="40" y="70" font-family="Arial, sans-serif" font-size="34" font-weight="700" fill="#f9fafb">Licznik przy przyjęciu</text>
+<text x="40" y="105" font-family="Arial, sans-serif" font-size="20" fill="#9ca3af">Zdjęcie przykładowe (demo)</text>
+</svg>

@@ -36,7 +36,11 @@ describe('oferty i cennik usług', () => {
       vat_rate: '8',
       category: 'Malowanie',
     })
-    expect(parsePriceLine('Montaż WC; szt.; 450 zł')).toMatchObject({ name: 'Montaż WC', net_price: '450', vat_rate: '' })
+    expect(parsePriceLine('Montaż WC; szt.; 450 zł')).toMatchObject({
+      name: 'Montaż WC',
+      net_price: '450',
+      vat_rate: '',
+    })
     expect(parsePriceLine('sam tekst')).toBeNull()
   })
 
@@ -47,12 +51,35 @@ describe('oferty i cennik usług', () => {
 })
 
 describe('oferta z zapytania (AI)', async () => {
-  const { toInquiryReading, xlsxText, docxText, inquiryMime, repairTruncatedJson } = await import('@/lib/invoicing/offer-ai')
+  const { toInquiryReading, xlsxText, docxText, inquiryMime, repairTruncatedJson } =
+    await import('@/lib/invoicing/offer-ai')
   const { looksLikeOfferRequest } = await import('@/lib/invoicing/offers')
   const { zipSync, strToU8 } = await import('fflate')
   const catalog = [
-    { id: 'u1', name: 'Układanie płytek ściennych', kind: 'service', unit: 'm²', net_price: 120, vat_rate: '8', currency: 'PLN', pkwiu: null, gtu: null, active: true },
-    { id: 'u2', name: 'Montaż WC podwieszanego', kind: 'service', unit: 'szt.', net_price: 450, vat_rate: '8', currency: 'PLN', pkwiu: null, gtu: null, active: true },
+    {
+      id: 'u1',
+      name: 'Układanie płytek ściennych',
+      kind: 'service',
+      unit: 'm²',
+      net_price: 120,
+      vat_rate: '8',
+      currency: 'PLN',
+      pkwiu: null,
+      gtu: null,
+      active: true,
+    },
+    {
+      id: 'u2',
+      name: 'Montaż WC podwieszanego',
+      kind: 'service',
+      unit: 'szt.',
+      net_price: 450,
+      vat_rate: '8',
+      currency: 'PLN',
+      pkwiu: null,
+      gtu: null,
+      active: true,
+    },
   ] as never
 
   it('bierze ceny z cennika, a pozycje spoza cennika oznacza do wyceny', () => {
@@ -60,7 +87,15 @@ describe('oferta z zapytania (AI)', async () => {
       {
         is_inquiry: true,
         title: 'Łazienka',
-        buyer: { name: 'Jan Kowalski', nip: '5260250274', address: null, postal_code: null, city: 'Gdańsk', email: 'jan@example.com', phone: null },
+        buyer: {
+          name: 'Jan Kowalski',
+          nip: '5260250274',
+          address: null,
+          postal_code: null,
+          city: 'Gdańsk',
+          email: 'jan@example.com',
+          phone: null,
+        },
         items: [
           { catalog: 'p1', name: 'płytki', unit: 'm2', quantity: 22.5, note: '2,5 × 9 mb' },
           { catalog: 'P2', name: 'WC', unit: 'szt', quantity: 1, note: null },
@@ -76,7 +111,13 @@ describe('oferta z zapytania (AI)', async () => {
     )
     expect(r.matched).toBe(2)
     expect(r.to_price).toBe(1)
-    expect(r.items[0]).toMatchObject({ product_id: 'u1', unit: 'm²', quantity: '22.5', unit_price: '120', vat_rate: '8' })
+    expect(r.items[0]).toMatchObject({
+      product_id: 'u1',
+      unit: 'm²',
+      quantity: '22.5',
+      unit_price: '120',
+      vat_rate: '8',
+    })
     expect(r.items[2]).toMatchObject({ product_id: null, unit_price: '0', vat_rate: '8' })
     expect(r.items[2].description).toMatch(/DO WYCENY/)
     // NIP naszej firmy nie trafia do klienta
@@ -86,23 +127,32 @@ describe('oferta z zapytania (AI)', async () => {
   it('czyta tekst z Excela i Worda', () => {
     const xlsx = zipSync({
       'xl/sharedStrings.xml': strToU8('<sst><si><t>Malowanie</t></si><si><t>m2</t></si></sst>'),
-      'xl/worksheets/sheet1.xml': strToU8('<worksheet><sheetData><row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c><c r="C1"><v>45.5</v></c></row></sheetData></worksheet>'),
+      'xl/worksheets/sheet1.xml': strToU8(
+        '<worksheet><sheetData><row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c><c r="C1"><v>45.5</v></c></row></sheetData></worksheet>',
+      ),
     })
     expect(xlsxText(xlsx)).toBe('Malowanie\tm2\t45.5')
-    const docx = zipSync({ 'word/document.xml': strToU8('<w:document><w:body><w:p><w:r><w:t>Proszę o wycenę</w:t></w:r></w:p><w:p><w:r><w:t>łazienki &amp; WC</w:t></w:r></w:p></w:body></w:document>') })
+    const docx = zipSync({
+      'word/document.xml': strToU8(
+        '<w:document><w:body><w:p><w:r><w:t>Proszę o wycenę</w:t></w:r></w:p><w:p><w:r><w:t>łazienki &amp; WC</w:t></w:r></w:p></w:body></w:document>',
+      ),
+    })
     expect(docxText(docx)).toBe('Proszę o wycenę\nłazienki & WC')
   })
 
   it('czyta Excela z prefiksami tagów (eksport .NET) i nietypową nazwą arkusza', () => {
     const xlsx = zipSync({
       'xl/SharedStrings.xml': strToU8('<x:sst><x:si><x:r><x:t>Gres 60x60</x:t></x:r></x:si></x:sst>'),
-      'xl/worksheets/arkusz_przedmiar.xml': strToU8('<x:worksheet><x:sheetData><x:row r="1"><x:c r="A1" t="s"><x:v>0</x:v></x:c><x:c r="B1"><x:v>12.300000000000001</x:v></x:c></x:row></x:sheetData></x:worksheet>'),
+      'xl/worksheets/arkusz_przedmiar.xml': strToU8(
+        '<x:worksheet><x:sheetData><x:row r="1"><x:c r="A1" t="s"><x:v>0</x:v></x:c><x:c r="B1"><x:v>12.300000000000001</x:v></x:c></x:row></x:sheetData></x:worksheet>',
+      ),
     })
     expect(xlsxText(xlsx)).toBe('Gres 60x60\t12.3')
   })
 
   it('ratuje uciętą odpowiedź AI do ostatniej pełnej pozycji', () => {
-    const cut = '{"is_inquiry":true,"title":"Gresy","items":[{"name":"Gres 60x60","quantity":120},{"name":"Cokół \\"x\\" {}","quantity":40},{"name":"Fuga'
+    const cut =
+      '{"is_inquiry":true,"title":"Gresy","items":[{"name":"Gres 60x60","quantity":120},{"name":"Cokół \\"x\\" {}","quantity":40},{"name":"Fuga'
     const r = repairTruncatedJson(cut) as { items: { name: string }[] }
     expect(r.items.map(i => i.name)).toEqual(['Gres 60x60', 'Cokół "x" {}'])
     expect(repairTruncatedJson('brak json')).toBeUndefined()

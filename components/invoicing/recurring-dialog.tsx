@@ -8,7 +8,14 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { api } from './api'
 import { UsagePicker } from '@/components/billing/usage-picker'
@@ -35,16 +42,19 @@ export function RecurringButton({
   const router = useRouter()
   const { userCompanies, activeCompany } = useApp()
   // Nabywca jest firmą w aplikacji (np. klient VTask)? Od razu podpowiadamy doliczanie jej zużycia.
-  const buyerCompany = buyerNip ? userCompanies.find(c => c.nip && c.nip.replace(/\D/g, '') === buyerNip.replace(/\D/g, '')) : undefined
+  const buyerCompany = buyerNip
+    ? userCompanies.find(c => c.nip && c.nip.replace(/\D/g, '') === buyerNip.replace(/\D/g, ''))
+    : undefined
   const [usage, setUsage] = useState<{ companyId: string | null; items: string[] }>({
     companyId: buyerCompany && buyerCompany.id !== activeCompany?.id ? buyerCompany.id : null,
-    items: buyerCompany && buyerCompany.id !== activeCompany?.id ? ['sales_invoices', 'cost_invoices', 'whatsapp_in', 'whatsapp_out', 'ai_tokens'] : [],
+    items:
+      buyerCompany && buyerCompany.id !== activeCompany?.id
+        ? ['sales_invoices', 'cost_invoices', 'whatsapp_in', 'whatsapp_out', 'ai_tokens']
+        : [],
   })
   const [open, setOpen] = useState(false)
   const [saving, setSaving] = useState(false)
-  const paymentDays = dueDate
-    ? Math.max(0, Math.round((Date.parse(dueDate) - Date.parse(issueDate)) / 86_400_000))
-    : 14
+  const paymentDays = dueDate ? Math.max(0, Math.round((Date.parse(dueDate) - Date.parse(issueDate)) / 86_400_000)) : 14
   const [f, setF] = useState({
     name: '',
     frequency: 'monthly',
@@ -63,7 +73,15 @@ export function RecurringButton({
   const save = async () => {
     setSaving(true)
     try {
-      await api('/api/invoicing/recurring', { method: 'POST', body: JSON.stringify({ ...f, invoice_id: invoiceId, usage_company_id: usage.companyId, usage_items: usage.items }) })
+      await api('/api/invoicing/recurring', {
+        method: 'POST',
+        body: JSON.stringify({
+          ...f,
+          invoice_id: invoiceId,
+          usage_company_id: usage.companyId,
+          usage_items: usage.items,
+        }),
+      })
       toast.success('Ustawiono fakturę cykliczną')
       setOpen(false)
       router.push('/invoices/recurring')
@@ -84,18 +102,24 @@ export function RecurringButton({
           <DialogHeader>
             <DialogTitle>Faktura cykliczna</DialogTitle>
             <DialogDescription>
-              Ta faktura będzie wzorem. W dniu terminu powstanie nowa z tymi samymi pozycjami i nabywcą oraz kolejnym numerem.
+              Ta faktura będzie wzorem. W dniu terminu powstanie nowa z tymi samymi pozycjami i nabywcą oraz kolejnym
+              numerem.
             </DialogDescription>
           </DialogHeader>
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1.5 sm:col-span-2">
               <Label>Nazwa (opcjonalnie)</Label>
-              <Input value={f.name} placeholder="np. Abonament serwisowy" onChange={e => set('name', e.target.value)} />
+              <Input
+                aria-label="Nazwa (opcjonalnie)"
+                value={f.name}
+                placeholder="np. Abonament serwisowy"
+                onChange={e => set('name', e.target.value)}
+              />
             </div>
             <div className="space-y-1.5">
               <Label>Powtarzaj</Label>
               <Select value={f.frequency} onValueChange={v => set('frequency', v)}>
-                <SelectTrigger>
+                <SelectTrigger aria-label="Powtarzaj">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -108,12 +132,17 @@ export function RecurringButton({
             </div>
             <div className="space-y-1.5">
               <Label>Pierwsza faktura</Label>
-              <Input type="date" value={f.next_run} onChange={e => set('next_run', e.target.value)} />
+              <Input
+                aria-label="Pierwsza faktura"
+                type="date"
+                value={f.next_run}
+                onChange={e => set('next_run', e.target.value)}
+              />
             </div>
             <div className="space-y-1.5">
               <Label>Data sprzedaży</Label>
               <Select value={f.sale_date_mode} onValueChange={v => set('sale_date_mode', v)}>
-                <SelectTrigger>
+                <SelectTrigger aria-label="Data sprzedaży">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -125,15 +154,31 @@ export function RecurringButton({
             </div>
             <div className="space-y-1.5">
               <Label>Termin płatności (dni)</Label>
-              <Input type="number" min={0} value={f.payment_days} onChange={e => set('payment_days', Number(e.target.value))} />
+              <Input
+                aria-label="Termin płatności (dni)"
+                type="number"
+                min={0}
+                value={f.payment_days}
+                onChange={e => set('payment_days', Number(e.target.value))}
+              />
             </div>
             <div className="space-y-1.5">
               <Label>Zakończ po dacie (opcjonalnie)</Label>
-              <Input type="date" value={f.end_date} onChange={e => set('end_date', e.target.value)} />
+              <Input
+                aria-label="Zakończ po dacie (opcjonalnie)"
+                type="date"
+                value={f.end_date}
+                onChange={e => set('end_date', e.target.value)}
+              />
             </div>
             <div className="space-y-1.5">
               <Label>Albo po liczbie faktur</Label>
-              <Input inputMode="numeric" value={f.max_count} onChange={e => set('max_count', e.target.value)} />
+              <Input
+                aria-label="Albo po liczbie faktur"
+                inputMode="numeric"
+                value={f.max_count}
+                onChange={e => set('max_count', e.target.value)}
+              />
             </div>
             <label className="flex items-center gap-2 text-sm sm:col-span-2">
               <Switch checked={f.auto_issue} onCheckedChange={v => set('auto_issue', v)} />
@@ -148,7 +193,12 @@ export function RecurringButton({
               Wysyłaj e-mailem do nabywcy
             </label>
             <div className="sm:col-span-2">
-              <UsagePicker companyId={usage.companyId} items={usage.items} onChange={setUsage} excludeCompanyId={activeCompany?.id} />
+              <UsagePicker
+                companyId={usage.companyId}
+                items={usage.items}
+                onChange={setUsage}
+                excludeCompanyId={activeCompany?.id}
+              />
             </div>
           </div>
           <DialogFooter>

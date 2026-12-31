@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { extractWzNumbers, matchInvoiceLines, monthRange, nameSimilarity, sameSupplier, wholeInvoiceProject, wzKey } from '@/lib/purchases/wz-core'
+import {
+  extractWzNumbers,
+  matchInvoiceLines,
+  monthRange,
+  nameSimilarity,
+  sameSupplier,
+  wholeInvoiceProject,
+  wzKey,
+} from '@/lib/purchases/wz-core'
 
 describe('WZ od dostawców – numery', () => {
   it('ten sam klucz dla różnych zapisów numeru WZ', () => {
@@ -44,7 +52,16 @@ describe('WZ od dostawców – projekty na fakturze', () => {
     expect(wholeInvoiceProject(m)).toBeNull()
   })
   it('jeden projekt na wszystkich WZ → cała faktura', () => {
-    const m = matchInvoiceLines([{ line_no: 1, name: 'Usługa transportowa' }, { line_no: 2, name: 'Cement' }], [{ name: 'Cement', project_id: 'A' }, { name: 'Piasek', project_id: 'A' }])
+    const m = matchInvoiceLines(
+      [
+        { line_no: 1, name: 'Usługa transportowa' },
+        { line_no: 2, name: 'Cement' },
+      ],
+      [
+        { name: 'Cement', project_id: 'A' },
+        { name: 'Piasek', project_id: 'A' },
+      ],
+    )
     expect(wholeInvoiceProject(m)).toBe('A')
   })
   it('podobieństwo nazw i dostawca', () => {

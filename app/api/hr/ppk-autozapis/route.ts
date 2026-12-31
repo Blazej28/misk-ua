@@ -3,7 +3,7 @@ import { createServiceRoleClient } from '@/lib/supabase/server'
 import { requireHrAccess } from '@/lib/hr/access'
 import { birthDateFromPesel } from '@/lib/hr/pesel'
 import { reenrolGroup } from '@/lib/hr/ppk-reenrol'
-import { safeErrorText } from '@/lib/security/safe-error'
+import { safeErrorStatus, safeErrorText } from '@/lib/security/safe-error'
 
 export const dynamic = 'force-dynamic'
 
@@ -17,7 +17,8 @@ export async function GET(request: NextRequest) {
     .select('id, first_name, last_name, pesel, birth_date, ppk, status, contract_type')
     .eq('company_id', companyId!)
     .order('last_name')
-  if (error) return NextResponse.json({ error: safeErrorText(error?.message) }, { status: 500 })
+  if (error)
+    return NextResponse.json({ error: safeErrorText(error?.message) }, { status: safeErrorStatus(error?.message) })
   const active = (data ?? []).filter(e => e.status !== 'terminated')
   const rows = active
     .filter(e => !e.ppk)

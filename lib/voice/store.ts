@@ -1,6 +1,7 @@
 import crypto from 'crypto'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { VOICE_RETENTION_DAYS, type VoiceFinding, type VoiceIntent } from './voice-core'
+import { safeErrorText } from '@/lib/security/safe-error'
 
 /**
  * Nagrania głosowe (WhatsApp i panel) – zasady przechowywania:
@@ -27,9 +28,20 @@ async function ensureBucket(db: Db) {
   bucketReady = true
 }
 
-const EXT: Record<string, string> = { 'audio/ogg': 'ogg', 'audio/webm': 'webm', 'audio/mp4': 'm4a', 'audio/x-m4a': 'm4a', 'audio/mpeg': 'mp3', 'audio/aac': 'aac', 'audio/amr': 'amr', 'audio/wav': 'wav', 'audio/x-wav': 'wav' }
+const EXT: Record<string, string> = {
+  'audio/ogg': 'ogg',
+  'audio/webm': 'webm',
+  'audio/mp4': 'm4a',
+  'audio/x-m4a': 'm4a',
+  'audio/mpeg': 'mp3',
+  'audio/aac': 'aac',
+  'audio/amr': 'amr',
+  'audio/wav': 'wav',
+  'audio/x-wav': 'wav',
+}
 export const baseMime = (m: string | null | undefined) => (m ?? '').split(';')[0].trim().toLowerCase() || 'audio/ogg'
-export const isAudioMime = (m: string | null | undefined) => /^audio\//.test(baseMime(m)) || baseMime(m) === 'video/webm'
+export const isAudioMime = (m: string | null | undefined) =>
+  /^audio\//.test(baseMime(m)) || baseMime(m) === 'video/webm'
 
 export interface VoiceRow {
   id: string
@@ -57,6 +69,8 @@ export interface VoiceRow {
 
 /** Zapis nagrania i transkrypcji. Zwraca id albo null (np. brak tabeli – wtedy działamy bez zapisu). */
 export async function saveVoiceRecording(opts: {
+  /** Stały numer (nagranie z trybu offline wysłane drugi raz trafia w ten sam wiersz) */
+  id?: string
   buffer: ArrayBuffer
   mimeType: string
   source: 'whatsapp' | 'panel'
@@ -69,13 +83,15 @@ export async function saveVoiceRecording(opts: {
   findings?: VoiceFinding[]
 }): Promise<string | null> {
   const db = createServiceRoleClient()
-  const id = crypto.randomUUID()
+  const id = opts.id ?? crypto.randomUUID()
   const mime = baseMime(opts.mimeType)
   const path = `${(opts.companyId ?? 'bez-firmy').replace(/[^\w-]/g, '_')}/${new Date().toISOString().slice(0, 7)}/${id}.${EXT[mime] ?? 'bin'}`
   let stored: string | null = null
   try {
     await ensureBucket(db)
-    const { error } = await db.storage.from(VOICE_BUCKET).upload(path, new Uint8Array(opts.buffer), { contentType: mime, upsert: false })
+    const { error } = await db.storage
+      .from(VOICE_BUCKET)
+      .upload(path, new Uint8Array(opts.buffer), { contentType: mime, upsert: false })
     if (error) throw new Error(error.message)
     stored = path
   } catch (e) {
@@ -99,7 +115,11 @@ export async function saveVoiceRecording(opts: {
   })
   if (error) {
     console.error('[voice/store] zapis wiersza:', error.code, error.message?.slice(0, 160))
-    if (stored) await db.storage.from(VOICE_BUCKET).remove([stored]).catch(() => null)
+    if (stored)
+      await db.storage
+        .from(VOICE_BUCKET)
+        .remove([stored])
+        .catch(() => null)
     return null
   }
   return id
@@ -121,7 +141,11 @@ export async function getVoiceRow(id: string): Promise<VoiceRow | null> {
 }
 
 /** Nagranie czekające na TAK / NIE / numer firmy od tej osoby (najnowsze, w oknie minut). */
-export async function pendingVoiceConfirmation(userId: string, phone: string, minutes: number): Promise<VoiceRow | null> {
+export async function pendingVoiceConfirmation(
+  userId: string,
+  phone: string,
+  minutes: number,
+): Promise<VoiceRow | null> {
   const { data, error } = await createServiceRoleClient()
     .from('voice_messages')
     .select('*')
@@ -158,7 +182,11 @@ export async function downloadVoice(row: VoiceRow): Promise<Blob | null> {
 /** Usunięcie nagrania (plik i wiersz) – na prośbę autora. */
 export async function deleteVoice(row: VoiceRow) {
   const db = createServiceRoleClient()
-  if (row.storage_path) await db.storage.from(VOICE_BUCKET).remove([row.storage_path]).catch(() => null)
+  if (row.storage_path)
+    await db.storage
+      .from(VOICE_BUCKET)
+      .remove([row.storage_path])
+      .catch(() => null)
   await db.from('voice_messages').delete().eq('id', row.id)
 }
 
@@ -173,11 +201,20 @@ export async function purgeExpiredVoice(deadline: number): Promise<{ removed: nu
       .not('storage_path', 'is', null)
       .lt('expires_at', new Date().toISOString())
       .limit(200)
-    if (error) return error.code === '42P01' ? { removed } : { error: error.message }
+    if (error) return error.code === '42P01' ? { removed } : { error: safeErrorText(error.message) }
     const rows = (data ?? []) as { id: string; storage_path: string }[]
     if (!rows.length) break
-    await db.storage.from(VOICE_BUCKET).remove(rows.map(r => r.storage_path)).catch(() => null)
-    await db.from('voice_messages').update({ storage_path: null, audio_deleted_at: new Date().toISOString() }).in('id', rows.map(r => r.id))
+    await db.storage
+      .from(VOICE_BUCKET)
+      .remove(rows.map(r => r.storage_path))
+      .catch(() => null)
+    await db
+      .from('voice_messages')
+      .update({ storage_path: null, audio_deleted_at: new Date().toISOString() })
+      .in(
+        'id',
+        rows.map(r => r.id),
+      )
     removed += rows.length
     if (rows.length < 200) break
   }

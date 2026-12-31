@@ -1,7 +1,10 @@
 'use client'
 
 import { createContext, useContext, useState, useCallback, useEffect, useRef, type ReactNode } from 'react'
+import { confirmLosingWork } from '@/lib/unsaved-work'
+import { usePathname } from 'next/navigation'
 import { toast } from 'sonner'
+import { forgetLeftDocument } from '@/lib/left-document'
 import { mockUsers } from './mock-data'
 import { companiesForViewMode, readViewMode, writeViewMode } from './view-mode'
 import { defaultViewMode } from './auth/landing'
@@ -17,23 +20,23 @@ import { MiskaLoadingScreen } from '@/components/brand/miska-loading-screen'
 interface AppContextType {
   // Current user
   currentUser: User
-  
+
   // Company management
   activeCompany: Company | null
   setActiveCompany: (company: Company) => void
   userCompanies: Company[]
-  
+
   // Role in active company
   activeRole: UserRole | null
-  
+
   // View mode (for demo switching between accountant and client view)
   viewMode: 'accountant' | 'client'
   /** persist: false = tylko na teraz (np. wejście na /client z linku), bez zmiany zapamiętanego trybu. */
   setViewMode: (mode: 'accountant' | 'client', opts?: { persist?: boolean }) => void
-  
+
   // User switching (for demo purposes)
   switchUser: (userId: string) => void
-  
+
   // Refresh companies from database
   refreshCompanies: () => Promise<void>
 }
@@ -49,15 +52,15 @@ interface AppProviderProps {
 const LOADING_TIMEOUT = 10000
 
 // Diagnostic Loading Screen Component
-function DiagnosticLoadingScreen({ 
-  authUser, 
-  authLoading, 
+function DiagnosticLoadingScreen({
+  authUser,
+  authLoading,
   userType,
   currentUser,
   userCompanies,
   loadingTime,
   onRetry,
-  onLogout
+  onLogout,
 }: {
   authUser: User | null
   authLoading: boolean
@@ -69,7 +72,7 @@ function DiagnosticLoadingScreen({
   onLogout: () => void
 }) {
   const showDiagnostics = loadingTime >= LOADING_TIMEOUT
-  
+
   return (
     <div className="min-h-screen flex items-center justify-center bg-background p-4">
       <div className="flex flex-col items-center gap-4 max-w-md w-full">
@@ -77,9 +80,7 @@ function DiagnosticLoadingScreen({
           <>
             <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
             <p className="text-muted-foreground">Ladowanie danych uzytkownika...</p>
-            <p className="text-xs text-muted-foreground/60">
-              {Math.floor(loadingTime / 1000)}s...
-            </p>
+            <p className="text-xs text-muted-foreground/60">{Math.floor(loadingTime / 1000)}s...</p>
           </>
         ) : (
           <div className="w-full space-y-4">
@@ -87,13 +88,13 @@ function DiagnosticLoadingScreen({
               <AlertCircle className="h-5 w-5" />
               <span className="font-medium">Ladowanie trwa dluzej niz zwykle</span>
             </div>
-            
+
             <div className="bg-muted/50 rounded-lg p-4 space-y-3 text-sm">
               <h3 className="font-semibold flex items-center gap-2">
                 <Bug className="h-4 w-4" />
                 Panel diagnostyczny
               </h3>
-              
+
               <div className="space-y-2 text-xs font-mono">
                 <div className="flex justify-between">
                   <span className="text-muted-foreground">Auth loading:</span>
@@ -101,64 +102,64 @@ function DiagnosticLoadingScreen({
                     {authLoading ? 'TAK' : 'NIE'}
                   </span>
                 </div>
-                
+
                 <div className="flex justify-between">
                   <span className="text-muted-foreground">Auth user:</span>
                   <span className={authUser ? 'text-green-600' : 'text-red-600'}>
                     {authUser ? authUser.email : 'BRAK'}
                   </span>
                 </div>
-                
+
                 {authUser && (
                   <>
                     <div className="flex justify-between">
                       <span className="text-muted-foreground">User ID:</span>
                       <span className="text-foreground truncate max-w-[150px]">{authUser.id}</span>
                     </div>
-                    
+
                     <div className="flex justify-between">
                       <span className="text-muted-foreground">Rola globalna:</span>
                       <span className="text-foreground">{authUser.role}</span>
                     </div>
-                    
+
                     <div className="flex justify-between">
                       <span className="text-muted-foreground">Typ uzytkownika:</span>
                       <span className="text-foreground">{userType || 'BRAK'}</span>
                     </div>
                   </>
                 )}
-                
+
                 <div className="flex justify-between">
                   <span className="text-muted-foreground">Current user:</span>
                   <span className={currentUser ? 'text-green-600' : 'text-red-600'}>
                     {currentUser ? currentUser.email : 'BRAK'}
                   </span>
                 </div>
-                
+
                 <div className="flex justify-between">
                   <span className="text-muted-foreground">Firmy:</span>
                   <span className="text-foreground">{userCompanies.length}</span>
                 </div>
-                
+
                 <div className="flex justify-between">
                   <span className="text-muted-foreground">Czas ladowania:</span>
                   <span className="text-amber-600">{Math.floor(loadingTime / 1000)}s</span>
                 </div>
               </div>
-              
+
               {!authUser && !authLoading && (
                 <p className="text-xs text-red-600 mt-2">
                   Brak zalogowanego uzytkownika. Sprawdz sesje lub zaloguj sie ponownie.
                 </p>
               )}
-              
+
               {authUser && !currentUser && (
                 <p className="text-xs text-amber-600 mt-2">
                   Uzytkownik zalogowany, ale nie udalo sie zaladowac danych. Moze brak profilu w bazie?
                 </p>
               )}
             </div>
-            
+
             <div className="flex gap-2">
               <Button onClick={onRetry} variant="outline" className="flex-1">
                 <RefreshCw className="h-4 w-4 mr-2" />
@@ -176,36 +177,38 @@ function DiagnosticLoadingScreen({
 }
 
 export function AppProvider({ children, initialUserId }: AppProviderProps) {
+  const pathname = usePathname()
+  useEffect(() => forgetLeftDocument(pathname), [pathname])
   // Get authenticated user from AuthProvider
   const { currentUser: authUser, userType, isLoading: authLoading, logout } = useAuth()
-  
+
   // Use store's functions which include DB data - MUST be before any conditional returns
   const { getUserCompanies, loadUserCompaniesFromDb, getUserRoleInCompany } = useDataStore()
-  
+
   // For database users, ALWAYS use authUser. Only fall back to mock for demo users.
   const [currentUser, setCurrentUser] = useState<User | null>(null)
   const [activeCompany, setActiveCompanyState] = useState<Company | null>(null)
   const [viewMode, setViewModeState] = useState<'accountant' | 'client'>('client')
-  
+
   // Loading timeout tracking
   const [loadingStartTime] = useState(() => Date.now())
   const [loadingTime, setLoadingTime] = useState(0)
-  
+
   // Update loading time every second
   useEffect(() => {
     if (currentUser) return // Stop timer when user is loaded
-    
+
     const interval = setInterval(() => {
       setLoadingTime(Date.now() - loadingStartTime)
     }, 1000)
-    
+
     return () => clearInterval(interval)
   }, [currentUser, loadingStartTime])
-  
+
   // Initialize user from auth when available
   useEffect(() => {
     if (authLoading) return // Wait for auth to load
-    
+
     if (authUser) {
       // Real user from database
       setCurrentUser(authUser)
@@ -222,7 +225,7 @@ export function AppProvider({ children, initialUserId }: AppProviderProps) {
       setCurrentUser(mockUsers[0])
     }
   }, [authUser, authLoading, userType, initialUserId])
-  
+
   // Dla konta z bazy lista firm jest pusta, dopóki nie przyjdzie odpowiedź serwera. Inaczej przez chwilę
   // widać stare firmy zapamiętane w przeglądarce (np. usunięte) i mogłaby zostać wybrana firma bez dostępu.
   const [dbCompaniesLoadedFor, setDbCompaniesLoadedFor] = useState<string | null>(null)
@@ -234,12 +237,10 @@ export function AppProvider({ children, initialUserId }: AppProviderProps) {
   // nie jest wśród nich (np. przełączenie na Trybie księgowej w swojej firmie), efekt niżej od razu
   // wybiera pierwszą firmę księgowej – bez przeładowań strony.
   const userCompanies = companiesForViewMode(allUserCompanies, viewMode, authUser ? currentUser : null)
-  
+
   // Get role from store (which includes DB company_users)
-  const activeRole = activeCompany && currentUser
-    ? getUserRoleInCompany(currentUser.id, activeCompany.id)
-    : null
-  
+  const activeRole = activeCompany && currentUser ? getUserRoleInCompany(currentUser.id, activeCompany.id) : null
+
   // Load companies from database on mount and user change
   useEffect(() => {
     if (currentUser) {
@@ -256,7 +257,7 @@ export function AppProvider({ children, initialUserId }: AppProviderProps) {
       return () => clearTimeout(timer)
     }
   }, [currentUser, loadUserCompaniesFromDb])
-  
+
   // Initialize active company when userCompanies changes
   // Najpierw zapamiętana w przeglądarce firma (jeśli nadal jest dostęp), dopiero potem pierwsza z listy.
   // Firma z linku w powiadomieniu (?firma=<id>): odczytana raz, gdy lista firm jest już z serwera.
@@ -299,13 +300,16 @@ export function AppProvider({ children, initialUserId }: AppProviderProps) {
       // Check if active company is still in the list
       const stillExists = userCompanies.find(c => c.id === activeCompany.id)
       if (!stillExists) {
-        setActiveCompanyState(pickActiveCompany(userCompanies, currentUser ? readActiveCompanyId(currentUser.id) : null))
-      } else if (stillExists !== activeCompany && (
-        stillExists.legal_form !== activeCompany.legal_form ||
-        stillExists.tax_form !== activeCompany.tax_form ||
-        stillExists.accounting_records !== activeCompany.accounting_records ||
-        stillExists.ryczalt_rate !== activeCompany.ryczalt_rate
-      )) {
+        setActiveCompanyState(
+          pickActiveCompany(userCompanies, currentUser ? readActiveCompanyId(currentUser.id) : null),
+        )
+      } else if (
+        stillExists !== activeCompany &&
+        (stillExists.legal_form !== activeCompany.legal_form ||
+          stillExists.tax_form !== activeCompany.tax_form ||
+          stillExists.accounting_records !== activeCompany.accounting_records ||
+          stillExists.ryczalt_rate !== activeCompany.ryczalt_rate)
+      ) {
         // Po zmianie formy prawnej / opodatkowania (np. w „Moi klienci”) – świeże dane do menu i kafelków
         setActiveCompanyState(stillExists)
       }
@@ -313,19 +317,19 @@ export function AppProvider({ children, initialUserId }: AppProviderProps) {
       setActiveCompanyState(null)
     }
   }, [userCompanies, allUserCompanies, activeCompany, currentUser])
-  
+
   // Auto-switch view mode for mock users only (auth users get viewMode from main useEffect)
   useEffect(() => {
     // Skip if we have an authenticated user - their viewMode comes from auth
     if (authUser || !currentUser) return
-    
+
     if (userCompanies.length > 0) {
       // Check if user has accountant role in ANY company
       const hasAccountantRole = userCompanies.some(company => {
         const role = getUserRoleInCompany(currentUser.id, company.id)
         return role === 'accountant' || role === 'accountant_admin' || role === 'super_admin'
       })
-      
+
       if (hasAccountantRole) {
         setViewModeState('accountant')
       } else {
@@ -333,7 +337,7 @@ export function AppProvider({ children, initialUserId }: AppProviderProps) {
       }
     }
   }, [authUser, currentUser, userCompanies, getUserRoleInCompany])
-  
+
   // Wejście superadmina w firmę, której nie jest członkiem: dziennik z powodem zapisuje okno
   // components/nimda/support-access-dialog.tsx (regulamin § 10a).
 
@@ -342,30 +346,36 @@ export function AppProvider({ children, initialUserId }: AppProviderProps) {
     if (opts?.persist !== false) writeViewMode(mode)
   }, [])
 
-  const setActiveCompany = useCallback((company: Company) => {
-    setActiveCompanyState(company)
-    if (currentUser) writeActiveCompanyId(currentUser.id, company.id)
-  }, [currentUser])
-  
+  const activeIdRef = useRef<string | null>(null)
+  activeIdRef.current = activeCompany?.id ?? null
+  const setActiveCompany = useCallback(
+    (company: Company) => {
+      if (activeIdRef.current && activeIdRef.current !== company.id && !confirmLosingWork()) return
+      setActiveCompanyState(company)
+      if (currentUser) writeActiveCompanyId(currentUser.id, company.id)
+    },
+    [currentUser],
+  )
+
   const switchUser = useCallback((userId: string) => {
     const user = mockUsers.find(u => u.id === userId)
     if (user) {
       setCurrentUser(user)
     }
   }, [])
-  
+
   const refreshCompanies = useCallback(async () => {
     if (currentUser) {
       await loadUserCompaniesFromDb(currentUser.id)
     }
   }, [currentUser, loadUserCompaniesFromDb])
-  
+
   // Show loading while we don't have a user
   if (!currentUser) {
     const handleRetry = () => {
       window.location.reload()
     }
-    
+
     return (
       <DiagnosticLoadingScreen
         authUser={authUser}
@@ -379,7 +389,7 @@ export function AppProvider({ children, initialUserId }: AppProviderProps) {
       />
     )
   }
-  
+
   // Po odświeżeniu strony lista firm i zapamiętana firma wczytują się chwilę. W tym czasie ekran ładowania,
   // a nie komunikat „Brak aktywnej firmy” i menu bez modułów. Ten komunikat zostaje tylko dla konta,
   // które po wczytaniu naprawdę nie ma żadnej firmy.
@@ -388,17 +398,19 @@ export function AppProvider({ children, initialUserId }: AppProviderProps) {
   }
 
   return (
-    <AppContext.Provider value={{
-      currentUser,
-      activeCompany,
-      setActiveCompany,
-      userCompanies,
-      activeRole: activeRole ?? null,
-      viewMode,
-      setViewMode,
-      switchUser,
-      refreshCompanies,
-    }}>
+    <AppContext.Provider
+      value={{
+        currentUser,
+        activeCompany,
+        setActiveCompany,
+        userCompanies,
+        activeRole: activeRole ?? null,
+        viewMode,
+        setViewMode,
+        switchUser,
+        refreshCompanies,
+      }}
+    >
       {children}
     </AppContext.Provider>
   )

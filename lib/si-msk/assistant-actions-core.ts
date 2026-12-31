@@ -17,6 +17,10 @@ export interface MiskaScreen {
 
 export type MiskaAssistantAction =
   | { type: 'navigate'; href: string; title: string }
+  /** „Cofnij jedną stronę”, „wróć”: przeglądarka wraca do poprzedniego ekranu (jak strzałka „Wstecz”) */
+  | { type: 'back' }
+  /** Prowadzenie krok po kroku: karta z krokami do odhaczania (lib/si-msk/guide-steps-core.ts) */
+  | { type: 'guide'; title: string; steps: { text: string; href: string | null }[] }
   | { type: 'copy'; text: string; label: string }
   | { type: 'mail-draft'; to: string; subject: string; text: string; reply: boolean }
   /** Zapis albo wysyłka: okno czatu pokazuje przycisk, nic się nie dzieje bez kliknięcia (albo „tak” w rozmowie) */
@@ -25,21 +29,48 @@ export type MiskaAssistantAction =
   | { type: 'reminder'; id: string; text: string; when: string }
   /** Etap 9: przełączenie firmy klienta (księgowa) i opcjonalnie otwarcie ekranu */
   | { type: 'switch-company'; companyId: string; name: string; href: string | null }
+  /** Moduły firmy zmienione przez MiSKę – okno czatu odświeża menu (bez przeładowania strony) */
+  | { type: 'modules-changed'; companyId: string }
   /** Etap 10: „cofnij ostatnie” z dziennika działań – cofnięcie wykonuje przeglądarka */
   | { type: 'log-undo'; id: string; label: string; undo: MiskaUndo }
   /** Zmiana zrobiona od razu, z „Cofnij” w czacie (brief, „w porządku”, sugestia) */
-  | { type: 'undoable'; op: 'brief' | 'anomaly' | 'suggestion' | 'dunning-pause' | 'ask-first' | 'memory-forget' | 'memory-restore'; arg: string; companyId: string; label: string }
+  | {
+      type: 'undoable'
+      op: 'brief' | 'anomaly' | 'suggestion' | 'dunning-pause' | 'ask-first' | 'memory-forget' | 'memory-restore'
+      arg: string
+      companyId: string
+      label: string
+    }
 
 /** Rodzaj maila z fakturą: faktura, przypomnienie o płatności, wezwanie do zapłaty. */
 export type MiskaEmailKind = 'invoice' | 'reminder' | 'demand'
 
 export type MiskaConfirmAction =
-  | { type: 'confirm'; op: 'invoice-email'; invoiceId: string; number: string; kind: MiskaEmailKind; to: string; href: string }
+  | {
+      type: 'confirm'
+      op: 'invoice-email'
+      invoiceId: string
+      number: string
+      kind: MiskaEmailKind
+      to: string
+      href: string
+    }
   | { type: 'confirm'; op: 'invoice-paid'; invoiceId: string; number: string; paid: boolean; href: string }
   /** Plan automatycznych przypomnień o płatności (etap 7) – `prev` do „Cofnij” */
-  | { type: 'confirm'; op: 'dunning-plan'; companyId: string; plan: MiskaDunningPlan; prev: MiskaDunningPlan; invoiceId: string; number: string; href: string }
+  | {
+      type: 'confirm'
+      op: 'dunning-plan'
+      companyId: string
+      plan: MiskaDunningPlan
+      prev: MiskaDunningPlan
+      invoiceId: string
+      number: string
+      href: string
+    }
   /** Spotkanie do Kalendarza Google osoby (lib/si-msk/assistant-calendar-tools.ts) */
   | { type: 'confirm'; op: 'calendar-add'; event: MiskaCalendarEvent; when: string; href: string }
+  /** Zapis narzędzia MiSKi przygotowany na serwerze (miska_pending_writes) – wykonuje go dopiero „Zapisz” (F-15) */
+  | { type: 'confirm'; op: 'tool-write'; pendingId: string; question: string; href: string }
 
 export interface MiskaDunningPlan {
   enabled: boolean
@@ -80,8 +111,20 @@ export function cleanScreens(raw: unknown): MiskaScreen[] {
   const out: MiskaScreen[] = []
   for (const x of raw.slice(0, MAX_SCREENS)) {
     const href = safeInternalHref((x as { href?: unknown })?.href)
-    const title = typeof (x as { title?: unknown })?.title === 'string' ? ((x as { title: string }).title.replace(/[\u0000-\u001f\u007f<>]/g, ' ').trim().slice(0, 80)) : ''
-    const group = typeof (x as { group?: unknown })?.group === 'string' ? (x as { group: string }).group.replace(/[\u0000-\u001f\u007f<>]/g, ' ').trim().slice(0, 60) : undefined
+    const title =
+      typeof (x as { title?: unknown })?.title === 'string'
+        ? (x as { title: string }).title
+            .replace(/[\u0000-\u001f\u007f<>]/g, ' ')
+            .trim()
+            .slice(0, 80)
+        : ''
+    const group =
+      typeof (x as { group?: unknown })?.group === 'string'
+        ? (x as { group: string }).group
+            .replace(/[\u0000-\u001f\u007f<>]/g, ' ')
+            .trim()
+            .slice(0, 60)
+        : undefined
     if (!href || !title || seen.has(href)) continue
     seen.add(href)
     out.push(group ? { title, href, group } : { title, href })
@@ -155,7 +198,10 @@ export function findScreen(
  * `verbs` – wyrażenie z czasownikami kraju dopasowane do POCZĄTKU tekstu (po znormalizowaniu).
  */
 export function openTarget(normalized: string, verbs: RegExp): string | null {
-  const t = normalized.replace(/[„”"'?!.,:;]+/g, ' ').replace(/\s+/g, ' ').trim()
+  const t = normalized
+    .replace(/[„”"'?!.,:;]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
   const m = verbs.exec(t)
   if (!m || m.index !== 0) return null
   const rest = t.slice(m[0].length).trim()
@@ -163,14 +209,31 @@ export function openTarget(normalized: string, verbs: RegExp): string | null {
 }
 
 /** Szkic maila z narzędzia: adresy tylko gdy wyglądają na e-mail, bez znaków sterujących, rozsądne długości. */
-export function cleanMailDraft(raw: { do?: unknown; temat?: unknown; tresc?: unknown; odpowiedz?: unknown }): Extract<MiskaAssistantAction, { type: 'mail-draft' }> {
-  const str = (v: unknown, n: number) => (typeof v === 'string' ? v.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '').trim().slice(0, n) : '')
+export function cleanMailDraft(raw: {
+  do?: unknown
+  temat?: unknown
+  tresc?: unknown
+  odpowiedz?: unknown
+}): Extract<MiskaAssistantAction, { type: 'mail-draft' }> {
+  const str = (v: unknown, n: number) =>
+    typeof v === 'string'
+      ? v
+          .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '')
+          .trim()
+          .slice(0, n)
+      : ''
   const to = str(raw.do, 500)
     .split(/[,;\s]+/)
     .filter(a => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(a))
     .slice(0, 10)
     .join(', ')
-  return { type: 'mail-draft', to, subject: str(raw.temat, 300), text: str(raw.tresc, 10000), reply: raw.odpowiedz === true }
+  return {
+    type: 'mail-draft',
+    to,
+    subject: str(raw.temat, 300),
+    text: str(raw.tresc, 10000),
+    reply: raw.odpowiedz === true,
+  }
 }
 
 /** Ostatnia akcja danego rodzaju wygrywa (model mógł np. poprawić szkic maila w drugim kroku). */
@@ -184,7 +247,10 @@ export function pickActions(list: readonly MiskaAssistantAction[]): MiskaAssista
 
 /** Zgoda w rozmowie: „tak”, „wyślij”, „potwierdzam” (słowa kraju po znormalizowaniu). Tylko cała krótka wypowiedź. */
 export function confirmReply(normalized: string, yes: readonly string[], no: readonly string[]): 'yes' | 'no' | null {
-  const t = normalized.replace(/[^\p{L}\p{N}\s]+/gu, ' ').replace(/\s+/g, ' ').trim()
+  const t = normalized
+    .replace(/[^\p{L}\p{N}\s]+/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
   if (!t || t.split(' ').length > 4) return null
   if (no.some(w => t === w || t.startsWith(`${w} `))) return 'no'
   if (yes.some(w => t === w || t.startsWith(`${w} `))) return 'yes'
@@ -198,14 +264,28 @@ export function amountOf(fraza: string): number | null {
   return Number(`${m[1].replace(/[ \u00a0]/g, '')}.${m[2] ?? '0'}`)
 }
 
-const flat = (s: string) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ł/g, 'l')
+const flat = (s: string) =>
+  s
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/ł/g, 'l')
 const compact = (s: string) => flat(s).replace(/[^\p{L}\p{N}]+/gu, '')
 
 /**
  * Czy rekord pasuje do frazy: numer dokumentu (bez spacji i ukośników), NIP / kod (same cyfry), kwota brutto
  * albo wszystkie słowa frazy w nazwie (początki słów, bez wielkości liter i znaków diakrytycznych).
  */
-export function recordMatches(fraza: string, r: { number?: string | null; name?: string | null; ids?: (string | null | undefined)[]; amount?: number | null; email?: string | null }): boolean {
+export function recordMatches(
+  fraza: string,
+  r: {
+    number?: string | null
+    name?: string | null
+    ids?: (string | null | undefined)[]
+    amount?: number | null
+    email?: string | null
+  },
+): boolean {
   const q = fraza.trim()
   if (!q) return true
   const amount = amountOf(q)
@@ -217,7 +297,9 @@ export function recordMatches(fraza: string, r: { number?: string | null; name?:
   if (r.email && q.includes('@') && flat(r.email) === flat(q)) return true
   const name = flat(r.name ?? '')
   const nameWords = name.split(/[^\p{L}\p{N}]+/u).filter(Boolean)
-  const qWords = flat(q).split(/[^\p{L}\p{N}]+/u).filter(w => w.length >= 2)
+  const qWords = flat(q)
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter(w => w.length >= 2)
   if (!qWords.length) return false
   return qWords.every(w => nameWords.some(nw => nw.startsWith(w)) || (w.length >= 4 && name.includes(w)))
 }

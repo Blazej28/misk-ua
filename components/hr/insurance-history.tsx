@@ -8,7 +8,14 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { SENIORITY_DOCUMENTS, SENIORITY_KINDS, SENIORITY_PRIVATE_FROM, SENIORITY_PROOF_MONTHS, toYmd, ymdLabel } from '@/lib/hr/seniority'
+import {
+  SENIORITY_DOCUMENTS,
+  SENIORITY_KINDS,
+  SENIORITY_PRIVATE_FROM,
+  SENIORITY_PROOF_MONTHS,
+  toYmd,
+  ymdLabel,
+} from '@/lib/hr/seniority'
 
 interface Period {
   id?: string
@@ -91,7 +98,10 @@ export function InsuranceHistory({ companyId, employeeId }: { companyId: string;
       const fd = new FormData()
       fd.append('company_id', companyId)
       fd.append('file', file)
-      const r = await call<{ periods: { from: string; to: string | null; payer: string | null }[] }>('/api/hr/insurance-history/read', { method: 'POST', body: fd })
+      const r = await call<{ periods: { from: string; to: string | null; payer: string | null }[] }>(
+        '/api/hr/insurance-history/read',
+        { method: 'POST', body: fd },
+      )
       setRead(r.periods)
       if (!r.periods.length) toast.error('Nie znaleziono okresów w pliku')
     } catch (e) {
@@ -126,10 +136,23 @@ export function InsuranceHistory({ companyId, employeeId }: { companyId: string;
                 <span className="min-w-0 truncate">
                   {fmt(p.date_from)} – {p.date_to ? fmt(p.date_to) : 'trwa'} {p.payer ? `· ${p.payer}` : ''}{' '}
                   <span className="text-xs text-muted-foreground">
-                    ({[p.kind && p.kind !== 'employment' ? SENIORITY_KINDS[p.kind] : null, p.document, SOURCE[p.source ?? 'manual'] ?? p.source].filter(Boolean).join(', ')})
+                    (
+                    {[
+                      p.kind && p.kind !== 'employment' ? SENIORITY_KINDS[p.kind] : null,
+                      p.document,
+                      SOURCE[p.source ?? 'manual'] ?? p.source,
+                    ]
+                      .filter(Boolean)
+                      .join(', ')}
+                    )
                   </span>
                 </span>
-                <Button size="icon" variant="ghost" aria-label="Usuń okres" onClick={() => post('delete', { id: p.id })}>
+                <Button
+                  size="icon"
+                  variant="ghost"
+                  aria-label="Usuń okres"
+                  onClick={() => post('delete', { id: p.id })}
+                >
                   <Trash2 className="h-4 w-4" />
                 </Button>
               </div>
@@ -139,7 +162,11 @@ export function InsuranceHistory({ companyId, employeeId }: { companyId: string;
         <div className="grid gap-2 sm:grid-cols-4">
           <Input type="date" aria-label="Od" value={from} onChange={e => setFrom(e.target.value)} />
           <Input type="date" aria-label="Do" value={to} onChange={e => setTo(e.target.value)} />
-          <Input placeholder="Płatnik / zleceniodawca (opcjonalnie)" value={payer} onChange={e => setPayer(e.target.value)} />
+          <Input
+            placeholder="Płatnik / zleceniodawca (opcjonalnie)"
+            value={payer}
+            onChange={e => setPayer(e.target.value)}
+          />
           <Select value={kind} onValueChange={setKind}>
             <SelectTrigger aria-label="Rodzaj okresu">
               <SelectValue />
@@ -152,7 +179,13 @@ export function InsuranceHistory({ companyId, employeeId }: { companyId: string;
               ))}
             </SelectContent>
           </Select>
-          <Input list="seniority-docs" className="sm:col-span-3" placeholder="Dokument potwierdzający (np. zaświadczenie z ZUS US-7)" value={doc} onChange={e => setDoc(e.target.value)} />
+          <Input
+            list="seniority-docs"
+            className="sm:col-span-3"
+            placeholder="Dokument potwierdzający (np. zaświadczenie z ZUS US-7)"
+            value={doc}
+            onChange={e => setDoc(e.target.value)}
+          />
           <datalist id="seniority-docs">
             {SENIORITY_DOCUMENTS.map(d => (
               <option key={d} value={d} />
@@ -187,11 +220,19 @@ export function InsuranceHistory({ companyId, employeeId }: { companyId: string;
                 )
               </p>
             )}
-            <p className="text-[11px] italic text-muted-foreground/80">
-              Okresy nakładające się liczone raz, z bieżącym zatrudnieniem od daty zatrudnienia. Do stażu wliczają się też umowy zlecenia, działalność gospodarcza z opłaconymi składkami, praca za granicą i w gospodarstwie rolnym. Pracodawcy prywatni stosują to od{' '}
-              {fmt(SENIORITY_PRIVATE_FROM)}, pracownik ma {SENIORITY_PROOF_MONTHS} miesiące na dostarczenie dokumentów. Staż wpływa na wymiar urlopu, dodatek stażowy, nagrody jubileuszowe i odprawy; okresy dodane tylko do stażu nie skracają okresu wyczekiwania przy L4.
+            <p className="text-[11px] italic text-muted-foreground">
+              Okresy nakładające się liczone raz, z bieżącym zatrudnieniem od daty zatrudnienia. Do stażu wliczają się
+              też umowy zlecenia, działalność gospodarcza z opłaconymi składkami, praca za granicą i w gospodarstwie
+              rolnym. Pracodawcy prywatni stosują to od {fmt(SENIORITY_PRIVATE_FROM)}, pracownik ma{' '}
+              {SENIORITY_PROOF_MONTHS} miesiące na dostarczenie dokumentów. Staż wpływa na wymiar urlopu, dodatek
+              stażowy, nagrody jubileuszowe i odprawy; okresy dodane tylko do stażu nie skracają okresu wyczekiwania
+              przy L4.
             </p>
-            {data.kinds_ready === false && <p className="text-xs text-amber-700">Rodzaje okresów (zlecenie, JDG, zagranica) będą dostępne po uruchomieniu skryptu bazy 160.</p>}
+            {data.kinds_ready === false && (
+              <p className="text-xs text-amber-700">
+                Rodzaje okresów (zlecenie, JDG, zagranica) będą dostępne po uruchomieniu skryptu bazy 160.
+              </p>
+            )}
           </div>
         )}
         <input
@@ -206,7 +247,8 @@ export function InsuranceHistory({ companyId, employeeId }: { companyId: string;
           }}
         />
         <Button variant="outline" size="sm" disabled={!!busy} onClick={() => fileRef.current?.click()}>
-          {busy === 'read' ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <FileUp className="mr-2 h-4 w-4" />} Wczytaj wydruk z eZUS lub świadectwo pracy
+          {busy === 'read' ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <FileUp className="mr-2 h-4 w-4" />}{' '}
+          Wczytaj wydruk z eZUS lub świadectwo pracy
         </Button>
         {read && read.length > 0 && (
           <div className="space-y-2 rounded border p-2">
@@ -217,7 +259,11 @@ export function InsuranceHistory({ companyId, employeeId }: { companyId: string;
               </p>
             ))}
             <div className="flex gap-2">
-              <Button size="sm" disabled={!!busy} onClick={async () => (await post('add', { periods: read, source: 'file' })) && setRead(null)}>
+              <Button
+                size="sm"
+                disabled={!!busy}
+                onClick={async () => (await post('add', { periods: read, source: 'file' })) && setRead(null)}
+              >
                 Zapisz okresy
               </Button>
               <Button size="sm" variant="ghost" onClick={() => setRead(null)}>
@@ -229,11 +275,20 @@ export function InsuranceHistory({ companyId, employeeId }: { companyId: string;
         <div className="space-y-2 rounded border p-3">
           <p className="font-medium">Poproś pracownika o historię</p>
           <p className="text-xs text-muted-foreground">
-            Pracownik dostaje link (ważny 30 dni), wgrywa wydruk z eZUS albo zdjęcie świadectw pracy, a okresy same trafiają do kartoteki – raz na zawsze. Przekazanie jest dobrowolne, plik nie jest zapisywany.
-            {data.request ? ` Ostatnia prośba: ${fmt(data.request.created_at.slice(0, 10))}${data.request.completed_at ? `, odesłana ${fmt(data.request.completed_at.slice(0, 10))}` : ', czeka na odpowiedź'}.` : ''}
+            Pracownik dostaje link (ważny 30 dni), wgrywa wydruk z eZUS albo zdjęcie świadectw pracy, a okresy same
+            trafiają do kartoteki – raz na zawsze. Przekazanie jest dobrowolne, plik nie jest zapisywany.
+            {data.request
+              ? ` Ostatnia prośba: ${fmt(data.request.created_at.slice(0, 10))}${data.request.completed_at ? `, odesłana ${fmt(data.request.completed_at.slice(0, 10))}` : ', czeka na odpowiedź'}.`
+              : ''}
           </p>
           <div className="flex flex-wrap gap-2">
-            <Input className="max-w-xs" type="email" placeholder="E-mail pracownika" value={email} onChange={e => setEmail(e.target.value)} />
+            <Input
+              className="max-w-xs"
+              type="email"
+              placeholder="E-mail pracownika"
+              value={email}
+              onChange={e => setEmail(e.target.value)}
+            />
             <Button
               size="sm"
               disabled={!!busy || !email}
@@ -268,7 +323,7 @@ export function InsuranceHistory({ companyId, employeeId }: { companyId: string;
         <div className="space-y-1">
           <Label className="text-xs">Zwolnienie z okresu wyczekiwania</Label>
           <Select value={exempt} onValueChange={v => post('exempt', { value: v === 'none' ? null : v })}>
-            <SelectTrigger className="max-w-md">
+            <SelectTrigger aria-label="Zwolnienie z okresu wyczekiwania" className="max-w-md">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -277,8 +332,10 @@ export function InsuranceHistory({ companyId, employeeId }: { companyId: string;
               <SelectItem value="ten_years">co najmniej 10 lat obowiązkowego ubezpieczenia chorobowego</SelectItem>
             </SelectContent>
           </Select>
-          <p className="text-[11px] italic text-muted-foreground/80">
-            Wyliczone przez aplikację: 30 dni nieprzerwanego ubezpieczenia od daty zatrudnienia, z wcześniejszymi okresami, gdy przerwa nie przekroczyła 30 dni. Wypadek w drodze do lub z pracy i wypadek przy pracy – bez okresu wyczekiwania.
+          <p className="text-[11px] italic text-muted-foreground">
+            Wyliczone przez aplikację: 30 dni nieprzerwanego ubezpieczenia od daty zatrudnienia, z wcześniejszymi
+            okresami, gdy przerwa nie przekroczyła 30 dni. Wypadek w drodze do lub z pracy i wypadek przy pracy – bez
+            okresu wyczekiwania.
           </p>
         </div>
       </CardContent>

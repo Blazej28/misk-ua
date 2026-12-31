@@ -5,7 +5,7 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
-import { api } from '@/components/invoicing/api'
+import { api } from '@/lib/http/client'
 import { T } from '@/lib/przechowalnia/texts'
 import { Field, selectCls } from './ui'
 
@@ -75,7 +75,10 @@ export function CustomerForm({
         toast.success(T.saved)
         onSaved(customerId)
       } else {
-        const r = await api<{ id: string }>('/api/przechowalnia/customers', { method: 'POST', body: JSON.stringify({ ...body, company_id: companyId }) })
+        const r = await api<{ id: string }>('/api/przechowalnia/customers', {
+          method: 'POST',
+          body: JSON.stringify({ ...body, company_id: companyId }),
+        })
         toast.success(T.customers.created)
         onSaved(r.id)
       }
@@ -89,7 +92,11 @@ export function CustomerForm({
   return (
     <form onSubmit={submit} className="grid gap-3 sm:grid-cols-2">
       <Field label={T.customers.kind}>
-        <select className={selectCls} value={v.kind} onChange={e => set('kind', e.target.value as 'person' | 'company')}>
+        <select
+          className={selectCls}
+          value={v.kind}
+          onChange={e => set('kind', e.target.value as 'person' | 'company')}
+        >
           <option value="person">{T.customers.person}</option>
           <option value="company">{T.customers.company}</option>
         </select>
@@ -136,7 +143,11 @@ export function CustomerForm({
         <Input inputMode="decimal" value={v.price_season} onChange={e => set('price_season', e.target.value)} />
       </Field>
       <Field label={T.customers.channel}>
-        <select className={selectCls} value={v.preferred_channel} onChange={e => set('preferred_channel', e.target.value as CustomerFormValue['preferred_channel'])}>
+        <select
+          className={selectCls}
+          value={v.preferred_channel}
+          onChange={e => set('preferred_channel', e.target.value as CustomerFormValue['preferred_channel'])}
+        >
           {(['sms', 'email', 'whatsapp'] as const).map(c => (
             <option key={c} value={c}>
               {T.channel[c]}
@@ -145,7 +156,12 @@ export function CustomerForm({
         </select>
       </Field>
       <label className="flex items-center gap-2 text-sm sm:col-span-2">
-        <input type="checkbox" checked={v.consent_reminders} onChange={e => set('consent_reminders', e.target.checked)} /> {T.customers.consent}
+        <input
+          type="checkbox"
+          checked={v.consent_reminders}
+          onChange={e => set('consent_reminders', e.target.checked)}
+        />{' '}
+        {T.customers.consent}
       </label>
       <div className="sm:col-span-2">
         <Field label={T.customers.notes}>

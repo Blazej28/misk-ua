@@ -1,4 +1,6 @@
+import { apiError } from '@/lib/http/api-errors'
 import { NextRequest, NextResponse } from 'next/server'
+import { allRows } from '@/lib/supabase/fetch-all'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { jsonError, requireSuperAdminUser } from '@/lib/auth/company-access'
 
@@ -7,7 +9,7 @@ export const dynamic = 'force-dynamic'
 const LEAD_STATUSES = ['new', 'contacted', 'closed'] as const
 
 /**
- * GET /api/nimda/visitor-chat?days=30 – czat MiSKA dla gości strony (tylko superadmin):
+ * GET /api/nimda/visitor-chat?days=30 – czat MiSKa dla gości strony (tylko superadmin):
  *   statystyki, kontakty (leady), raport pytań bez odpowiedzi (pogrupowane) i ostatnie rozmowy.
  * PATCH { leadId, status?, note? } – obsługa kontaktu; { questionNorm, reviewed } – pytanie bez odpowiedzi sprawdzone.
  */
@@ -19,12 +21,15 @@ export async function GET(request: NextRequest) {
   const supabase = createServiceRoleClient()
 
   const [msgs, leads] = await Promise.all([
-    supabase
-      .from('visitor_chat_messages')
-      .select('id, session_id, page, question, question_norm, answer, sources, answered, error, reviewed_at, input_tokens, output_tokens, created_at')
-      .gte('created_at', since)
-      .order('created_at', { ascending: false })
-      .limit(5000),
+    allRows(
+      supabase
+        .from('visitor_chat_messages')
+        .select(
+          'id, session_id, page, question, question_norm, answer, sources, answered, error, reviewed_at, input_tokens, output_tokens, created_at',
+        )
+        .gte('created_at', since)
+        .order('created_at', { ascending: false }),
+    ),
     supabase
       .from('visitor_leads')
       .select('id, session_id, name, email, phone, message, page, after_hours, status, note, notified, created_at')
@@ -34,8 +39,12 @@ export async function GET(request: NextRequest) {
   ])
   if (msgs.error || leads.error) {
     const code = msgs.error?.code ?? leads.error?.code
-    if (code === 'PGRST205' || code === '42P01') return jsonError(503, 'Czat na stronie nie jest jeszcze włączony: w bazie brakuje tabel czatu dla gości. Wklej w Supabase SQL z pliku 065-czat-odwiedzajacych.sql.')
-    return jsonError(500, 'Błąd bazy')
+    if (code === 'PGRST205' || code === '42P01')
+      return jsonError(
+        503,
+        'Czat na stronie nie jest jeszcze włączony: w bazie brakuje tabel czatu dla gości. Wklej w Supabase SQL z pliku 065-czat-odwiedzajacych.sql.',
+      )
+    return apiError(500, 'database')
   }
   const rows = msgs.data ?? []
 
@@ -51,7 +60,9 @@ export async function GET(request: NextRequest) {
       gr.reviewed = gr.reviewed && !!r.reviewed_at
     } else groups.set(key, { norm: key, question: r.question, count: 1, last: r.created_at, reviewed: !!r.reviewed_at })
   }
-  const unanswered = [...groups.values()].sort((a, b) => Number(a.reviewed) - Number(b.reviewed) || b.count - a.count || b.last.localeCompare(a.last))
+  const unanswered = [...groups.values()].sort(
+    (a, b) => Number(a.reviewed) - Number(b.reviewed) || b.count - a.count || b.last.localeCompare(a.last),
+  )
 
   // rozmowy: ostatnie sesje z pytaniami
   const sessions = new Map<string, { session_id: string; page: string | null; started: string; items: typeof rows }>()
@@ -76,7 +87,13 @@ export async function GET(request: NextRequest) {
   }
 
   return NextResponse.json(
-    { success: true, stats, leads: leads.data ?? [], unanswered, conversations: conversations.map(c => ({ ...c, hasLead: leadSessions.has(c.session_id) })) },
+    {
+      success: true,
+      stats,
+      leads: leads.data ?? [],
+      unanswered,
+      conversations: conversations.map(c => ({ ...c, hasLead: leadSessions.has(c.session_id) })),
+    },
     { headers: { 'Cache-Control': 'no-store' } },
   )
 }
@@ -95,7 +112,7 @@ export async function PATCH(request: NextRequest) {
     }
     if (body.note !== undefined) patch.note = typeof body.note === 'string' ? body.note.slice(0, 2000) || null : null
     const { error } = await supabase.from('visitor_leads').update(patch).eq('id', body.leadId)
-    if (error) return jsonError(500, 'Nie udało się zapisać')
+    if (error) return apiError(500, 'save_failed')
     return NextResponse.json({ success: true })
   }
 
@@ -105,7 +122,7 @@ export async function PATCH(request: NextRequest) {
       .update({ reviewed_at: body.reviewed === false ? null : new Date().toISOString() })
       .eq('question_norm', body.questionNorm)
       .or('answered.eq.false,error.not.is.null')
-    if (error) return jsonError(500, 'Nie udało się zapisać')
+    if (error) return apiError(500, 'save_failed')
     return NextResponse.json({ success: true })
   }
 

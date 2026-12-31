@@ -33,6 +33,8 @@ export interface ForeignTradeValues {
   vies_request_id: string
   vies_name: string
   vies_address: string
+  /** Podpis wyniku VIES z serwera (bez niego zapis faktury pomija pola VIES) */
+  vies_sig?: string
 }
 
 /**
@@ -60,7 +62,11 @@ export function ForeignTradePanel({
   /** product_id → 'product' | 'service' (z cennika) */
   productKinds: Map<string, string>
   /** Potwierdzenie zapisane przy fakturze */
-  stored: { classification_confirmed_at?: string | null; classification_fingerprint?: string | null; classification_requested_at?: string | null } | null
+  stored: {
+    classification_confirmed_at?: string | null
+    classification_fingerprint?: string | null
+    classification_requested_at?: string | null
+  } | null
   confirm: boolean
   onConfirm: (v: boolean) => void
   onChange: (patch: Partial<ForeignTradeValues>) => void
@@ -90,17 +96,38 @@ export function ForeignTradePanel({
   )
   const cls = useMemo(() => classifyTransaction(input), [input])
   const confirmedBefore = stored ? isClassificationConfirmed({ ...input, ...stored }) : false
-  const visible = isForeignBuyer(input) || input.items.some(i => FT_ZERO_LIKE.includes(i.vat_rate)) || !!values.transaction_type
+  const visible =
+    isForeignBuyer(input) || input.items.some(i => FT_ZERO_LIKE.includes(i.vat_rate)) || !!values.transaction_type
   if (!visible) return null
 
   const checkVies = async () => {
     setViesLoading(true)
     try {
-      const r = await api<{ status: string; checkedAt: string; requestId: string | null; name: string | null; address: string | null; error: string | null }>(
-        '/api/invoicing/vies',
-        { method: 'POST', body: JSON.stringify({ company_id: companyId, country: values.buyer_eu_code, number: values.buyer_tax_id, invoice_id: invoiceId }) },
-      )
-      onChange({ vies_status: r.status, vies_checked_at: r.checkedAt, vies_request_id: r.requestId ?? '', vies_name: r.name ?? '', vies_address: r.address ?? '' })
+      const r = await api<{
+        status: string
+        checkedAt: string
+        requestId: string | null
+        name: string | null
+        address: string | null
+        error: string | null
+        sig?: string
+      }>('/api/invoicing/vies', {
+        method: 'POST',
+        body: JSON.stringify({
+          company_id: companyId,
+          country: values.buyer_eu_code,
+          number: values.buyer_tax_id,
+          invoice_id: invoiceId,
+        }),
+      })
+      onChange({
+        vies_status: r.status,
+        vies_checked_at: r.checkedAt,
+        vies_request_id: r.requestId ?? '',
+        vies_name: r.name ?? '',
+        vies_address: r.address ?? '',
+        vies_sig: r.sig ?? '',
+      })
       if (r.status === 'valid') toast.success(FT_UI.viesValid(r.name, r.requestId))
       else if (r.status === 'invalid') toast.error(FT_UI.viesInvalid)
       else toast.warning(FT_UI.viesUnavailable(r.error))
@@ -130,13 +157,21 @@ export function ForeignTradePanel({
         <div className="grid gap-3 sm:grid-cols-[minmax(0,320px)_1fr] sm:items-end">
           <div className="space-y-1.5">
             <Label>{FT_UI.typeLabel}</Label>
-            <Select value={values.transaction_type || 'none'} onValueChange={v => onChange({ transaction_type: v === 'none' ? '' : v })}>
-              <SelectTrigger>
+            <Select
+              value={values.transaction_type || 'none'}
+              onValueChange={v => onChange({ transaction_type: v === 'none' ? '' : v })}
+            >
+              <SelectTrigger aria-label={FT_UI.typeLabel}>
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="none">{FT_UI.choose}</SelectItem>
-                {TRANSACTION_TYPES.filter(t => t === 'domestic' || t === values.transaction_type || (FT_SPECIAL_RATES as Record<string, readonly string[]>)[t].length > 0).map(t => (
+                {TRANSACTION_TYPES.filter(
+                  t =>
+                    t === 'domestic' ||
+                    t === values.transaction_type ||
+                    (FT_SPECIAL_RATES as Record<string, readonly string[]>)[t].length > 0,
+                ).map(t => (
                   <SelectItem key={t} value={t}>
                     {transactionLabel(t)}
                   </SelectItem>
@@ -149,7 +184,12 @@ export function ForeignTradePanel({
               <span className="flex flex-wrap items-center gap-2">
                 {FT_UI.suggested(transactionLabel(cls.suggested))}
                 {values.transaction_type !== cls.suggested && (
-                  <Button type="button" size="sm" variant="outline" onClick={() => onChange({ transaction_type: cls.suggested as TransactionType })}>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => onChange({ transaction_type: cls.suggested as TransactionType })}
+                  >
                     {FT_UI.useSuggested}
                   </Button>
                 )}
@@ -159,18 +199,38 @@ export function ForeignTradePanel({
             )}
           </div>
         </div>
-        {values.transaction_type && <p className="text-xs text-muted-foreground">{FT_T.hints[values.transaction_type as TransactionType]}</p>}
+        {values.transaction_type && (
+          <p className="text-xs text-muted-foreground">{FT_T.hints[values.transaction_type as TransactionType]}</p>
+        )}
 
         {values.buyer_id_type === 'UE' && (
           <div className="flex flex-wrap items-center gap-2">
-            <Button type="button" size="sm" variant="outline" onClick={checkVies} disabled={viesLoading || !values.buyer_tax_id}>
-              {viesLoading ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <ShieldCheck className="mr-1 h-4 w-4" />}
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={checkVies}
+              disabled={viesLoading || !values.buyer_tax_id}
+            >
+              {viesLoading ? (
+                <Loader2 className="mr-1 h-4 w-4 animate-spin" />
+              ) : (
+                <ShieldCheck className="mr-1 h-4 w-4" />
+              )}
               {FT_UI.vies}
             </Button>
             {viesLine && (
-              <span className={values.vies_status === 'valid' ? 'text-emerald-700 dark:text-emerald-400' : 'text-amber-700 dark:text-amber-400'}>
+              <span
+                className={
+                  values.vies_status === 'valid'
+                    ? 'text-emerald-700 dark:text-emerald-400'
+                    : 'text-amber-700 dark:text-amber-400'
+                }
+              >
                 {viesLine}
-                {values.vies_checked_at ? ` · ${FT_UI.viesChecked(values.vies_checked_at.slice(0, 16).replace('T', ' '))}` : ''}
+                {values.vies_checked_at
+                  ? ` · ${FT_UI.viesChecked(values.vies_checked_at.slice(0, 16).replace('T', ' '))}`
+                  : ''}
               </span>
             )}
           </div>

@@ -40,10 +40,20 @@ describe('program polecający – obliczenia', () => {
     expect(commissionStatusFor({ status: 'issued', payment_status: 'partial' })).toBe('reversed')
     expect(commissionStatusFor({ status: 'cancelled', payment_status: 'paid' })).toBe('reversed')
     expect(commissionStatusFor({ status: 'draft', payment_status: 'paid' })).toBeNull()
+    // Faktura wyzerowana prowizjami poleconego: nie ma czego płacić, prowizja w górę łańcucha się należy
+    expect(commissionStatusFor({ status: 'issued', payment_status: 'unpaid' }, true)).toBe('accrued')
+    expect(commissionStatusFor({ status: 'cancelled', payment_status: 'unpaid' }, true)).toBe('reversed')
   })
 
   it('blokada nadużyć: samopolecenie, ten sam NIP, NIP już polecony', () => {
-    const base = { referrerUserId: 'u1', referredUserId: 'u2', referredNip: '123-456-32-18', referrerNips: [], alreadyReferredNip: false, codeBlocked: false }
+    const base = {
+      referrerUserId: 'u1',
+      referredUserId: 'u2',
+      referredNip: '123-456-32-18',
+      referrerNips: [],
+      alreadyReferredNip: false,
+      codeBlocked: false,
+    }
     expect(detectAbuse(base)).toBeNull()
     expect(detectAbuse({ ...base, referredUserId: 'u1' })).toBe('self')
     expect(detectAbuse({ ...base, referrerNips: ['1234563218'] })).toBe('same_nip')
@@ -67,7 +77,11 @@ describe('program polecający – obliczenia', () => {
     expect(normalizeCode(' ab3k9mxz ')).toBe('AB3K9MXZ')
     expect(normalizeCode('x')).toBeNull()
     expect(randomCode()).toMatch(/^[A-Z2-9]{8}$/)
-    expect(cleanSettings({ l1Pct: '7', l2Pct: '1', startDate: '2026-12-01' })).toMatchObject({ l1Pct: 7, l2Pct: 1, discountPct: 0 })
+    expect(cleanSettings({ l1Pct: '7', l2Pct: '1', startDate: '2026-12-01' })).toMatchObject({
+      l1Pct: 7,
+      l2Pct: 1,
+      discountPct: 0,
+    })
     expect('error' in (cleanSettings({ l1Pct: 80, l2Pct: 1, startDate: '2026-12-01' }) as object)).toBe(true)
   })
 })

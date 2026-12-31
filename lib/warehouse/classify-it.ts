@@ -56,7 +56,10 @@ const RULES: [ItWarehouseCategory, RegExp][] = [
     'Akcesoria i peryferia',
     /\bmysz|\bklawiatur|\bkabel|\bprzewod|\badapter|\bprzejsciowk|\bhub\b|\bladowark|\bzasilacz|\bsluchawk|\bkamer|\bglosnik|\bmikrofon|\bpendrive|\bpamiec usb|\bkarta pamieci|\bstacja dokuj|\btorba na laptop|\bplecak|\betui\b|\bpodkladk|\buchwyt|\bpowerbank|\bbateri/,
   ],
-  ['Wyposażenie biura', /\bbiurk|\bkrzesl|\bfotel|\blamp|\bregal|\bszaf|\bczajnik|\bekspres|\blodowk|\bmikrofal|\bwieszak|\btablica|\bniszczark/],
+  [
+    'Wyposażenie biura',
+    /\bbiurk|\bkrzesl|\bfotel|\blamp|\bregal|\bszaf|\bczajnik|\bekspres|\blodowk|\bmikrofal|\bwieszak|\btablica|\bniszczark/,
+  ],
   [
     'Materiały biurowe',
     /\bpapier|\bkopert|\bdlugopis|\btoner|\btusz|\bsegregator|\bzeszyt|\bnotes|\bkarton|\btasm|\bspinacz|\bzszywa|\bdziurkacz|\bmarker|\bkorektor|\bkoszulk|\bteczk|\bnaklejk|\betykiet|\bklej\b/,

@@ -8,6 +8,7 @@
  * - urlop zaległy z poprzedniego roku trzeba udzielić do 30 września.
  */
 import { workingDays } from '@/lib/hr/payroll-engine'
+import { todayInCountry } from '@/lib/today'
 
 export const EDUCATION_LEVELS = [
   { value: 'vocational', label: 'Zasadnicza zawodowa / branżowa I stopnia', years: 3 },
@@ -17,7 +18,8 @@ export const EDUCATION_LEVELS = [
   { value: 'higher', label: 'Wyższa', years: 8 },
 ] as const
 
-export const educationYears = (level: string | null | undefined) => EDUCATION_LEVELS.find(e => e.value === level)?.years ?? 0
+export const educationYears = (level: string | null | undefined) =>
+  EDUCATION_LEVELS.find(e => e.value === level)?.years ?? 0
 
 export interface VacationInput {
   year: number
@@ -77,10 +79,13 @@ function monthsInYear(year: number, from: string | null, to: string | null): num
   const a = from && from > `${year}-01-01` ? from : `${year}-01-01`
   const b = to && to < `${year}-12-31` ? to : `${year}-12-31`
   if (a > b) return 0
-  return (Number(b.slice(5, 7)) - Number(a.slice(5, 7))) + 1
+  return Number(b.slice(5, 7)) - Number(a.slice(5, 7)) + 1
 }
 
-function yearEntitlement(i: VacationInput, year: number): { days: number; base: 20 | 26; seniority: number; tenYearsOn: string | null } {
+function yearEntitlement(
+  i: VacationInput,
+  year: number,
+): { days: number; base: 20 | 26; seniority: number; tenYearsOn: string | null } {
   const eduDays = educationYears(i.education) * 365.25
   const allPeriods = [...i.priorPeriods, ...(i.hireDate ? [{ from: i.hireDate, to: i.endDate }] : [])]
   const endOfYear = `${year}-12-31`
@@ -88,7 +93,8 @@ function yearEntitlement(i: VacationInput, year: number): { days: number; base: 
   const seniorityNow = eduDays + daysInPeriods(allPeriods, `${year}-01-01`)
   const need = 10 * 365.25
   let tenYearsOn: string | null = null
-  if (seniorityNow < need && seniorityDaysAtEnd >= need) tenYearsOn = iso(t(endOfYear) - (seniorityDaysAtEnd - need) * DAY)
+  if (seniorityNow < need && seniorityDaysAtEnd >= need)
+    tenYearsOn = iso(t(endOfYear) - (seniorityDaysAtEnd - need) * DAY)
   const base: 20 | 26 = seniorityDaysAtEnd >= need ? 26 : 20
   const months = monthsInYear(year, i.hireDate, i.endDate)
   const fte = i.fte > 0 && i.fte <= 1 ? i.fte : 1
@@ -108,7 +114,7 @@ function usedIn(i: VacationInput, year: number, until?: string) {
 }
 
 export function vacationBalance(i: VacationInput): VacationResult {
-  const today = i.today ?? new Date().toISOString().slice(0, 10)
+  const today = i.today ?? todayInCountry()
   const cur = yearEntitlement(i, i.year)
   const prev = yearEntitlement(i, i.year - 1)
   const prevUsed = usedIn(i, i.year - 1)
@@ -117,7 +123,8 @@ export function vacationBalance(i: VacationInput): VacationResult {
   const usedToDate = today >= `${i.year}-12-31` ? usedAll : today < `${i.year}-01-01` ? 0 : usedIn(i, i.year, today)
   const notes: string[] = []
   if (cur.tenYearsOn) notes.push(`10 lat stażu ${cur.tenYearsOn.split('-').reverse().join('.')} – od tego roku 26 dni`)
-  if (carryOver > 0 && today <= `${i.year}-09-30`) notes.push(`Zaległy urlop ${carryOver} dni trzeba udzielić do 30.09.${i.year}`)
+  if (carryOver > 0 && today <= `${i.year}-09-30`)
+    notes.push(`Zaległy urlop ${carryOver} dni trzeba udzielić do 30.09.${i.year}`)
   if (!i.education) notes.push('Brak wykształcenia w kartotece – staż liczony bez szkoły')
   if (i.fte < 1) notes.push(`Niepełny etat (${i.fte}) – wymiar proporcjonalny`)
   return {

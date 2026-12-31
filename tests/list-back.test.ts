@@ -1,8 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { buildListSearch, safeBack, withBack } from '@/lib/list-scroll'
+import { buildListSearch, currentSearchParams, safeBack, withBack } from '@/lib/list-scroll'
 
-const setLocation = (pathname: string, search: string) =>
-  vi.stubGlobal('window', { location: { pathname, search } })
+const setLocation = (pathname: string, search: string) => vi.stubGlobal('window', { location: { pathname, search } })
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -23,6 +22,14 @@ describe('powrót z dokumentu do listy faktur', () => {
     expect(sp.get('m')).toBe('2026-12')
     expect(sp.get('unpaid')).toBe('1')
     expect(sp.has('q')).toBe(false)
+  })
+
+  it('wejście z innego ekranu: pierwszy render ma w window stary adres, więc filtr z linku bierze z routera', () => {
+    setLocation('/client', '')
+    const router = new URLSearchParams('tab=purchases&po_terminie=1&m=all')
+    expect(currentSearchParams(router, '/invoices').get('po_terminie')).toBe('1')
+    setLocation('/invoices', '?tab=sales')
+    expect(currentSearchParams(router, '/invoices').get('tab')).toBe('sales')
   })
 
   it('bez window (serwer) bierze parametry routera', () => {

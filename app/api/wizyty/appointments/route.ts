@@ -1,9 +1,16 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { errorJson, guardCompanyBookings, readBody } from '@/lib/bookings/api'
-import { cleanCustomer, createAppointment, getAppointment, listAppointments, sendConfirmation } from '@/lib/bookings/server'
+import {
+  cleanCustomer,
+  createAppointment,
+  getAppointment,
+  listAppointments,
+  sendConfirmation,
+} from '@/lib/bookings/server'
 import { localToUtc } from '@/lib/przechowalnia/core'
 import { str } from '@/lib/bookings/core'
 import { T } from '@/lib/bookings/texts'
+import { safeErrorText } from '@/lib/security/safe-error'
 
 export const dynamic = 'force-dynamic'
 
@@ -33,7 +40,16 @@ export async function POST(request: NextRequest) {
   const customer = cleanCustomer(body)
   const r = await createAppointment(
     companyId!,
-    { serviceId: body.service_id, resourceId: body.resource_id, startsAt, minutes: Number(body.duration_min) || 30, customer, notes: str(body.notes, 2000), source: 'app', outsideHours: body.outside_hours === true },
+    {
+      serviceId: body.service_id,
+      resourceId: body.resource_id,
+      startsAt,
+      minutes: Number(body.duration_min) || 30,
+      customer,
+      notes: str(body.notes, 2000),
+      source: 'app',
+      outsideHours: body.outside_hours === true,
+    },
     g.actor,
   )
   if ('error' in r) return errorJson(r.error, 409)

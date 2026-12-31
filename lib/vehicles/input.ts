@@ -1,5 +1,6 @@
 import { FUEL_TYPES, EVENT_KINDS, normalizeRegistration, formatRegistration } from './core'
 import { RATE_CLASSES, USAGE_KINDS } from './mileage'
+import { todayInCountry } from '@/lib/today'
 
 /** Czyszczenie danych auta / zdarzenia z formularza. */
 
@@ -25,7 +26,10 @@ const dec4 = (v: unknown): number | null | undefined => {
   return Number.isFinite(n) && n >= 0 && n <= 10 ? Math.round(n * 10000) / 10000 : undefined
 }
 
-export function cleanVehicleInput(b: Record<string, unknown>, partial: boolean): { fields: Record<string, unknown>; error?: string } {
+export function cleanVehicleInput(
+  b: Record<string, unknown>,
+  partial: boolean,
+): { fields: Record<string, unknown>; error?: string } {
   const out: Record<string, unknown> = {}
   const has = (k: string) => !partial || k in b
   if (has('registration')) {
@@ -33,7 +37,8 @@ export function cleanVehicleInput(b: Record<string, unknown>, partial: boolean):
     if (reg.length < 4 || reg.length > 10) return { fields: out, error: 'Wpisz numer rejestracyjny (np. WX 12345)' }
     out.registration = formatRegistration(reg)
   }
-  for (const k of ['make', 'model', 'vin', 'driver_name'] as const) if (has(k)) out[k] = text(b[k], k === 'vin' ? 17 : 100)
+  for (const k of ['make', 'model', 'vin', 'driver_name'] as const)
+    if (has(k)) out[k] = text(b[k], k === 'vin' ? 17 : 100)
   if (has('notes')) out.notes = text(b.notes, 2000)
   if (has('fuel_type')) {
     const f = String(b.fuel_type ?? 'diesel')
@@ -58,7 +63,8 @@ export function cleanVehicleInput(b: Record<string, unknown>, partial: boolean):
     out[k] = v
   }
   if (has('usage_kind') && b.usage_kind !== undefined) {
-    if (!(USAGE_KINDS as readonly string[]).includes(String(b.usage_kind))) return { fields: out, error: 'Zły rodzaj używania auta' }
+    if (!(USAGE_KINDS as readonly string[]).includes(String(b.usage_kind)))
+      return { fields: out, error: 'Zły rodzaj używania auta' }
     out.usage_kind = String(b.usage_kind)
   }
   if (has('vat_class') && b.vat_class !== undefined) {
@@ -66,7 +72,8 @@ export function cleanVehicleInput(b: Record<string, unknown>, partial: boolean):
     out.vat_class = b.vat_class
   }
   if (has('rate_class') && b.rate_class !== undefined) {
-    if (!(RATE_CLASSES as readonly string[]).includes(String(b.rate_class))) return { fields: out, error: 'Zła klasa stawki za km' }
+    if (!(RATE_CLASSES as readonly string[]).includes(String(b.rate_class)))
+      return { fields: out, error: 'Zła klasa stawki za km' }
     out.rate_class = String(b.rate_class)
   }
   if (has('rate_per_km') && b.rate_per_km !== undefined) {
@@ -85,7 +92,10 @@ export function cleanVehicleInput(b: Record<string, unknown>, partial: boolean):
   return { fields: out }
 }
 
-export function cleanEventInput(b: Record<string, unknown>, partial: boolean): { fields: Record<string, unknown>; error?: string } {
+export function cleanEventInput(
+  b: Record<string, unknown>,
+  partial: boolean,
+): { fields: Record<string, unknown>; error?: string } {
   const out: Record<string, unknown> = {}
   const has = (k: string) => !partial || k in b
   if (has('kind')) {
@@ -96,7 +106,7 @@ export function cleanEventInput(b: Record<string, unknown>, partial: boolean): {
   if (has('event_date')) {
     const d = date(b.event_date)
     if (d === undefined) return { fields: out, error: 'Zła data' }
-    out.event_date = d ?? new Date().toISOString().slice(0, 10)
+    out.event_date = d ?? todayInCountry()
   }
   if (has('odometer')) {
     const v = int(b.odometer, 0, 3_000_000)

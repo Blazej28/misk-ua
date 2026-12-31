@@ -57,7 +57,13 @@ export const KPIR_CATEGORIES: KpirCategory[] = [
   { key: 'salaries', label: 'Wynagrodzenia', column: '12', type: 'cost' },
   { key: 'other_expenses', label: 'Pozostałe wydatki', column: '13', type: 'cost' },
   { key: 'car_mixed', label: 'Pojazd mieszany (50% VAT, 75% PIT)', column: '13', type: 'cost', vatDeduction: '50' },
-  { key: 'car_business', label: 'Pojazd wyłącznie firmowy (100% VAT)', column: '13', type: 'cost', vatDeduction: '100' },
+  {
+    key: 'car_business',
+    label: 'Pojazd wyłącznie firmowy (100% VAT)',
+    column: '13',
+    type: 'cost',
+    vatDeduction: '100',
+  },
   { key: 'fixed_asset', label: 'Środek trwały (ewidencja ŚT, nie KPiR)', column: 'ŚT', type: 'cost' },
   { key: 'rnd', label: 'Koszty B+R', column: '16', type: 'cost' },
   { key: 'no_vat_deduction', label: 'Koszt bez odliczenia VAT', column: '13', type: 'cost', vatDeduction: '0' },
@@ -86,9 +92,25 @@ export interface InboxInvoice {
   paid_amount: number | null
   booking_type: BookingType
   kpir_category: string | null
+  /** Konto z planu kont (pełna księgowość), skrypt 323 */
+  gl_account?: string | null
   booking_date: string | null
   notes: string | null
   source: 'manual' | 'auto'
   has_xml: boolean
   imported_at: string
+  /** „Nie znam tej faktury → zapytaj klienta” (skrypt 422) */
+  client_question?: string | null
+  client_question_at?: string | null
+  client_answer?: string | null
+  client_answer_known?: boolean | null
+  client_answer_at?: string | null
+  /** „To nie moja faktura” (skrypt 503) */
+  origin?: string | null
+  own_check?: 'ask' | 'ours' | null
+  not_mine_at?: string | null
+  not_mine_by_name?: string | null
+  not_mine_reason?: string | null
+  not_mine_note?: string | null
+  not_mine_confirmed_at?: string | null
 }

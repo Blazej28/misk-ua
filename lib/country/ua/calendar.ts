@@ -20,7 +20,10 @@ export type UaTaxProfile =
 /** Rodzaj płatności. Kod `obligation` to typ w tabeli tax_obligations (nazwy tabel i typów jak w PL). */
 export type UaTaxKind = 'single_tax' | 'military_fop' | 'esv_self' | 'vat' | 'salary_pdfo' | 'esv_salary'
 
-export const UA_TAX_KIND_INFO: Record<UaTaxKind, { label: string; obligation: 'PIT' | 'OTHER' | 'ZUS' | 'VAT' | 'PIT4' }> = {
+export const UA_TAX_KIND_INFO: Record<
+  UaTaxKind,
+  { label: string; obligation: 'PIT' | 'OTHER' | 'ZUS' | 'VAT' | 'PIT4' }
+> = {
   single_tax: { label: 'Єдиний податок', obligation: 'PIT' },
   military_fop: { label: 'Військовий збір ФОП', obligation: 'OTHER' },
   esv_self: { label: 'ЄСВ за себе', obligation: 'ZUS' },
@@ -40,7 +43,8 @@ export interface UaDeadline {
 
 const pad = (n: number) => String(n).padStart(2, '0')
 const iso = (y: number, m: number, d: number) => new Date(Date.UTC(y, m - 1, d)).toISOString().slice(0, 10)
-export const addDays = (d: string, n: number) => new Date(new Date(d + 'T12:00:00Z').getTime() + n * 86400000).toISOString().slice(0, 10)
+export const addDays = (d: string, n: number) =>
+  new Date(new Date(d + 'T12:00:00Z').getTime() + n * 86400000).toISOString().slice(0, 10)
 
 /** Sobota/niedziela → poniedziałek. */
 export function nextWorkingDay(d: string): string {
@@ -60,7 +64,8 @@ const quarterEnd = (y: number, m: number) => {
  */
 export function uaPaymentsDueIn(p: UaTaxProfile, y: number, m: number): UaDeadline[] {
   const out: UaDeadline[] = []
-  const push = (kind: UaTaxKind, day: string, period: string) => out.push({ kind, due: nextWorkingDay(day), period, label: UA_TAX_KIND_INFO[kind].label })
+  const push = (kind: UaTaxKind, day: string, period: string) =>
+    out.push({ kind, due: nextWorkingDay(day), period, label: UA_TAX_KIND_INFO[kind].label })
   const prev = new Date(Date.UTC(y, m - 2, 1))
   const py = prev.getUTCFullYear()
   const pm = prev.getUTCMonth() + 1

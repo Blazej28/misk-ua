@@ -10,7 +10,8 @@ const CLS: Record<ApprovalStatus, string> = {
 /** Znaczek akceptacji na liście faktur (bez ścieżki = nic). Liczba etapów nieznana na liście: „Akceptacja N”. */
 export function ApprovalBadge({ status, step }: { status?: string | null; step?: number | null }) {
   if (status !== 'pending' && status !== 'approved' && status !== 'rejected') return null
-  const label = status === 'pending' ? `Do akceptacji${step ? ` (etap ${step + 1})` : ''}` : approvalShortLabel(status, step, 1)
+  const label =
+    status === 'pending' ? `Do akceptacji${step ? ` (etap ${step + 1})` : ''}` : approvalShortLabel(status, step, 1)
   return (
     <Badge variant="outline" className={`text-[11px] font-normal ${CLS[status]}`}>
       {label}

@@ -1,7 +1,8 @@
+import { apiError } from '@/lib/http/api-errors'
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { requireSuperAdminUser } from '@/lib/auth/company-access'
-import { safeErrorText } from '@/lib/security/safe-error'
+import { safeErrorStatus, safeErrorText } from '@/lib/security/safe-error'
 
 // GET - AI suggestions statistics
 export async function GET(request: NextRequest) {
@@ -16,19 +17,13 @@ export async function GET(request: NextRequest) {
     const dateTo = searchParams.get('date_to')
 
     if (!companyId) {
-      return NextResponse.json(
-        { success: false, error: 'company_id is required' },
-        { status: 400 }
-      )
+      return NextResponse.json({ success: false, error: 'company_id is required' }, { status: 400 })
     }
 
     const supabase = createServiceRoleClient()
 
     // Pobierz wszystkie sugestie dla firmy z zastosowanymi filtrami
-    let query = supabase
-      .from('ai_suggestions')
-      .select('*')
-      .eq('company_id', companyId)
+    let query = supabase.from('ai_suggestions').select('*').eq('company_id', companyId)
 
     if (module) query = query.eq('module', module)
     if (userId) query = query.eq('user_id', userId)
@@ -41,7 +36,7 @@ export async function GET(request: NextRequest) {
       console.error('Error fetching AI suggestions stats:', error)
       return NextResponse.json(
         { success: false, error: safeErrorText(error?.message) },
-        { status: 500 }
+        { status: safeErrorStatus(error?.message) },
       )
     }
 
@@ -61,7 +56,7 @@ export async function GET(request: NextRequest) {
       modules_ranked: [] as Array<{ module: string; total: number; approved: number; applied: number }>,
     }
 
-    suggestions?.forEach((suggestion) => {
+    suggestions?.forEach(suggestion => {
       // Grupuj po statusie
       if (suggestion.status in stats.by_status) {
         stats.by_status[suggestion.status as keyof typeof stats.by_status]++
@@ -83,9 +78,9 @@ export async function GET(request: NextRequest) {
 
     // Ranking modułów
     Object.entries(stats.by_module).forEach(([moduleName, total]) => {
-      const moduleData = suggestions?.filter((s) => s.module === moduleName) || []
-      const moduleApproved = moduleData.filter((s) => s.status === 'approved' || s.status === 'applied').length
-      const moduleApplied = moduleData.filter((s) => s.status === 'applied').length
+      const moduleData = suggestions?.filter(s => s.module === moduleName) || []
+      const moduleApproved = moduleData.filter(s => s.status === 'approved' || s.status === 'applied').length
+      const moduleApplied = moduleData.filter(s => s.status === 'applied').length
 
       stats.modules_ranked.push({
         module: moduleName,
@@ -98,16 +93,12 @@ export async function GET(request: NextRequest) {
     // Sortuj po liczbie sugestii
     stats.modules_ranked.sort((a, b) => b.total - a.total)
 
-
     return NextResponse.json({
       success: true,
       data: stats,
     })
   } catch (error) {
     console.error('Error in GET AI suggestions stats:', error)
-    return NextResponse.json(
-      { success: false, error: 'Server error' },
-      { status: 500 }
-    )
+    return apiError(500, 'server')
   }
 }

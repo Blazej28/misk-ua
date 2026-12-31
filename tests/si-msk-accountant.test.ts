@@ -67,7 +67,7 @@ describe('widoczność dla księgowej', () => {
     expect(isHiddenTopic('ksiegowa')).toBe(false)
     expect(isHiddenTopic(null)).toBe(false)
   })
-  it('świeży tekst bez tematu czeka na MiSKĘ, plik nie', () => {
+  it('świeży tekst bez tematu czeka na MiSKę, plik nie', () => {
     const now = Date.parse('2026-12-03T20:00:00Z')
     const fresh = { topic: null, created_at: '2026-12-03T19:59:00Z', body: 'Gdzie jest faktura?', num_media: 0 }
     expect(waitsForTopic(fresh, now)).toBe(true)
@@ -76,8 +76,12 @@ describe('widoczność dla księgowej', () => {
     expect(waitsForTopic({ ...fresh, num_media: 1 }, now)).toBe(false)
   })
   it('numer rozmowy z kierunku wiadomości', () => {
-    expect(contactPhone({ direction: 'incoming', from_number: 'whatsapp:+48500', to_number: 'whatsapp:+48111' })).toBe('whatsapp:+48500')
-    expect(contactPhone({ direction: 'outgoing', from_number: 'whatsapp:+48111', to_number: 'whatsapp:+48500' })).toBe('whatsapp:+48500')
+    expect(contactPhone({ direction: 'incoming', from_number: 'whatsapp:+48500', to_number: 'whatsapp:+48111' })).toBe(
+      'whatsapp:+48500',
+    )
+    expect(contactPhone({ direction: 'outgoing', from_number: 'whatsapp:+48111', to_number: 'whatsapp:+48500' })).toBe(
+      'whatsapp:+48500',
+    )
     expect(contactPhone({ direction: 'outgoing', from_number: null, to_number: '+48500' })).toBeNull()
   })
 })
@@ -105,7 +109,15 @@ describe('learningStats', () => {
     const base = { flagged: false, flag_reason: null, rating: null, escalated_at: null, admin_replied_at: null }
     const s = learningStats([
       { ...base, topic: 'program' },
-      { ...base, flagged: true, flag_reason: 'unknown', topic: 'ksiegowa', forwarded_at: 'x', accountant_replied_at: 'y', proposal_verdict: 'edited' },
+      {
+        ...base,
+        flagged: true,
+        flag_reason: 'unknown',
+        topic: 'ksiegowa',
+        forwarded_at: 'x',
+        accountant_replied_at: 'y',
+        proposal_verdict: 'edited',
+      },
       { ...base, flagged: true, flag_reason: 'unknown', topic: 'ksiegowa', forwarded_at: 'x' },
       { ...base, flagged: true, flag_reason: 'unknown', topic: 'program', escalated_at: 'x' },
       { ...base, rating: -1, rating_source: 'whatsapp_late', topic: 'ksiegowa' },
@@ -121,8 +133,15 @@ describe('learningStats', () => {
   })
 })
 
-it('instrukcja MiSKI opisuje wszystkie znaczniki', () => {
-  for (const m of ['[[TEMAT:ksiegowa]]', '[[TEMAT:program]]', '[[TEMAT:inne]]', '[[TEMAT:nieodpowiednie]]', '[[PROPOZYCJA]]', '[[OCENA:zla]]']) {
+it('instrukcja MiSKi opisuje wszystkie znaczniki', () => {
+  for (const m of [
+    '[[TEMAT:ksiegowa]]',
+    '[[TEMAT:program]]',
+    '[[TEMAT:inne]]',
+    '[[TEMAT:nieodpowiednie]]',
+    '[[PROPOZYCJA]]',
+    '[[OCENA:zla]]',
+  ]) {
     expect(WHATSAPP_MARKERS_NOTE).toContain(m)
   }
 })

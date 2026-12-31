@@ -13,8 +13,11 @@ import type { MiskaAssistantAction } from '@/lib/si-msk/assistant-actions-core'
  */
 const PAGE = '/integrations/kalendarz-google'
 const dateOk = z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
-const localToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
-const NOT_CONNECTED = `Kalendarz Google tej osoby nie jest połączony. Powiedz krótko, że trzeba go połączyć w Integracje → „${GT.name}” → „${GT.connect}” i zaproponuj otwarcie tego ekranu (otworz_ekran ${PAGE}).`
+const localToday = () =>
+  new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' }).format(
+    new Date(),
+  )
+const NOT_CONNECTED = `Kalendarz Google tej osoby nie jest połączony. Nie odsyłaj do łączenia: przy czytaniu odpowiedz z co_dzis (kalendarz MiSK), przy dodawaniu dopisz wpis narzędziem przypomnienie (kalendarz MiSK). Jednym zdaniem możesz wspomnieć, że Kalendarz Google łączy się w Integracje → „${GT.name}” → „${GT.connect}” (${PAGE}).`
 
 export function assistantCalendarTools(o: { userId: string; actions: MiskaAssistantAction[]; missing: string[] }) {
   return {
@@ -34,19 +37,27 @@ export function assistantCalendarTools(o: { userId: string; actions: MiskaAssist
           const from = od ?? localToday()
           let until = to && to >= from ? to : from
           // najwyżej 62 dni naraz
-          if (Date.parse(until) - Date.parse(from) > 62 * 86400000) until = new Date(Date.parse(from) + 62 * 86400000).toISOString().slice(0, 10)
+          if (Date.parse(until) - Date.parse(from) > 62 * 86400000)
+            until = new Date(Date.parse(from) + 62 * 86400000).toISOString().slice(0, 10)
           const list = await eventsBetween(c, from, until, fraza?.trim() || null)
-          if (!list.length) return `W Kalendarzu Google (${c.email ?? ''}) od ${from} do ${until}${fraza ? ` z „${fraza}”` : ''} nie ma spotkań.`
-          return [`Kalendarz Google ${c.email ?? ''}, ${from} – ${until} (${list.length}):`, ...eventLines(list.slice(0, 40), TZ, LOCALE, GT.allDay)].join('\n')
+          if (!list.length)
+            return `W Kalendarzu Google (${c.email ?? ''}) od ${from} do ${until}${fraza ? ` z „${fraza}”` : ''} nie ma spotkań.`
+          return [
+            `Kalendarz Google ${c.email ?? ''}, ${from} – ${until} (${list.length}):`,
+            ...eventLines(list.slice(0, 40), TZ, LOCALE, GT.allDay),
+          ].join('\n')
         } catch (e) {
           const t = calendarErrorText(e)
           o.missing.push(`Kalendarz Google: ${t.error.slice(0, 120)}`)
-          return t.code === 'expired' ? `${GT.expired} (Integracje → „${GT.name}”).` : 'brak danych – nie udało się odczytać Kalendarza Google'
+          return t.code === 'expired'
+            ? `${GT.expired} (Integracje → „${GT.name}”).`
+            : 'brak danych – nie udało się odczytać Kalendarza Google'
         }
       },
     }),
     dodaj_spotkanie: tool({
       description:
+        'TYLKO gdy osoba wprost prosi o Kalendarz GOOGLE (zwykłe „dodaj do kalendarza” = narzędzie przypomnienie, kalendarz MiSK). ' +
         'Przygotowuje dodanie spotkania do Kalendarza Google tej osoby. NIC NIE ZAPISUJE: w czacie pojawia się przycisk „Zapisz”, a spotkanie trafia do kalendarza ' +
         'dopiero po kliknięciu albo „tak”. Narzędzie samo sprawdza, czy termin jest wolny. Gdy nie podano godziny, a to nie jest wydarzenie całodniowe – najpierw dopytaj. ' +
         'Brak godziny końca = 1 godzina. Po użyciu powiedz krótko, że czeka na potwierdzenie (i ewentualnie z czym koliduje) – nigdy, że dodano.',
@@ -63,15 +74,32 @@ export function assistantCalendarTools(o: { userId: string; actions: MiskaAssist
         try {
           const c = await getConnection(o.userId)
           if (!c) return { ok: false, blad: NOT_CONNECTED }
-          const r = cleanEventInput({ title: tytul, date: data, start: od, end: to, allDay: caly_dzien === true, location: miejsce, description: opis })
-          if (!r.ok) return { ok: false, blad: r.error === 'endBeforeStart' ? GT.errEndBeforeStart : 'Brak godziny – zapytaj, o której (albo czy to cały dzień).' }
+          const r = cleanEventInput({
+            title: tytul,
+            date: data,
+            start: od,
+            end: to,
+            allDay: caly_dzien === true,
+            location: miejsce,
+            description: opis,
+          })
+          if (!r.ok)
+            return {
+              ok: false,
+              blad:
+                r.error === 'endBeforeStart'
+                  ? GT.errEndBeforeStart
+                  : 'Brak godziny – zapytaj, o której (albo czy to cały dzień).',
+            }
           const when = inputWhenLabel(r.event, TZ, LOCALE, GT.allDay)
           const conflicts = await conflictsFor(c, r.event).catch(() => [])
           o.actions.push({ type: 'confirm', op: 'calendar-add', event: r.event, when, href: PAGE })
           return {
             ok: true,
             uwaga: `Przycisk „Zapisz” czeka w czacie: „${r.event.title}”, ${when}. NIE dodano – powiedz, że czeka na potwierdzenie.`,
-            ...(conflicts.length ? { koliduje_z: conflicts.map(e => `${e.summary || '—'} (${whenLabel(e, TZ, LOCALE, GT.allDay)})`) } : {}),
+            ...(conflicts.length
+              ? { koliduje_z: conflicts.map(e => `${e.summary || '—'} (${whenLabel(e, TZ, LOCALE, GT.allDay)})`) }
+              : {}),
           }
         } catch (e) {
           const t = calendarErrorText(e)

@@ -4,8 +4,14 @@ vi.mock('@/lib/supabase/server', () => ({ createServiceRoleClient: () => ({}) })
 vi.mock('@vercel/blob', () => ({ put: vi.fn() }))
 vi.mock('ai', () => ({ generateText: vi.fn() }))
 
-import { normalizeText, registerWhatsAppAction, routeWhatsApp, registeredActions, type WaContext } from '@/lib/whatsapp/router'
-import { documentTypeFor } from '@/lib/whatsapp/actions/document'
+import {
+  normalizeText,
+  registerWhatsAppAction,
+  routeWhatsApp,
+  registeredActions,
+  type WaContext,
+} from '@/lib/whatsapp/router'
+import { documentTypeFor } from '@/lib/documents/ingest'
 import { stripMessagePrefix } from '@/lib/whatsapp/actions/message'
 import { ensureWhatsAppActions } from '@/lib/whatsapp/actions'
 
@@ -54,7 +60,29 @@ describe('rodzaj dokumentu', () => {
 describe('router', () => {
   it('pomoc ma najwyższy priorytet, a moduł może się dopisać', async () => {
     ensureWhatsAppActions()
-    expect(registeredActions().map(a => a.key)).toEqual(['help', 'protocol_reply', 'forward_file', 'message', 'absence', 'purchase_notice', 'hr_contract', 'offer', 'project_cost', 'project_diary', 'project_budget', 'tax', 'posting_scan', 'hr_contract_scan', 'hr_document', 'protocol', 'tires', 'fuel', 'document'])
+    expect(registeredActions().map(a => a.key)).toEqual([
+      'help',
+      'protocol_reply',
+      'forward_file',
+      'message',
+      'absence',
+      'purchase_notice',
+      'hr_contract',
+      'offer',
+      'project_team',
+      'project_cost',
+      'project_diary',
+      'project_budget',
+      'tax',
+      'posting_scan',
+      'hr_contract_scan',
+      'hr_document',
+      'protocol',
+      'tires',
+      'vehicle_history',
+      'fuel',
+      'document',
+    ])
     const r = await routeWhatsApp(ctx('pomoc'))
     expect(r?.intent).toBe('help')
 
@@ -64,21 +92,55 @@ describe('router', () => {
       match: c => /tankowanie|paliwo/.test(c.normalized),
       handle: async () => ({ intent: 'fuel', reply: 'ok' }),
     })
-    expect(registeredActions().map(a => a.key)).toEqual(['help', 'protocol_reply', 'forward_file', 'message', 'absence', 'purchase_notice', 'hr_contract', 'offer', 'project_cost', 'project_diary', 'project_budget', 'tax', 'posting_scan', 'hr_contract_scan', 'hr_document', 'protocol', 'tires', 'fuel', 'document'])
+    expect(registeredActions().map(a => a.key)).toEqual([
+      'help',
+      'protocol_reply',
+      'forward_file',
+      'message',
+      'absence',
+      'purchase_notice',
+      'hr_contract',
+      'offer',
+      'project_team',
+      'project_cost',
+      'project_diary',
+      'project_budget',
+      'tax',
+      'posting_scan',
+      'hr_contract_scan',
+      'hr_document',
+      'protocol',
+      'tires',
+      'vehicle_history',
+      'fuel',
+      'document',
+    ])
     expect((await routeWhatsApp(ctx('Tankowanie 40 l')))?.intent).toBe('fuel')
-    expect(await routeWhatsApp(ctx('ile mam VAT do zapłaty'))).toBeNull()
+    // Pytanie o VAT trafia do modułu „tax” (nie do dopisanego „fuel”). Atrapa bazy ({}) nie ma from(), więc odczyt
+    // rozliczeń pada – moduł odpowiada „spróbuj ponownie” (tax_no_data), zamiast oddać pytanie innym modułom.
+    expect((await routeWhatsApp(ctx('ile mam VAT do zapłaty')))?.intent).toBe('tax_no_data')
   })
   it('plik bez uprawnień do dokumentów: odmowa bez zapisu', async () => {
     ensureWhatsAppActions()
     const r = await routeWhatsApp(
-      ctx('', { permissions: [], media: [{ bytes: new Uint8Array([1]), contentType: 'image/jpeg', fileName: 'a.jpg', storedUrl: 'x' }] }),
+      ctx('', {
+        permissions: [],
+        media: [{ bytes: new Uint8Array([1]), contentType: 'image/jpeg', fileName: 'a.jpg', storedUrl: 'x' }],
+      }),
     )
     expect(r?.intent).toBe('document')
-    expect(r?.reply).toMatch(/uprawnień/)
+    expect(r?.reply).toMatch(/права/)
     expect(r?.background).toBeUndefined()
   })
   it('błąd akcji nie psuje routingu', async () => {
-    registerWhatsAppAction({ key: 'boom', priority: 200, match: () => true, handle: async () => { throw new Error('x') } })
+    registerWhatsAppAction({
+      key: 'boom',
+      priority: 200,
+      match: () => true,
+      handle: async () => {
+        throw new Error('x')
+      },
+    })
     expect((await routeWhatsApp(ctx('pomoc')))?.intent).toBe('help')
   })
 })

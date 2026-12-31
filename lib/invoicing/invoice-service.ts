@@ -1,32 +1,85 @@
+import { TAX_ID_T, isValidUaCompanyCode, isValidUaTaxId } from '@/lib/country/ua/ids'
+import { APP_TIME_ZONE } from '@/lib/country'
 import crypto from 'crypto'
 import { snapshotInvoicePrint } from './print-snapshot'
 import { createServiceRoleClient } from '@/lib/supabase/server'
-import { advanceBreakdown, calcInvoice, num, round2, subtractBreakdown, sumBreakdown, type CalcFrom, type VatBreakdownRow } from './calc'
+import {
+  advanceBreakdown,
+  calcInvoice,
+  num,
+  round2,
+  correctionBreakdown,
+  subtractBreakdown,
+  sumBreakdown,
+  type CalcFrom,
+  type VatBreakdownRow,
+} from './calc'
 import { formatInvoiceNumber, issueDateConflict, numberPeriod, DEFAULT_PROFORMA_PATTERN } from './numbering'
 import { getVatRate, isOssRate, isVatRateCode } from './vat'
 import { ossCountryCode } from './oss'
 import { lastInSequence, usedSeqFloor } from './ksef-numbering'
 
-const todayWarsaw = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Warsaw' }).format(new Date())
+const todayWarsaw = () => new Intl.DateTimeFormat('sv-SE', { timeZone: APP_TIME_ZONE }).format(new Date())
 import { numberingContext, resolveSeries } from './number-series'
 import { cleanNip, cleanAccount } from './validators'
-import { TAX_ID_T, isValidUaCompanyCode, isValidUaTaxId } from '@/lib/country/ua/ids'
 import { cleanInvoiceLanguage } from './bilingual'
 import { cleanThirdParties, thirdPartyErrors } from './third-parties'
-import { classifyTransaction, cleanTransactionType, isClassificationConfirmed, type ClassificationInput, type ItemKind } from './foreign-trade'
+import {
+  classifyTransaction,
+  cleanTransactionType,
+  isClassificationConfirmed,
+  type ClassificationInput,
+  type ItemKind,
+} from './foreign-trade'
 import { FT_RATE_SOURCE, FT_T } from './foreign-trade-country'
 import { buyerKey, NIP_CHANGE_ERROR, type CorrectedBuyer } from './fa3-xml'
+import { sleep } from '@/lib/utils'
+import { fetchAll } from '@/lib/supabase/fetch-all'
+import { invoiceItemsProblem } from './item-consistency'
+import { isWdtOnly, rateDateError } from './mpp-rate'
+import { shareLinkExpiry } from './share-link'
+import { safeErrorText } from '@/lib/security/safe-error'
+import { alreadySettledError, issueWithAdvances, settledAdvances } from './advance-lock'
+import { allRows } from '@/lib/supabase/fetch-all'
+import { correctionKindOf, isCorrectionKind } from './kinds'
+import { advanceStates } from './advance-corrections'
+
+/** Korekta nie może zmienić NIP nabywcy (KSeF) – wtedy korekta do zera i nowa faktura. */
+async function correctionNipError(invoiceId: string): Promise<string | null> {
+  const supabase = createServiceRoleClient()
+  const cols = 'buyer_id_type, buyer_nip, buyer_eu_code, buyer_tax_id'
+  const { data: inv } = await supabase
+    .from('sales_invoices')
+    .select(`kind, company_id, corrected_invoice_id, corrected_ksef_number, ${cols}`)
+    .eq('id', invoiceId)
+    .maybeSingle()
+  if (!inv || !isCorrectionKind(inv.kind)) return null
+  if (!inv.corrected_invoice_id) {
+    if (!inv.corrected_ksef_number) return null
+    const { ksefOriginalBuyer } = await import('./ksef-correction')
+    const buyer = await ksefOriginalBuyer(String(inv.company_id), String(inv.corrected_ksef_number))
+    return buyer && buyerKey(inv as CorrectedBuyer) !== buyerKey(buyer) ? NIP_CHANGE_ERROR : null
+  }
+  const { data: orig } = await supabase
+    .from('sales_invoices')
+    .select(`kind, ${cols}`)
+    .eq('id', inv.corrected_invoice_id)
+    .maybeSingle()
+  if (!orig) return null
+  if (inv.kind !== correctionKindOf(orig.kind))
+    return 'Ten szkic korekty zapisano przed zmianą w programie. Otwórz go, sprawdź kwoty i zapisz ponownie.'
+  return buyerKey(inv as CorrectedBuyer) !== buyerKey(orig as CorrectedBuyer) ? NIP_CHANGE_ERROR : null
+}
 
 /**
  * Zapis faktur wystawianych w aplikacji (tabele sales_invoices + sales_invoice_items).
  * Wszystko po stronie serwera; trasy API sprawdzają wcześniej dostęp do firmy.
  */
 
-export const INVOICE_KINDS = ['VAT', 'KOR', 'ZAL', 'ROZ', 'UPR', 'PRO'] as const
+export const INVOICE_KINDS = ['VAT', 'KOR', 'KOR_ZAL', 'KOR_ROZ', 'ZAL', 'ROZ', 'UPR', 'PRO'] as const
 export type InvoiceKind = (typeof INVOICE_KINDS)[number]
 
-/** Faktura po wysłaniu do KSeF (lub w trakcie) nie może być już zmieniana – tylko korygowana. */
-export const LOCKED_KSEF_STATUSES = ['queued', 'sending', 'processing', 'accepted']
+export { LOCKED_KSEF_STATUSES } from './invoice-lock'
 
 export interface ItemInput {
   product_id?: string | null
@@ -79,8 +132,6 @@ export interface InvoiceInput {
   /** Potwierdzenie klasyfikacji przez księgową (ustawia trasa API, nie formularz) */
   classification_confirmed_at?: string | null
   classification_fingerprint?: string | null
-  /** Sprzedaż wystawiona poza aplikacją (zdjęcie faktury, import): bez sprawdzania klasyfikacji */
-  skip_classification?: boolean
   calc_from?: CalcFrom
   buyer_id_type?: 'NIP' | 'UE' | 'OTHER' | 'NONE'
   buyer_nip?: string | null
@@ -109,13 +160,19 @@ export interface InvoiceInput {
   /** Seria numeracji (wzór), gdy firma ma kilka, np. „OBE/{NR}/{MM}/{RRRR}”; brak = główna */
   number_pattern?: string | null
   corrected_invoice_id?: string | null
+  /** Korekta faktury pobranej z KSeF (bez corrected_invoice_id): numer KSeF faktury korygowanej */
+  corrected_ksef_number?: string | null
+  /** Kwoty „przed” z faktury z KSeF; ustawia tylko serwer (prepareInvoiceInput) */
+  corrected_booked?: VatBreakdownRow[] | null
   correction_type?: 'amount' | 'non_amount' | null
   correction_reason?: string | null
-  /** ZAL: otrzymana zaliczka brutto */
+  /** Korekta zaliczki: stan faktury zaliczkowej przed korektą; ustawia tylko serwer (prepareInvoiceInput) */
+  corrected_advance?: { gross: number; breakdown: VatBreakdownRow[] } | null
+  /** ZAL: otrzymana zaliczka brutto; KOR_ZAL: zaliczka po korekcie */
   advance_amount?: number | string | null
   /** ROZ: identyfikatory rozliczanych faktur zaliczkowych */
   advance_invoice_ids?: string[]
-  /** ROZ: dane zaliczek wczytane przez serwer (resolveAdvances) */
+  /** ROZ: dane zaliczek wczytane przez serwer (resolveAdvances); KOR_ROZ: zaliczki z faktury końcowej */
   advance_refs?: AdvanceRef[]
   items: ItemInput[]
 }
@@ -130,30 +187,81 @@ export interface AdvanceRef {
 }
 
 /** Wczytuje wystawione faktury zaliczkowe firmy do rozliczenia fakturą końcową. */
-export async function resolveAdvances(companyId: string, ids: string[] | undefined): Promise<AdvanceRef[] | { error: string }> {
+export async function resolveAdvances(
+  companyId: string,
+  ids: string[] | undefined,
+  opts: { invoiceId?: string; currency?: string | null } = {},
+): Promise<AdvanceRef[] | { error: string }> {
   const list = [...new Set((ids ?? []).filter(x => typeof x === 'string' && x))]
   if (!list.length) return []
   const supabase = createServiceRoleClient()
   const { data, error } = await supabase
     .from('sales_invoices')
-    .select('id, company_id, kind, status, number, issue_date, ksef_number, gross_total, vat_breakdown')
+    .select(
+      'id, company_id, kind, status, number, issue_date, ksef_number, currency, gross_total, order_total, vat_breakdown',
+    )
     .in('id', list)
-  if (error) return { error: error.message }
+  if (error) return { error: safeErrorText(error.message) }
   const rows = data ?? []
-  if (rows.length !== list.length || rows.some(r => r.company_id !== companyId || r.kind !== 'ZAL' || r.status !== 'issued'))
+  if (
+    rows.length !== list.length ||
+    rows.some(r => r.company_id !== companyId || r.kind !== 'ZAL' || r.status !== 'issued')
+  )
     return { error: 'Rozliczać można tylko wystawione faktury zaliczkowe tej firmy' }
-  return rows.map(r => ({
-    id: r.id,
-    number: r.number,
-    issue_date: r.issue_date,
-    ksef_number: r.ksef_number,
-    gross_total: Number(r.gross_total),
-    vat_breakdown: (r.vat_breakdown ?? []) as VatBreakdownRow[],
-  }))
+  const currency = (str(opts.currency) ?? 'UAH').toUpperCase()
+  if (rows.some(r => (r.currency ?? 'UAH') !== currency))
+    return { error: 'Faktura końcowa musi być w tej samej walucie co zaliczki' }
+  try {
+    const busy = alreadySettledError(list, await settledAdvances(companyId, opts.invoiceId))
+    if (busy) return { error: busy }
+    // Zaliczka po korektach: faktura końcowa odlicza tylko to, co po nich zostało
+    const states = await advanceStates(rows)
+    const zeroed = rows.find(r => states.get(r.id)!.gross < 0.005)
+    if (zeroed) return { error: `Zaliczka ${zeroed.number} jest skorygowana do zera, więc nie ma czego rozliczyć` }
+    return rows.map(r => ({
+      id: r.id,
+      number: r.number,
+      issue_date: r.issue_date,
+      ksef_number: r.ksef_number,
+      gross_total: states.get(r.id)!.gross,
+      vat_breakdown: states.get(r.id)!.breakdown,
+    }))
+  } catch (e) {
+    return { error: safeErrorText((e as Error).message) }
+  }
 }
 
-const DATE = /^\d{4}-\d{2}-\d{2}$/
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
+/** Data RRRR-MM-DD istniejąca w kalendarzu (2025-02-29, 2026-04-31, 2026-13-01 – nie; baza odrzuciłaby je błędem 500). */
+const DATE = {
+  test: (s: string) => {
+    if (!DATE_RE.test(s)) return false
+    const d = new Date(`${s}T12:00:00Z`)
+    return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s
+  },
+}
+/** Ile dni naprzód można wystawić fakturę – dalsza data to prawie zawsze literówka w roku */
+export const MAX_ISSUE_DAYS_AHEAD = 31
+/** Data wystawienia przy wystawieniu: nie wcześniej niż 2000 r. i najwyżej MAX_ISSUE_DAYS_AHEAD dni od dziś (czas polski). */
+export function issueDateRangeError(issueDate: string, today: string): string | null {
+  if (issueDate < '2000-01-01') return 'Data wystawienia jest zbyt odległa – sprawdź rok'
+  const limit = new Date(`${today}T12:00:00Z`)
+  limit.setUTCDate(limit.getUTCDate() + MAX_ISSUE_DAYS_AHEAD)
+  if (issueDate > limit.toISOString().slice(0, 10))
+    return `Data wystawienia może być najwyżej ${MAX_ISSUE_DAYS_AHEAD} dni od dzisiaj – sprawdź rok i miesiąc`
+  return null
+}
+/** Najwyższa kwota w kolumnach numeric(15,2) faktury i pozycji */
+const MAX_MONEY = 9_999_999_999_999.99
+/** Kurs waluty: numeric(12,6) */
+const MAX_RATE = 999_999.999999
 const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : null)
+/** Limity pól tekstowych schematu FA(3): TZnakowy512 (P_7, Nazwa) i TZnakowy (256, np. P_8A). */
+const KSEF_TEXT_512 = 512
+const KSEF_TEXT_256 = 256
+/** Wartość, która nie jest liczbą (tekst bez cyfr, NaN, nieskończoność); puste pole = 0 jest dozwolone. */
+const notANumber = (v: unknown) =>
+  (typeof v === 'number' && !Number.isFinite(v)) || (typeof v === 'string' && v.trim() !== '' && !/\d/.test(v))
 
 /** Dane do klasyfikacji transakcji z formularza faktury (pozycje po korekcie / pozycje faktury). */
 export function classificationInput(input: InvoiceInput): ClassificationInput {
@@ -179,11 +287,25 @@ export interface BuiltInvoice {
  * Sprawdza dane i liczy sumy. `forIssue` = pełna walidacja (wystawienie),
  * w przeciwnym razie szkic może być niekompletny.
  */
-export function buildInvoice(input: InvoiceInput, forIssue: boolean): BuiltInvoice | { errors: string[] } {
+/**
+ * opts.skipClassification: sprzedaż wystawiona poza aplikacją (zdjęcie faktury, import) – bez sprawdzania klasyfikacji.
+ * Tylko z kodu serwera, nie z danych żądania (A2-02: pole w body pozwalało pominąć kontrolę stawek 0%/np).
+ */
+export function buildInvoice(
+  input: InvoiceInput,
+  forIssue: boolean,
+  opts: { skipClassification?: boolean } = {},
+): BuiltInvoice | { errors: string[] } {
   const errors: string[] = []
   const kind: InvoiceKind = INVOICE_KINDS.includes(input.kind as InvoiceKind) ? (input.kind as InvoiceKind) : 'VAT'
-  const issueDate = str(input.issue_date) ?? new Date().toISOString().slice(0, 10)
+  // Dzień w Polsce, nie UTC: o 00:30 1 stycznia serwer (UTC) ma jeszcze 31 grudnia – zły okres VAT i numeracja
+  const issueDate = str(input.issue_date) ?? todayWarsaw()
   if (!DATE.test(issueDate)) errors.push('Nieprawidłowa data wystawienia')
+  // Literówka w roku (2099, 1026) przechodziła przy wystawieniu i dawała numer „1/01/2099” (ST-FUZ-003, PLT-F03)
+  if (forIssue && DATE.test(issueDate)) {
+    const err = issueDateRangeError(issueDate, todayWarsaw())
+    if (err) errors.push(err)
+  }
   const saleDate = str(input.sale_date)
   if (saleDate && !DATE.test(saleDate)) errors.push('Nieprawidłowa data sprzedaży')
   const dueDate = str(input.due_date)
@@ -192,7 +314,19 @@ export function buildInvoice(input: InvoiceInput, forIssue: boolean): BuiltInvoi
   const currency = (str(input.currency) ?? 'UAH').toUpperCase()
   if (!/^[A-Z]{3}$/.test(currency)) errors.push('Nieprawidłowa waluta')
   const rate = currency === 'UAH' ? null : num(input.exchange_rate as string) || null
+  if (rate !== null && !(rate >= 0.000001 && rate <= MAX_RATE)) errors.push('Nieprawidłowy kurs waluty')
   if (forIssue && currency !== 'UAH' && !rate) errors.push('Вкажіть курс валюти (курс НБУ на дату операції)')
+  // Kurs NBP z dnia przed datą sprzedaży; korekta ma kurs faktury pierwotnej, kurs ręczny – bez kontroli
+  if (forIssue && rate && !isCorrectionKind(kind) && str(input.exchange_rate_source) === FT_RATE_SOURCE.code) {
+    // faktura przed dostawą – kurs sprzed wystawienia (art. 31a ust. 2); WDT – obowiązek wg art. 20 ust. 1
+    const wdt = isWdtOnly(
+      (input.items ?? [])
+        .filter(i => str(i.name) || num(i.unit_price) !== 0)
+        .map(i => (isVatRateCode(String(i.vat_rate)) ? getVatRate(String(i.vat_rate)).group : '')),
+    )
+    const e = rateDateError({ rateDate: str(input.exchange_rate_date), saleDate, issueDate, wdt })
+    if (e) errors.push(e)
+  }
 
   const calcFrom: CalcFrom = input.calc_from === 'gross' ? 'gross' : 'net'
   const idType = (['NIP', 'UE', 'OTHER', 'NONE'] as const).includes(input.buyer_id_type as 'NIP')
@@ -214,23 +348,44 @@ export function buildInvoice(input: InvoiceInput, forIssue: boolean): BuiltInvoi
     if (!str(it.name)) errors.push(`Pozycja ${i + 1}: brak nazwy`)
     if (!isVatRateCode(String(it.vat_rate))) errors.push(`Pozycja ${i + 1}: nieznana stawka VAT`)
     if (str(it.gtu) && !/^GTU_(0[1-9]|1[0-3])$/.test(String(it.gtu))) errors.push(`Pozycja ${i + 1}: zły kod GTU`)
+    // Cena „NaN” / „abc” cicho zamieniała się w 0 i faktura za 0 zł dostawała numer (audyt od zera 18.12, R6-FIN-01)
+    if (notANumber(it.unit_price)) errors.push(`Pozycja ${i + 1}: cena musi być liczbą`)
+    if (notANumber(it.quantity)) errors.push(`Pozycja ${i + 1}: ilość musi być liczbą`)
+    // Limity schematu KSeF FA(3): P_7 TZnakowy512, P_8A TZnakowy (256). Dłuższe – KSeF odrzuca już ponumerowaną fakturę (R6-FIN-02)
+    if (forIssue && (str(it.name)?.length ?? 0) > KSEF_TEXT_512)
+      errors.push(`Pozycja ${i + 1}: nazwa może mieć najwyżej ${KSEF_TEXT_512} znaków (limit KSeF)`)
+    if (forIssue && (str(it.unit)?.length ?? 0) > KSEF_TEXT_256)
+      errors.push(`Pozycja ${i + 1}: jednostka może mieć najwyżej ${KSEF_TEXT_256} znaków (limit KSeF)`)
   }
+  if (forIssue && (str(input.buyer_name)?.length ?? 0) > KSEF_TEXT_512)
+    errors.push(`Nazwa nabywcy może mieć najwyżej ${KSEF_TEXT_512} znaków (limit KSeF)`)
 
-  const isCorrection = kind === 'KOR'
+  const isCorrection = isCorrectionKind(kind)
   const after = rawItems.filter(i => !i.is_before)
   const before = rawItems.filter(i => i.is_before)
   if (forIssue && after.length === 0 && !(isCorrection && input.correction_type === 'non_amount'))
     errors.push('Dodaj co najmniej jedną pozycję')
   if (isCorrection) {
-    if (!str(input.corrected_invoice_id)) errors.push('Brak faktury korygowanej')
+    if (!str(input.corrected_invoice_id) && !str(input.corrected_ksef_number)) errors.push('Brak faktury korygowanej')
     if (forIssue && !str(input.correction_reason)) errors.push('Podaj przyczynę korekty')
   }
 
   const isAdvance = kind === 'ZAL'
   const isFinal = kind === 'ROZ'
-  const advanceGross = round2(num(input.advance_amount as string))
+  const isAdvanceCorrection = kind === 'KOR_ZAL'
+  const isFinalCorrection = kind === 'KOR_ROZ'
+  const advanceBefore = isAdvanceCorrection ? (input.corrected_advance ?? null) : null
+  if (isAdvanceCorrection && !advanceBefore) errors.push('Nie udało się wczytać korygowanej faktury zaliczkowej')
+  // Korekta bez podanej kwoty (np. sama zmiana danych) zostawia zaliczkę bez zmian
+  const advanceGross =
+    advanceBefore && (input.advance_amount == null || input.advance_amount === '')
+      ? advanceBefore.gross
+      : round2(num(input.advance_amount as string))
+  if (isAdvanceCorrection && (notANumber(input.advance_amount) || advanceGross < 0))
+    errors.push('Zaliczka po korekcie musi być kwotą od zera w górę')
   if (isAdvance && forIssue && advanceGross <= 0) errors.push('Podaj kwotę otrzymanej zaliczki')
-  if (isFinal && forIssue && !(input.advance_refs ?? []).length) errors.push('Wybierz faktury zaliczkowe do rozliczenia')
+  if (isFinal && forIssue && !(input.advance_refs ?? []).length)
+    errors.push('Wybierz faktury zaliczkowe do rozliczenia')
 
   const usesZw = after.some(i => getVatRate(String(i.vat_rate)).code === 'zw')
   if (forIssue && usesZw && !str(input.exemption_basis)) errors.push('Podaj podstawę zwolnienia z VAT (stawka zw)')
@@ -247,9 +402,23 @@ export function buildInvoice(input: InvoiceInput, forIssue: boolean): BuiltInvoi
 
   // Sprzedaż zagraniczna: rodzaj transakcji, stawki 0%/np tylko świadomie, niejednoznaczne – potwierdza księgowa
   const cls = classifyTransaction(classificationInput(input))
-  if (forIssue && !input.skip_classification && !isOss && kind !== 'PRO' && !(isCorrection && input.correction_type === 'non_amount')) {
+  if (
+    forIssue &&
+    !opts.skipClassification &&
+    !isOss &&
+    kind !== 'PRO' &&
+    !(isCorrection && input.correction_type === 'non_amount')
+  ) {
     errors.push(...cls.errors)
-    if (!cls.errors.length && cls.needsConfirmation && !isClassificationConfirmed({ ...classificationInput(input), classification_fingerprint: input.classification_fingerprint, classification_confirmed_at: input.classification_confirmed_at }))
+    if (
+      !cls.errors.length &&
+      cls.needsConfirmation &&
+      !isClassificationConfirmed({
+        ...classificationInput(input),
+        classification_fingerprint: input.classification_fingerprint,
+        classification_confirmed_at: input.classification_confirmed_at,
+      })
+    )
       errors.push(`${FT_T.needsConfirmation} ${cls.reasons.join(' ')}`.trim())
   }
 
@@ -260,17 +429,52 @@ export function buildInvoice(input: InvoiceInput, forIssue: boolean): BuiltInvoi
   const calcAfter = calcInvoice(after, calcFrom, rate)
   const calcBefore = calcInvoice(before, calcFrom, rate)
   let breakdown: VatBreakdownRow[] = calcAfter.breakdown
-  if (isCorrection && before.length) breakdown = subtractBreakdown(calcAfter.breakdown, calcBefore.breakdown, !!rate)
+  if (isCorrection && !isAdvanceCorrection && before.length)
+    breakdown = correctionBreakdown(calcAfter.breakdown, calcBefore.breakdown, input.corrected_booked, !!rate)
   if (isAdvance) {
     if (forIssue && advanceGross > calcAfter.gross_total + 0.001)
       return { errors: ['Zaliczka nie może być wyższa niż wartość zamówienia'] }
     breakdown = advanceBreakdown(calcAfter.breakdown, advanceGross, rate)
+  }
+  if (advanceBefore) {
+    if (forIssue && advanceGross > calcAfter.gross_total + 0.001)
+      return { errors: ['Zaliczka po korekcie nie może być wyższa niż wartość zamówienia po korekcie'] }
+    breakdown = subtractBreakdown(
+      advanceBreakdown(calcAfter.breakdown, advanceGross, rate),
+      advanceBefore.breakdown,
+      !!rate,
+    )
   }
   if (isFinal) {
     const adv = (input.advance_refs ?? []).flatMap(a => a.vat_breakdown)
     breakdown = subtractBreakdown(calcAfter.breakdown, adv, !!rate)
   }
   const totals = sumBreakdown(breakdown)
+  // Kwota ponad zakres kolumn (numeric(15,2)) albo nieliczbowa: czytelny błąd zamiast „numeric field overflow” z bazy
+  const money = [
+    totals.net,
+    totals.vat,
+    totals.gross,
+    totals.vat_pln,
+    calcAfter.gross_total,
+    num(input.paid_amount as string),
+    advanceGross,
+    ...[...calcAfter.items, ...calcBefore.items].flatMap(x => [x.net, x.vat, x.gross]),
+    ...rawItems.map(it => num(it.quantity) * num(it.unit_price)),
+  ]
+  if (
+    money.some(v => !Number.isFinite(v) || Math.abs(v) > MAX_MONEY) ||
+    // ilość numeric(18,6), cena numeric(18,4)
+    rawItems.some(it => Math.abs(num(it.quantity)) >= 1e12 || Math.abs(num(it.unit_price)) >= 1e14)
+  )
+    return { errors: ['Kwota faktury jest zbyt duża (najwyżej 9 999 999 999 999,99)'] }
+  // Ujemna faktura zwykła (np. −500 zł) przechodziła przy wystawieniu; zmniejszenie wartości to korekta (PLT-F03)
+  if (forIssue && !isCorrection && !isFinal && totals.gross < 0)
+    return {
+      errors: [
+        'Wartość faktury nie może być ujemna. Aby zmniejszyć wartość wcześniejszej sprzedaży, wystaw fakturę korygującą.',
+      ],
+    }
   const net = totals.net
   const vat = totals.vat
   const gross = totals.gross
@@ -304,9 +508,9 @@ export function buildInvoice(input: InvoiceInput, forIssue: boolean): BuiltInvoi
     sale_date: saleDate,
     place_of_issue: str(input.place_of_issue),
     contract_number: str(input.contract_number)?.slice(0, 256) ?? null,
-    contract_date: /^\d{4}-\d{2}-\d{2}$/.test(String(input.contract_date ?? '')) ? input.contract_date : null,
+    contract_date: DATE.test(String(input.contract_date ?? '')) ? input.contract_date : null,
     order_number: str(input.order_number)?.slice(0, 256) ?? null,
-    order_date: /^\d{4}-\d{2}-\d{2}$/.test(String(input.order_date ?? '')) ? input.order_date : null,
+    order_date: DATE.test(String(input.order_date ?? '')) ? input.order_date : null,
     buyer_eori: str(input.buyer_eori)?.toUpperCase().replace(/\s+/g, '').slice(0, 256) ?? null,
     third_parties: thirdParties,
     due_date: dueDate,
@@ -319,7 +523,9 @@ export function buildInvoice(input: InvoiceInput, forIssue: boolean): BuiltInvoi
     exchange_rate: rate,
     exchange_rate_date: rate ? str(input.exchange_rate_date) : null,
     exchange_rate_table: rate ? str(input.exchange_rate_table) : null,
-    exchange_rate_source: rate ? (str(input.exchange_rate_source) ?? (str(input.exchange_rate_table) ? FT_RATE_SOURCE.code : 'manual')) : null,
+    exchange_rate_source: rate
+      ? (str(input.exchange_rate_source) ?? (str(input.exchange_rate_table) ? FT_RATE_SOURCE.code : 'manual'))
+      : null,
     transaction_type: cleanTransactionType(input.transaction_type),
     vies_status: str(input.vies_status),
     vies_checked_at: str(input.vies_checked_at),
@@ -329,7 +535,7 @@ export function buildInvoice(input: InvoiceInput, forIssue: boolean): BuiltInvoi
     calc_from: calcFrom,
     buyer_id_type: idType,
     buyer_nip: buyerNip || null,
-    buyer_eu_code: idType === 'UE' ? str(input.buyer_eu_code)?.toUpperCase() ?? null : null,
+    buyer_eu_code: idType === 'UE' ? (str(input.buyer_eu_code)?.toUpperCase() ?? null) : null,
     buyer_tax_id: idType === 'UE' || idType === 'OTHER' ? str(input.buyer_tax_id) : null,
     buyer_name: str(input.buyer_name),
     buyer_address: str(input.buyer_address),
@@ -342,7 +548,7 @@ export function buildInvoice(input: InvoiceInput, forIssue: boolean): BuiltInvoi
     gross_total: gross,
     vat_total_pln: vatPln,
     vat_breakdown: breakdown,
-    exemption_type: usesZw ? str(input.exemption_type) ?? 'ustawa' : null,
+    exemption_type: usesZw ? (str(input.exemption_type) ?? 'ustawa') : null,
     exemption_basis: usesZw ? str(input.exemption_basis) : null,
     split_payment: !!input.split_payment,
     payment_link: !!input.payment_link,
@@ -356,13 +562,13 @@ export function buildInvoice(input: InvoiceInput, forIssue: boolean): BuiltInvoi
     oss_country: ossCountry,
     oss_supply: ossCountry ? (input.oss_supply === 'goods' ? 'goods' : 'services') : null,
     notes: str(input.notes),
-    number_pattern: kind === 'KOR' || kind === 'PRO' ? null : str(input.number_pattern)?.slice(0, 60) ?? null,
+    number_pattern: isCorrectionKind(kind) || kind === 'PRO' ? null : (str(input.number_pattern)?.slice(0, 60) ?? null),
     corrected_invoice_id: isCorrection ? str(input.corrected_invoice_id) : null,
     correction_type: isCorrection ? (input.correction_type === 'non_amount' ? 'non_amount' : 'amount') : null,
     correction_reason: isCorrection ? str(input.correction_reason) : null,
-    order_total: isAdvance || isFinal ? calcAfter.gross_total : null,
-    advance_amount: isAdvance ? advanceGross : null,
-    advance_invoices: isFinal ? (input.advance_refs ?? []) : [],
+    order_total: isAdvance || isFinal || isAdvanceCorrection || isFinalCorrection ? calcAfter.gross_total : null,
+    advance_amount: isAdvance || isAdvanceCorrection ? advanceGross : null,
+    advance_invoices: isFinal || isFinalCorrection ? (input.advance_refs ?? []) : [],
     updated_at: new Date().toISOString(),
   }
   return { row, items: itemRows }
@@ -396,28 +602,38 @@ export async function sellerSnapshot(companyId: string) {
  * Szkic faktury na podglądzie: dane sprzedawcy i numer rachunku z bieżącej firmy (od razu, nie dopiero po wystawieniu).
  * Przy wystawieniu i tak zapisuje się świeży stan (issueInvoiceNow), więc to tylko podgląd.
  */
-export async function draftSellerPreview(inv: { company_id: string; bank_account_id?: unknown; bank_account?: unknown }) {
+export async function draftSellerPreview(inv: {
+  company_id: string
+  bank_account_id?: unknown
+  bank_account?: unknown
+}) {
   const supabase = createServiceRoleClient()
   const seller = await sellerSnapshot(inv.company_id)
   let account = (inv.bank_account as string | null) ?? null
   if (inv.bank_account_id) {
-    const { data: acc } = await supabase.from('company_bank_accounts').select('account_number').eq('id', String(inv.bank_account_id)).maybeSingle()
+    const { data: acc } = await supabase
+      .from('company_bank_accounts')
+      .select('account_number')
+      .eq('id', String(inv.bank_account_id))
+      .eq('company_id', inv.company_id)
+      .maybeSingle()
     if (acc?.account_number) account = cleanAccount(acc.account_number)
   }
   return { seller, bank_account: account }
 }
-
-const sleep = (ms: number) => new Promise(r => setTimeout(r, ms))
 
 /**
  * Nadaje numer (jeśli faktura go nie ma) i zmienia status na „wystawiona”.
  * Jedno wystawienie naraz dla faktury (znacznik issuing_at): dwa równoległe żądania (podwójne kliknięcie,
  * „TAK” na WhatsAppie i przycisk w aplikacji) pobierały wcześniej dwa numery z licznika, przez co jeden przepadał.
  */
-export async function issueInvoice(invoiceId: string, issuedBy?: string | null): Promise<{ number: string } | { error: string }> {
+export async function issueInvoice(
+  invoiceId: string,
+  issuedBy?: string | null,
+): Promise<{ number: string } | { error: string }> {
   const nipErr = await correctionNipError(invoiceId)
   if (nipErr) return { error: nipErr }
-  const r = await issueInvoiceOnce(invoiceId)
+  const r = await issueWithAdvances(invoiceId, () => issueInvoiceOnce(invoiceId))
   // Kto wystawił (id użytkownika albo „recurring”); pierwszy zapis zostaje. Bez migracji 062 tylko pomijamy.
   if (issuedBy && 'number' in r) {
     const { error } = await createServiceRoleClient()
@@ -428,43 +644,13 @@ export async function issueInvoice(invoiceId: string, issuedBy?: string | null):
     if (error) console.error('[issueInvoice] issued_by:', error.message)
   }
   if ('number' in r) {
-    // Szkic ze zdjęcia faktury: dokument w „Moje dokumenty” przestaje czekać (bez migracji 095 tylko błąd w logu)
-    const { error } = await createServiceRoleClient()
-      .from('documents')
-      .update({ superseded_at: new Date().toISOString() })
-      .eq('sales_invoice_id', invoiceId)
-      .is('superseded_at', null)
-    if (error && !/sales_invoice_id|superseded_at/.test(error.message)) console.error('[issueInvoice] dokument ze zdjęcia:', error.message)
-    // Prowizja MiSK od faktury biura dla obsługiwanego klienta (gdy program włączony i biuro objęte); cron ponawia błędy
-    if (issuedBy !== 'office-commission') {
-      try {
-        const { processOfficeInvoice } = await import('@/lib/office-commission/server')
-        const oc = await processOfficeInvoice(invoiceId)
-        if (oc.error) console.error('[issueInvoice] prowizja biura:', oc.error)
-      } catch (e) {
-        console.error('[issueInvoice] prowizja biura:', (e as Error).message)
-      }
-    }
-    // Nabywca też używa MiSK (ten sam NIP): faktura od razu w jego Zakupach + powiadomienie „Nowa faktura do zapłaty”
-    try {
-      const { scheduleDelivery } = await import('./misk-delivery')
-      await scheduleDelivery(invoiceId)
-    } catch (e) {
-      console.error('[issueInvoice] dostarczenie do nabywcy w MiSK:', (e as Error).message)
-    }
+    // Dalsze kroki (dokument ze zdjęcia, prowizja biura, dostarczenie do nabywcy w MiSK) robią odbiorcy zdarzenia
+    // „faktura wystawiona” – lib/events/handlers.ts; nieudane ponawia cron /api/cron/zdarzenia (A1-01)
+    const { emitEvent } = await import('@/lib/events/outbox')
+    const ev = await emitEvent('invoice.issued', invoiceId, { invoiceId, issuedBy: issuedBy ?? null }, null)
+    if (!ev.ok) console.error('[issueInvoice] zdarzenie faktura wystawiona:', ev.errors.join('; '))
   }
   return r
-}
-
-/** Korekta nie może zmienić NIP nabywcy (KSeF) – wtedy korekta do zera i nowa faktura. */
-async function correctionNipError(invoiceId: string): Promise<string | null> {
-  const supabase = createServiceRoleClient()
-  const cols = 'buyer_id_type, buyer_nip, buyer_eu_code, buyer_tax_id'
-  const { data: inv } = await supabase.from('sales_invoices').select(`kind, corrected_invoice_id, ${cols}`).eq('id', invoiceId).maybeSingle()
-  if (!inv || inv.kind !== 'KOR' || !inv.corrected_invoice_id) return null
-  const { data: orig } = await supabase.from('sales_invoices').select(cols).eq('id', inv.corrected_invoice_id).maybeSingle()
-  if (!orig) return null
-  return buyerKey(inv as CorrectedBuyer) !== buyerKey(orig as CorrectedBuyer) ? NIP_CHANGE_ERROR : null
 }
 
 async function issueInvoiceOnce(invoiceId: string): Promise<{ number: string } | { error: string }> {
@@ -476,17 +662,22 @@ async function issueInvoiceOnce(invoiceId: string): Promise<{ number: string } |
     .update({ issuing_at: now })
     .eq('id', invoiceId)
     .or(`issuing_at.is.null,issuing_at.lt.${stale}`)
-    .select('id')
+    // issuing_at też w odpowiedzi: starszy PostgREST filtruje po kolumnach z select i bez niej zwraca błąd 42703
+    .select('id, issuing_at')
   if (claimErr) {
-    // Baza bez migracji 051: działamy jak dawniej
+    // Bez blokady nie wystawiamy: drugie żądanie w tej samej chwili pobrałoby drugi numer
     console.error('[issueInvoice] blokada:', claimErr.message)
-    return issueInvoiceNow(invoiceId)
+    return { error: 'Nie udało się rozpocząć wystawiania. Faktura nie dostała numeru. Spróbuj ponownie za chwilę' }
   }
   if (!claimed?.length) {
     // Ktoś właśnie wystawia tę fakturę: czekamy na jego numer zamiast pobierać drugi
     for (let i = 0; i < 30; i++) {
       await sleep(500)
-      const { data: cur } = await supabase.from('sales_invoices').select('status, number, issuing_at').eq('id', invoiceId).maybeSingle()
+      const { data: cur } = await supabase
+        .from('sales_invoices')
+        .select('status, number, issuing_at')
+        .eq('id', invoiceId)
+        .maybeSingle()
       if (!cur) return { error: 'Nie znaleziono faktury' }
       if (cur.status === 'issued' && cur.number) return { number: cur.number as string }
       if (!cur.issuing_at) return issueInvoiceOnce(invoiceId)
@@ -504,6 +695,22 @@ async function issueInvoiceNow(invoiceId: string): Promise<{ number: string } | 
   const supabase = createServiceRoleClient()
   const { data: inv } = await supabase.from('sales_invoices').select('*').eq('id', invoiceId).maybeSingle()
   if (!inv) return { error: 'Nie znaleziono faktury' }
+  // Numer dostaje tylko faktura z kompletem pozycji zgodnym z sumami (przerwany zapis zostawia sam nagłówek – CH-B01)
+  let problem: string | null
+  try {
+    const items = await fetchAll((from, to) =>
+      supabase
+        .from('sales_invoice_items')
+        .select('is_before, net, gross')
+        .eq('invoice_id', invoiceId)
+        .order('id')
+        .range(from, to),
+    )
+    problem = invoiceItemsProblem(inv, items)
+  } catch (e) {
+    return { error: safeErrorText((e as Error).message) }
+  }
+  if (problem) return { error: `${problem}. Otwórz szkic, sprawdź pozycje i zapisz go ponownie.` }
   const seller = await sellerSnapshot(inv.company_id)
   if (!seller.nip || !isValidUaCompanyCode(seller.nip)) return { error: TAX_ID_T.sellerInvalid }
   if (!seller.name) return { error: 'Firma nie ma nazwy w karcie klienta' }
@@ -515,6 +722,7 @@ async function issueInvoiceNow(invoiceId: string): Promise<{ number: string } | 
       .from('company_bank_accounts')
       .select('account_number, bank_name, swift')
       .eq('id', inv.bank_account_id)
+      .eq('company_id', inv.company_id)
       .maybeSingle()
     if (acc) account = cleanAccount(acc.account_number)
   }
@@ -523,12 +731,17 @@ async function issueInvoiceNow(invoiceId: string): Promise<{ number: string } | 
   let seq = inv.number_seq as number | null
   let period = inv.number_period as string | null
   let numberSeries = (inv.number_series as string | null) ?? null
+  // Numer pobrany teraz z licznika – oddajemy go, gdy zapis wystawienia się nie uda (inaczej dziura w numeracji)
+  let allocated: { series: string; period: string; seq: number } | null = null
   if (!number) {
     // Serie numeracji: z Ustawień faktur albo (bez ustawień) kontynuacja wzorów z faktur sprzedaży w KSeF
     const ctx = await numberingContext(String(inv.company_id))
-    const isKor = inv.kind === 'KOR'
+    const isKor = isCorrectionKind(inv.kind)
     const isPro = inv.kind === 'PRO'
-    const chosen = isKor || isPro ? null : resolveSeries(ctx, inv.number_pattern as string | null)
+    const chosen =
+      isKor || isPro
+        ? null
+        : resolveSeries(ctx, inv.number_pattern as string | null, { splitPayment: !!inv.split_payment })
     const reset = chosen?.reset ?? ctx.main.reset
     const series = isKor ? 'KOR' : isPro ? 'PRO' : chosen!.key
     const pattern = isKor ? ctx.correction : isPro ? DEFAULT_PROFORMA_PATTERN : chosen!.pattern
@@ -536,7 +749,14 @@ async function issueInvoiceNow(invoiceId: string): Promise<{ number: string } | 
     period = numberPeriod(inv.issue_date, reset)
     // Daty w jednej numeracji idą po kolei: nie dajemy numeru „wstecz” przed fakturą już wystawioną z późniejszą datą
     if (!isPro) {
-      const last = await lastInSequence(supabase, String(inv.company_id), pattern, reset, inv.issue_date, invoiceId).catch(() => null)
+      const last = await lastInSequence(
+        supabase,
+        String(inv.company_id),
+        pattern,
+        reset,
+        inv.issue_date,
+        invoiceId,
+      ).catch(() => null)
       const conflict = issueDateConflict(last, inv.issue_date, todayWarsaw())
       if (conflict) return { error: conflict }
     }
@@ -547,18 +767,20 @@ async function issueInvoiceNow(invoiceId: string): Promise<{ number: string } | 
         p_series: series,
         p_period: period,
       })
-      if (error) return { error: error.message }
+      if (error) return { error: safeErrorText(error.message) }
       // Numer nie może być niższy niż już zajęte (faktury z KSeF, wcześniejsze w aplikacji)
       // (bez licznika: ten właśnie zwiększyliśmy, liczyłby się podwójnie i numer przeskakiwał o 1)
       const floor = await usedSeqFloor(supabase, String(inv.company_id), pattern, reset, inv.issue_date, series, false)
       const seqNo = Math.max(Number(n), floor + 1)
       if (seqNo > Number(n)) {
+        // Tylko w górę: równoległe wystawienie mogło już przesunąć licznik dalej (cofnięcie = ten sam numer dwa razy)
         await supabase
           .from('invoice_counters')
           .update({ last_number: seqNo, updated_at: new Date().toISOString() })
           .eq('company_id', inv.company_id)
           .eq('series', series)
           .eq('period', period)
+          .lt('last_number', seqNo)
       }
       const candidate = formatInvoiceNumber(pattern, seqNo, inv.issue_date)
       const { count } = await supabase
@@ -570,6 +792,7 @@ async function issueInvoiceNow(invoiceId: string): Promise<{ number: string } | 
       if (!count) {
         number = candidate
         seq = seqNo
+        allocated = { series, period, seq: seqNo }
       }
     }
     if (!number) return { error: 'Nie udało się nadać numeru, spróbuj ponownie' }
@@ -586,23 +809,74 @@ async function issueInvoiceNow(invoiceId: string): Promise<{ number: string } | 
       seller,
       bank_account: account,
       // Link do płatności: publiczny link (/f/[token]/zaplac) potrzebny od razu, żeby był na fakturze
-      ...(inv.payment_link && !inv.share_token ? { share_token: crypto.randomBytes(18).toString('base64url') } : {}),
+      ...(inv.payment_link && !inv.share_token
+        ? {
+            share_token: crypto.randomBytes(18).toString('base64url'),
+            share_token_expires_at: shareLinkExpiry(inv.issue_date as string | null),
+          }
+        : {}),
       updated_at: new Date().toISOString(),
     })
     .eq('id', invoiceId)
-  if (error) return { error: error.message }
+  if (error) {
+    // Awaria bazy po pobraniu numeru: licznik wraca o jeden (tylko gdy nikt w międzyczasie nie wziął następnego),
+    // więc ponowne „Wystaw” dostaje ten sam numer – bez dziury w numeracji (test)
+    if (allocated) {
+      await supabase
+        .from('invoice_counters')
+        .update({ last_number: allocated.seq - 1, updated_at: new Date().toISOString() })
+        .eq('company_id', inv.company_id)
+        .eq('series', allocated.series)
+        .eq('period', allocated.period)
+        .eq('last_number', allocated.seq)
+        .then(
+          () => null,
+          () => null,
+        )
+    }
+    return { error: safeErrorText(error.message) }
+  }
   // Szablon i logo z chwili wystawienia: faktura z historii wygląda tak samo jak dziś
   await snapshotInvoicePrint(invoiceId, String(inv.company_id))
+  if (inv.kind === 'KOR' && inv.corrected_invoice_id)
+    await releaseWhenZeroed(String(inv.company_id), String(inv.corrected_invoice_id)).catch(e =>
+      console.error('[korekta] zwolnienie zlecenia:', (e as Error).message),
+    )
   return { number }
+}
+
+/**
+ * Faktura skorygowana do zera działa jak anulowana (przyjętej przez KSeF anulować się nie da): zlecenie, godziny,
+ * wypożyczenie, miesiąc najmu albo karnet można zafakturować od nowa.
+ */
+async function releaseWhenZeroed(companyId: string, originalId: string): Promise<void> {
+  const { data, error } = await allRows(
+    createServiceRoleClient()
+      .from('sales_invoices')
+      .select('id, gross_total')
+      .eq('company_id', companyId)
+      .eq('status', 'issued')
+      .or(`id.eq.${originalId},corrected_invoice_id.eq.${originalId}`),
+  )
+  if (error) throw new Error(error.message)
+  const original = data.find(r => r.id === originalId)
+  const left = data.reduce((s, r) => s + Number(r.gross_total ?? 0), 0)
+  if (!original || !(Number(original.gross_total) > 0) || Math.abs(left) >= 0.005) return
+  const { releaseModuleRecords } = await import('@/lib/modules/invoice-source-server')
+  await releaseModuleRecords(companyId, originalId)
 }
 
 export async function saveItems(invoiceId: string, items: Record<string, unknown>[]) {
   const supabase = createServiceRoleClient()
   // Usunięcie i wstawienie w jednej transakcji z blokadą faktury (migracja 289): dwa równoczesne zapisy
   // (np. dwie osoby na tym samym szkicu) nie dublują już pozycji. Bez migracji – po staremu.
-  const rpc = await supabase.rpc('misk_replace_invoice_items', { p_invoice_id: invoiceId, p_items: items.map(i => ({ ...i, invoice_id: invoiceId })) })
+  const rpc = await supabase.rpc('misk_replace_invoice_items', {
+    p_invoice_id: invoiceId,
+    p_items: items.map(i => ({ ...i, invoice_id: invoiceId })),
+  })
   if (!rpc.error) return null
-  if (!/misk_replace_invoice_items|schema cache|Could not find the function/i.test(rpc.error.message)) return rpc.error.message
+  if (!/misk_replace_invoice_items|schema cache|Could not find the function/i.test(rpc.error.message))
+    return rpc.error.message
   const del = await supabase.from('sales_invoice_items').delete().eq('invoice_id', invoiceId)
   if (del.error) return del.error.message
   if (!items.length) return null

@@ -4,6 +4,7 @@ import { useEffect } from 'react'
 import { usePathname } from 'next/navigation'
 import { toast } from 'sonner'
 import { useApp } from '@/lib/context'
+import { handleKsefUnavailable } from '@/lib/ksef/unavailable-client'
 
 const EVERY_MS = 15 * 60 * 1000
 

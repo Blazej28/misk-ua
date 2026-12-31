@@ -1,17 +1,51 @@
 /**
- * Odpowiedź MiSKI → kawałki do wyświetlenia: zwykły tekst, **pogrubienie** i linki
+ * Odpowiedź MiSKi → kawałki do wyświetlenia: zwykły tekst, **pogrubienie** i linki
  * ([tekst](https://…) oraz gołe adresy https://…). Linki do naszej aplikacji zamieniamy na ścieżkę,
  * żeby otwierały się w tej samej karcie bez przeładowania. Inne schematy niż http(s) i „/” zostają tekstem.
  */
-export type RichPart = { kind: 'text'; text: string } | { kind: 'bold'; text: string } | { kind: 'link'; text: string; href: string; internal: boolean }
+export type RichPart =
+  | { kind: 'text'; text: string }
+  | { kind: 'bold'; text: string }
+  | { kind: 'link'; text: string; href: string; internal: boolean }
 
 const APP_HOSTS = ['ua.misk.work', 'mojasuperksiegowa.pl', 'www.mojasuperksiegowa.pl']
 /** Pierwsze człony ścieżek ekranów aplikacji – gołą ścieżkę („/integrations/ksef”) też robimy linkiem. */
 const APP_SECTIONS = [
-  'activity', 'admin', 'ai-center', 'all-documents', 'approvals', 'archive', 'checklists', 'client', 'companies', 'dla-ciebie',
-  'documents', 'finance', 'help', 'hr', 'insurance', 'integrations', 'invoices', 'kalendarz', 'ksef', 'ksiegi', 'ksiegowosc',
-  'messages', 'missing', 'monthly-settlement', 'my-link', 'nimda', 'pit-roczne', 'prywatne', 'rozliczenie', 'settings', 'si-msk',
-  'tax-obligations', 'taxes', 'users', 'whatsapp',
+  'activity',
+  'admin',
+  'ai-center',
+  'all-documents',
+  'approvals',
+  'archive',
+  'checklists',
+  'client',
+  'companies',
+  'dla-ciebie',
+  'documents',
+  'finance',
+  'help',
+  'hr',
+  'insurance',
+  'integrations',
+  'invoices',
+  'kalendarz',
+  'ksef',
+  'ksiegi',
+  'ksiegowosc',
+  'messages',
+  'missing',
+  'monthly-settlement',
+  'my-link',
+  'nimda',
+  'pit-roczne',
+  'prywatne',
+  'rozliczenie',
+  'settings',
+  'si-msk',
+  'tax-obligations',
+  'taxes',
+  'users',
+  'whatsapp',
 ]
 const APP_PATH = `\\/(?:${APP_SECTIONS.join('|')})(?:\\/[A-Za-z0-9_-]+)*(?:\\?[A-Za-z0-9_=&%-]+)?`
 const TOKEN = new RegExp(

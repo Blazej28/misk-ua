@@ -5,7 +5,7 @@ import { commGuard } from '@/lib/client-comm/guard'
 import { sendCustomerMessage } from '@/lib/client-comm/send'
 import { db } from '@/lib/client-comm/server'
 import { CC_T } from '@/lib/client-comm/texts'
-import { safeErrorText } from '@/lib/security/safe-error'
+import { safeErrorStatus, safeErrorText } from '@/lib/security/safe-error'
 
 export const dynamic = 'force-dynamic'
 
@@ -19,7 +19,12 @@ export async function GET(request: NextRequest) {
   const sp = request.nextUrl.searchParams
   const g = await commGuard(sp.get('company_id'), 'view')
   if (g.error) return g.error
-  let q = db().from('customer_messages').select(COLS).eq('company_id', g.companyId).order('created_at', { ascending: false }).limit(300)
+  let q = db()
+    .from('customer_messages')
+    .select(COLS)
+    .eq('company_id', g.companyId)
+    .order('created_at', { ascending: false })
+    .limit(300)
   const key = sp.get('key')
   const scope = sp.get('scope')
   if (key) {
@@ -29,7 +34,11 @@ export async function GET(request: NextRequest) {
   else if (scope === 'manual') q = q.eq('status', 'manual_ready')
   else if (scope === 'unassigned') q = q.is('contractor_key', null).eq('direction', 'in')
   const { data, error } = await q
-  if (error) return NextResponse.json({ error: safeErrorText(error?.message), messages: [] }, { status: 500 })
+  if (error)
+    return NextResponse.json(
+      { error: safeErrorText(error?.message), messages: [] },
+      { status: safeErrorStatus(error?.message) },
+    )
   return NextResponse.json({ messages: data ?? [] }, { headers: { 'Cache-Control': 'no-store' } })
 }
 
@@ -43,7 +52,11 @@ export async function POST(request: NextRequest) {
   const attachments = await ownAttachments(g.companyId, b.attachments)
   const r = await sendCustomerMessage({
     companyId: g.companyId,
-    to: { contractorKey: b.key, phone: typeof b.phone === 'string' ? b.phone : null, email: typeof b.email === 'string' ? b.email : null },
+    to: {
+      contractorKey: b.key,
+      phone: typeof b.phone === 'string' ? b.phone : null,
+      email: typeof b.email === 'string' ? b.email : null,
+    },
     channel,
     text: typeof b.text === 'string' ? b.text.slice(0, 4000) : '',
     subject: typeof b.subject === 'string' ? b.subject.slice(0, 200) : null,

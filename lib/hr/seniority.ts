@@ -14,7 +14,13 @@ export const SENIORITY_KINDS: Record<string, string> = {
   other: 'inny okres',
 }
 
-export const SENIORITY_DOCUMENTS = ['świadectwo pracy', 'zaświadczenie z ZUS (US-7)', 'zaświadczenie z KRUS', 'dokument z zagranicy', 'oświadczenie pracownika']
+export const SENIORITY_DOCUMENTS = [
+  'świadectwo pracy',
+  'zaświadczenie z ZUS (US-7)',
+  'zaświadczenie z KRUS',
+  'dokument z zagranicy',
+  'oświadczenie pracownika',
+]
 
 export const SENIORITY_PRIVATE_FROM = '2026-05-01'
 export const SENIORITY_PUBLIC_FROM = '2026-01-01'
@@ -64,7 +70,12 @@ export function toYmd(days: number) {
 }
 
 export function ymdLabel(v: { years: number; months: number; days: number }) {
-  const y = v.years === 1 ? 'rok' : v.years % 10 >= 2 && v.years % 10 <= 4 && (v.years % 100 < 12 || v.years % 100 > 14) ? 'lata' : 'lat'
+  const y =
+    v.years === 1
+      ? 'rok'
+      : v.years % 10 >= 2 && v.years % 10 <= 4 && (v.years % 100 < 12 || v.years % 100 > 14)
+        ? 'lata'
+        : 'lat'
   const m = v.months === 1 ? 'miesiąc' : v.months >= 2 && v.months <= 4 ? 'miesiące' : 'miesięcy'
   const d = v.days === 1 ? 'dzień' : 'dni'
   return `${v.years} ${y}, ${v.months} ${m}, ${v.days} ${d}`
@@ -78,11 +89,23 @@ export function senioritySummary(opts: { periods: SeniorityPeriod[]; hireDate: s
   const all: SeniorityPeriod[] = [...opts.periods]
   if (opts.hireDate) all.push({ from: opts.hireDate, to: null, kind: 'employment' })
   const total = seniorityDays(all, opts.today)
-  const employmentOnly = seniorityDays(all.filter(p => (p.kind ?? 'employment') === 'employment'), opts.today)
+  const employmentOnly = seniorityDays(
+    all.filter(p => (p.kind ?? 'employment') === 'employment'),
+    opts.today,
+  )
   const byKind: Record<string, number> = {}
   for (const k of Object.keys(SENIORITY_KINDS)) {
-    const d = seniorityDays(all.filter(p => (p.kind ?? 'employment') === k), opts.today)
+    const d = seniorityDays(
+      all.filter(p => (p.kind ?? 'employment') === k),
+      opts.today,
+    )
     if (d) byKind[k] = d
   }
-  return { totalDays: total, total: toYmd(total), employmentDays: employmentOnly, addedByNewRules: total - employmentOnly, byKind }
+  return {
+    totalDays: total,
+    total: toYmd(total),
+    employmentDays: employmentOnly,
+    addedByNewRules: total - employmentOnly,
+    byKind,
+  }
 }

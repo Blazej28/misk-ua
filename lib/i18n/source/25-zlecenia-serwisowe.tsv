@@ -1,0 +1,48 @@
+Zlecenia serwisowe	Service orders	Serviceaufträge	Сервисные заказы	Сервісні замовлення
+Przyjmij do naprawy	Check in for repair	Zur Reparatur annehmen	Принять в ремонт	Прийняти в ремонт
+Nowe zlecenie	New order	Neuer Auftrag	Новый заказ	Нове замовлення
+Zapisz zlecenie	Save order	Auftrag speichern	Сохранить заказ	Зберегти замовлення
+Usuń zlecenie	Delete order	Auftrag löschen	Удалить заказ	Видалити замовлення
+Co przyjmujesz	What are you taking in	Was nehmen Sie an	Что принимаете	Що приймаєте
+Auto	Car	Auto	Автомобиль	Автомобіль
+Sprzęt	Device	Gerät	Техника	Техніка
+Auto / sprzęt	Car / device	Auto / Gerät	Автомобиль / техника	Автомобіль / техніка
+Marka i model	Make and model	Marke und Modell	Марка и модель	Марка і модель
+Nazwa sprzętu	Device name	Gerätebezeichnung	Название техники	Назва техніки
+Numer seryjny	Serial number	Seriennummer	Серийный номер	Серійний номер
+Data przyjęcia	Date received	Annahmedatum	Дата приёма	Дата прийому
+Termin odbioru	Pick-up date	Abholtermin	Срок выдачи	Термін видачі
+Kto naprawia	Technician	Wer repariert	Кто ремонтирует	Хто ремонтує
+Usterka zgłoszona przez klienta	Fault reported by customer	Vom Kunden gemeldeter Defekt	Неисправность со слов клиента	Несправність зі слів клієнта
+Stan i rzeczy przyjęte razem (np. kluczyki, ładowarka, rysy)	Condition and items received (e.g. keys, charger, scratches)	Zustand und mit angenommene Teile (z. B. Schlüssel, Ladegerät, Kratzer)	Состояние и принятые вещи (ключи, зарядка, царапины)	Стан і прийняті речі (ключі, зарядка, подряпини)
+NIP (gdy faktura na firmę)	Tax ID (if invoicing a company)	Steuernummer (bei Firmenrechnung)	NIP (если счёт на фирму)	NIP (якщо рахунок на фірму)
+Przyjęcie i klient	Check-in and customer	Annahme und Kunde	Приём и клиент	Прийом і клієнт
+Diagnoza i wycena	Diagnosis and quote	Diagnose und Kostenvoranschlag	Диагностика и смета	Діагностика і кошторис
+Diagnoza (klient widzi ją przy pytaniu o zgodę)	Diagnosis (shown to the customer when asking for approval)	Diagnose (sieht der Kunde bei der Freigabe)	Диагноз (клиент видит его при запросе согласия)	Діагноз (клієнт бачить його під час запиту згоди)
+Notatki wewnętrzne	Internal notes	Interne Notizen	Внутренние заметки	Внутрішні нотатки
+Wycena brutto (puste = suma pozycji)	Gross quote (empty = sum of items)	Kostenvoranschlag brutto (leer = Summe der Positionen)	Смета брутто (пусто = сумма позиций)	Кошторис брутто (порожньо = сума позицій)
+Gwarancja na naprawę do	Repair warranty until	Garantie auf die Reparatur bis	Гарантия на ремонт до	Гарантія на ремонт до
+Zapisz diagnozę i wycenę	Save diagnosis and quote	Diagnose und Kosten speichern	Сохранить диагноз и смету	Зберегти діагноз і кошторис
+Części i robocizna	Parts and labour	Teile und Arbeit	Запчасти и работа	Запчастини і робота
+Robocizna	Labour	Arbeit	Работа	Робота
+Część	Part	Teil	Запчасть	Запчастина
+Z magazynu	From stock	Aus dem Lager	Со склада	Зі складу
+spoza magazynu	not from stock	nicht aus dem Lager	не со склада	не зі складу
+Dodaj pozycję	Add item	Position hinzufügen	Добавить позицию	Додати позицію
+Link dla klienta	Customer link	Link für den Kunden	Ссылка для клиента	Посилання для клієнта
+Klient widzi status, termin i kwotę do zatwierdzenia, bez logowania	The customer sees the status, date and amount to approve without logging in	Der Kunde sieht Status, Termin und Betrag zur Freigabe ohne Anmeldung	Клиент видит статус, срок и сумму для согласования без входа	Клієнт бачить статус, термін і суму для погодження без входу
+Kopiuj link	Copy link	Link kopieren	Копировать ссылку	Копіювати посилання
+Wyślij na WhatsAppie	Send via WhatsApp	Per WhatsApp senden	Отправить в WhatsApp	Надіслати у WhatsApp
+Drukuj kartę	Print card	Karte drucken	Печать карты	Друк картки
+Przyjęte	Received	Angenommen	Принято	Прийнято
+Diagnoza	Diagnosis	Diagnose	Диагностика	Діагностика
+Czeka na zgodę klienta	Waiting for customer approval	Wartet auf Freigabe	Ждёт согласия клиента	Чекає на згоду клієнта
+Czeka na części	Waiting for parts	Wartet auf Teile	Ждёт запчастей	Чекає на запчастини
+W naprawie	In repair	In Reparatur	В ремонте	У ремонті
+Do odbioru	Ready for pick-up	Abholbereit	Готово к выдаче	Готово до видачі
+Wydane	Released	Ausgegeben	Выдано	Видано
+Zgadzam się na koszt	I approve the cost	Kosten freigeben	Согласен с ценой	Погоджуюся з ціною
+Nie zgadzam się	I do not approve	Nicht einverstanden	Не согласен	Не погоджуюся
+Czekamy na Twoją zgodę	We are waiting for your approval	Wir warten auf Ihre Freigabe	Ждём вашего согласия	Чекаємо на вашу згоду
+Sprawdzamy usterkę	We are checking the fault	Wir prüfen den Defekt	Проверяем неисправность	Перевіряємо несправність
+Gotowe do odbioru	Ready for pick-up	Abholbereit	Готово к выдаче	Готово до видачі

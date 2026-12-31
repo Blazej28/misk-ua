@@ -19,7 +19,13 @@ export interface EditTarget {
   values?: Record<string, unknown>
 }
 
-type Field = { key: string; label: string; kind?: 'text' | 'number' | 'date' | 'email' | 'select' | 'check' | 'area'; options?: { value: string; label: string }[]; wide?: boolean }
+type Field = {
+  key: string
+  label: string
+  kind?: 'text' | 'number' | 'date' | 'email' | 'select' | 'check' | 'area'
+  options?: { value: string; label: string }[]
+  wide?: boolean
+}
 
 export async function saveRecord(companyId: string, t: EditTarget, data: Record<string, unknown>) {
   const res = await fetch(`/api/inwestor/${companyId}/records`, {
@@ -32,7 +38,9 @@ export async function saveRecord(companyId: string, t: EditTarget, data: Record<
 }
 
 export async function removeRecord(companyId: string, type: RecordType, id: string) {
-  const res = await fetch(`/api/inwestor/${companyId}/records?type=${type}&id=${encodeURIComponent(id)}`, { method: 'DELETE' })
+  const res = await fetch(`/api/inwestor/${companyId}/records?type=${type}&id=${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+  })
   const json = await res.json().catch(() => ({}))
   if (!res.ok) throw new Error(json.error || `${res.status}`)
 }
@@ -56,7 +64,9 @@ export function RecordDialog({
   const [busy, setBusy] = useState(false)
   useEffect(() => {
     if (!target) return
-    const today = new Date().toISOString().slice(0, 10)
+    // Dzisiejsza data lokalna (toISOString dawałby wczorajszą datę po północy czasu polskiego)
+    const now = new Date()
+    const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
     const defaults: Record<RecordType, Record<string, unknown>> = {
       stake: { panel_access: true },
       flow: { kind: 'contribution', flow_date: today, stake_id: stakes[0]?.id ?? '' },
@@ -77,8 +87,19 @@ export function RecordDialog({
       { key: 'panel_access', label: INV_T.fPanelAccess, kind: 'check', wide: true },
     ],
     flow: [
-      { key: 'stake_id', label: INV_T.fStake, kind: 'select', options: stakes.map(s => ({ value: s.id, label: s.name })), wide: true },
-      { key: 'kind', label: INV_T.fKind, kind: 'select', options: STAKE_FLOW_KINDS.map(k => ({ value: k, label: FLOW_LABELS[k] })) },
+      {
+        key: 'stake_id',
+        label: INV_T.fStake,
+        kind: 'select',
+        options: stakes.map(s => ({ value: s.id, label: s.name })),
+        wide: true,
+      },
+      {
+        key: 'kind',
+        label: INV_T.fKind,
+        kind: 'select',
+        options: STAKE_FLOW_KINDS.map(k => ({ value: k, label: FLOW_LABELS[k] })),
+      },
       { key: 'amount', label: INV_T.fAmount, kind: 'number' },
       { key: 'flow_date', label: INV_T.fDate, kind: 'date' },
       { key: 'project_id', label: INV_T.fProject, kind: 'select', options: projectOpts },
@@ -87,7 +108,12 @@ export function RecordDialog({
     grant: [
       { key: 'name', label: INV_T.fGrantName, wide: true },
       { key: 'program', label: INV_T.fProgram },
-      { key: 'status', label: INV_T.fStatus, kind: 'select', options: GRANT_STATUSES.map(s => ({ value: s, label: GRANT_STATUS_LABELS[s] })) },
+      {
+        key: 'status',
+        label: INV_T.fStatus,
+        kind: 'select',
+        options: GRANT_STATUSES.map(s => ({ value: s, label: GRANT_STATUS_LABELS[s] })),
+      },
       { key: 'amount_requested', label: INV_T.fRequested, kind: 'number' },
       { key: 'amount_granted', label: INV_T.fGranted, kind: 'number' },
       { key: 'amount_received', label: INV_T.fReceived, kind: 'number' },
@@ -101,9 +127,14 @@ export function RecordDialog({
       { key: 'notes', label: INV_T.fNote, kind: 'area', wide: true },
     ],
   }
-  const title = { stake: target.id ? INV_T.editStake : INV_T.addStake, flow: INV_T.addFlow, grant: target.id ? INV_T.editGrant : INV_T.addGrant }[target.type]
+  const title = {
+    stake: target.id ? INV_T.editStake : INV_T.addStake,
+    flow: target.id ? INV_T.editFlow : INV_T.addFlow,
+    grant: target.id ? INV_T.editGrant : INV_T.addGrant,
+  }[target.type]
   const set = (k: string, v: unknown) => setValues(p => ({ ...p, [k]: v }))
-  const input = 'h-10 w-full rounded-xl border border-white/15 bg-white/5 px-3 text-sm text-white outline-none placeholder:text-white/30 focus:border-cyan-300/60 focus:ring-2 focus:ring-cyan-300/20 [color-scheme:dark]'
+  const input =
+    'h-10 w-full rounded-xl border border-white/15 bg-white/5 px-3 text-sm text-white outline-none placeholder:text-white/30 focus:border-cyan-300/60 focus:ring-2 focus:ring-cyan-300/20 [color-scheme:dark]'
 
   const submit = async () => {
     setBusy(true)
@@ -124,7 +155,12 @@ export function RecordDialog({
     if (f.kind === 'check')
       return (
         <label className="flex h-10 cursor-pointer items-center gap-3 text-sm text-white/80">
-          <input type="checkbox" checked={v !== false} onChange={e => set(f.key, e.target.checked)} className="h-4 w-4 accent-cyan-400" />
+          <input
+            type="checkbox"
+            checked={v !== false}
+            onChange={e => set(f.key, e.target.checked)}
+            className="h-4 w-4 accent-cyan-400"
+          />
           {f.label}
         </label>
       )
@@ -140,10 +176,15 @@ export function RecordDialog({
             ))}
           </select>
         ) : f.kind === 'area' ? (
-          <textarea value={s} onChange={e => set(f.key, e.target.value)} rows={2} className={`${input} h-16 resize-none py-2`} />
+          <textarea
+            value={s}
+            onChange={e => set(f.key, e.target.value)}
+            rows={2}
+            className={`${input} h-16 resize-none py-2`}
+          />
         ) : (
           <input
-            type={f.kind === 'number' ? 'text' : f.kind ?? 'text'}
+            type={f.kind === 'number' ? 'text' : (f.kind ?? 'text')}
             inputMode={f.kind === 'number' ? 'decimal' : undefined}
             value={s}
             onChange={e => set(f.key, e.target.value)}
@@ -158,7 +199,9 @@ export function RecordDialog({
     <Dialog open onOpenChange={o => !o && onClose()}>
       <DialogContent className="max-h-[90vh] w-[min(640px,95vw)] max-w-none overflow-y-auto rounded-3xl border-white/15 bg-[#0b0b1a]/95 text-white shadow-[0_0_80px_-10px_rgba(139,92,246,0.6)] backdrop-blur-xl sm:max-w-none">
         <DialogHeader>
-          <DialogTitle className="bg-gradient-to-r from-white to-cyan-200 bg-clip-text text-xl text-transparent">{title}</DialogTitle>
+          <DialogTitle className="bg-gradient-to-r from-white to-cyan-200 bg-clip-text text-xl text-transparent">
+            {title}
+          </DialogTitle>
         </DialogHeader>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           {fields[target.type].map(f => (
@@ -168,7 +211,11 @@ export function RecordDialog({
           ))}
         </div>
         <div className="mt-2 flex justify-end gap-2">
-          <button type="button" onClick={onClose} className="h-10 w-28 rounded-full border border-white/15 text-sm text-white/70 hover:bg-white/5">
+          <button
+            type="button"
+            onClick={onClose}
+            className="h-10 w-28 rounded-full border border-white/15 text-sm text-white/70 hover:bg-white/5"
+          >
             {INV_T.cancel}
           </button>
           <button
@@ -211,7 +258,7 @@ export function RemoveButton({ onConfirm }: { onConfirm: () => Promise<void> }) 
           setArmed(false)
         }
       }}
-      className={`h-7 w-20 shrink-0 rounded-full text-[11px] ${armed ? 'bg-rose-500/80 text-white' : 'text-white/40 hover:bg-white/10 hover:text-white/80'}`}
+      className={`h-7 w-20 shrink-0 rounded-full text-[11px] ${armed ? 'bg-rose-500/80 text-white' : 'text-white/55 hover:bg-white/10 hover:text-white/80'}`}
     >
       {armed ? INV_T.sure : INV_T.remove}
     </button>

@@ -7,12 +7,12 @@
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { analyzeNumbering, findingKeys, missingCount, type CheckResult, type CheckRow } from './numbering-check'
 import { NC_LINK, NC_NOTIFY } from './numbering-check-texts'
+import { allRows } from '@/lib/supabase/fetch-all'
 
 export type CheckTrigger = 'ksef' | 'import' | 'file' | 'manual'
 
 const OWNER_ROLES = ['company_owner', 'company_admin']
 const ACCOUNTANT_ROLES = ['accountant', 'accountant_admin']
-const LIMIT = 5000
 
 type Supa = ReturnType<typeof createServiceRoleClient>
 type Row = Record<string, unknown>
@@ -22,63 +22,101 @@ export function checkWindowFrom(today = new Date()): string {
   return `${today.getUTCFullYear() - 1}-01-01`
 }
 
-const missingTable = (msg: string | undefined) => !!msg && /invoice_numbering_(checks|dismissed)/.test(msg) && /does not exist|schema cache|not find/i.test(msg)
+const missingTable = (msg: string | undefined) =>
+  !!msg && /invoice_numbering_(checks|dismissed)/.test(msg) && /does not exist|schema cache|not find/i.test(msg)
 const str = (v: unknown) => (v == null ? null : String(v))
 const num = (v: unknown) => (v == null || v === '' ? null : Number(v))
 
 /** Faktury sprzedaży firmy ze wszystkich źródeł (od roku przed oknem: luki na początku okresu potrzebują poprzedniego roku). */
 export async function loadSalesNumbers(supabase: Supa, companyId: string, windowFrom: string): Promise<CheckRow[]> {
   const from = `${Number(windowFrom.slice(0, 4)) - 1}-01-01`
+  // Wszystkie strony (max-rows 1000): z uciętej listy kontrola zgłaszała faktury, które są w programie, jako brakujące
   const [app, ksef, arch, docs] = await Promise.all([
-    supabase
-      .from('sales_invoices')
-      .select('id, number, issue_date, gross_total, currency, buyer_nip, buyer_name, ksef_number, kind, status')
-      .eq('company_id', companyId)
-      .not('number', 'is', null)
-      .neq('status', 'draft')
-      .gte('issue_date', from)
-      .limit(LIMIT),
-    supabase
-      .from('ksef_imported_invoices')
-      .select('id, invoice_number, issue_date, gross_amount, currency, buyer_nip, buyer_name, ksef_number')
-      .eq('company_id', companyId)
-      .eq('subject_type', 'Subject1')
-      .is('ksef_role', null)
-      .gte('issue_date', from)
-      .limit(LIMIT),
-    supabase
-      .from('archived_invoices')
-      .select('id, number, issue_date, gross_amount, currency, counterparty_nip, counterparty_name, ksef_number')
-      .eq('company_id', companyId)
-      .eq('kind', 'sale')
-      .gte('issue_date', from)
-      .limit(LIMIT),
+    allRows(
+      supabase
+        .from('sales_invoices')
+        .select('id, number, issue_date, gross_total, currency, buyer_nip, buyer_name, ksef_number, kind, status')
+        .eq('company_id', companyId)
+        .not('number', 'is', null)
+        .neq('status', 'draft')
+        .gte('issue_date', from),
+    ),
+    allRows(
+      supabase
+        .from('ksef_imported_invoices')
+        .select('id, invoice_number, issue_date, gross_amount, currency, buyer_nip, buyer_name, ksef_number')
+        .eq('company_id', companyId)
+        .eq('subject_type', 'Subject1')
+        .is('ksef_role', null)
+        .gte('issue_date', from),
+    ),
+    allRows(
+      supabase
+        .from('archived_invoices')
+        .select('id, number, issue_date, gross_amount, currency, counterparty_nip, counterparty_name, ksef_number')
+        .eq('company_id', companyId)
+        .eq('kind', 'sale')
+        .gte('issue_date', from),
+    ),
     // Wgrane pliki faktur sprzedaży: niepowiązane albo ze szkicem faktury (wystawiona liczy się jako faktura z aplikacji)
-    supabase
-      .from('documents')
-      .select('id, ai_invoice_number, ai_issue_date, ai_gross_amount, amount, ai_currency, ai_contractor_nip, ai_contractor_name, status, sales_invoice_id')
-      .eq('company_id', companyId)
-      .eq('document_type', 'sales_invoice')
-      .not('ai_invoice_number', 'is', null)
-      .is('ksef_invoice_id', null)
-      .is('duplicate_of', null)
-      .is('superseded_at', null)
-      .gte('ai_issue_date', from)
-      .limit(LIMIT),
+    allRows(
+      supabase
+        .from('documents')
+        .select(
+          'id, ai_invoice_number, ai_issue_date, ai_gross_amount, amount, ai_currency, ai_contractor_nip, ai_contractor_name, status, sales_invoice_id',
+        )
+        .eq('company_id', companyId)
+        .eq('document_type', 'sales_invoice')
+        .not('ai_invoice_number', 'is', null)
+        .is('ksef_invoice_id', null)
+        .is('duplicate_of', null)
+        .is('superseded_at', null)
+        .gte('ai_issue_date', from),
+    ),
   ])
   for (const r of [app, ksef, arch]) if (r.error) throw new Error(r.error.message)
   const rows: CheckRow[] = []
   for (const r of (app.data ?? []) as Row[]) {
     // Proformy mają własną numerację
     if (String(r.kind ?? '').toUpperCase() === 'PRO') continue
-    rows.push({ source: 'app', id: String(r.id), number: String(r.number), issue_date: String(r.issue_date), gross: num(r.gross_total), currency: str(r.currency), buyer_nip: str(r.buyer_nip), buyer_name: str(r.buyer_name), ksef_number: str(r.ksef_number) })
+    rows.push({
+      source: 'app',
+      id: String(r.id),
+      number: String(r.number),
+      issue_date: String(r.issue_date),
+      gross: num(r.gross_total),
+      currency: str(r.currency),
+      buyer_nip: str(r.buyer_nip),
+      buyer_name: str(r.buyer_name),
+      ksef_number: str(r.ksef_number),
+    })
   }
   for (const r of (ksef.data ?? []) as Row[]) {
     if (!r.invoice_number || !r.issue_date) continue
-    rows.push({ source: 'ksef', id: String(r.id), number: String(r.invoice_number), issue_date: String(r.issue_date), gross: num(r.gross_amount), currency: str(r.currency), buyer_nip: str(r.buyer_nip), buyer_name: str(r.buyer_name), ksef_number: str(r.ksef_number) })
+    rows.push({
+      source: 'ksef',
+      id: String(r.id),
+      number: String(r.invoice_number),
+      issue_date: String(r.issue_date),
+      gross: num(r.gross_amount),
+      currency: str(r.currency),
+      buyer_nip: str(r.buyer_nip),
+      buyer_name: str(r.buyer_name),
+      ksef_number: str(r.ksef_number),
+    })
   }
   for (const r of (arch.data ?? []) as Row[]) {
-    rows.push({ source: 'import', id: String(r.id), number: String(r.number), issue_date: String(r.issue_date), gross: num(r.gross_amount), currency: str(r.currency), buyer_nip: str(r.counterparty_nip), buyer_name: str(r.counterparty_name), ksef_number: str(r.ksef_number) })
+    rows.push({
+      source: 'import',
+      id: String(r.id),
+      number: String(r.number),
+      issue_date: String(r.issue_date),
+      gross: num(r.gross_amount),
+      currency: str(r.currency),
+      buyer_nip: str(r.counterparty_nip),
+      buyer_name: str(r.counterparty_name),
+      ksef_number: str(r.ksef_number),
+    })
   }
   // Starsza baza bez kolumn dokumentów: pomijamy pliki, reszta działa
   if (!docs.error) {
@@ -86,7 +124,17 @@ export async function loadSalesNumbers(supabase: Supa, companyId: string, window
     for (const r of (docs.data ?? []) as Row[]) {
       if (!r.ai_issue_date || r.status === 'rejected') continue
       if (r.sales_invoice_id && issued.has(String(r.sales_invoice_id))) continue
-      rows.push({ source: 'file', id: String(r.id), number: String(r.ai_invoice_number), issue_date: String(r.ai_issue_date), gross: num(r.ai_gross_amount ?? r.amount), currency: str(r.ai_currency), buyer_nip: str(r.ai_contractor_nip), buyer_name: str(r.ai_contractor_name), ksef_number: null })
+      rows.push({
+        source: 'file',
+        id: String(r.id),
+        number: String(r.ai_invoice_number),
+        issue_date: String(r.ai_issue_date),
+        gross: num(r.ai_gross_amount ?? r.amount),
+        currency: str(r.ai_currency),
+        buyer_nip: str(r.ai_contractor_nip),
+        buyer_name: str(r.ai_contractor_name),
+        ksef_number: null,
+      })
     }
   }
   return rows
@@ -99,7 +147,10 @@ export interface StoredCheck extends CheckResult {
 }
 
 async function dismissedKeys(supabase: Supa, companyId: string): Promise<string[]> {
-  const { data, error } = await supabase.from('invoice_numbering_dismissed').select('item_key').eq('company_id', companyId).limit(5000)
+  const { data, error } = await allRows(
+    supabase.from('invoice_numbering_dismissed').select('item_key').eq('company_id', companyId),
+    { key: ['company_id', 'item_key'] },
+  )
   if (error) return []
   return (data ?? []).map(d => String(d.item_key))
 }
@@ -108,7 +159,10 @@ async function dismissedKeys(supabase: Supa, companyId: string): Promise<string[
 export async function analyzeCompany(companyId: string): Promise<CheckResult> {
   const supabase = createServiceRoleClient()
   const windowFrom = checkWindowFrom()
-  const [rows, dismissed] = await Promise.all([loadSalesNumbers(supabase, companyId, windowFrom), dismissedKeys(supabase, companyId)])
+  const [rows, dismissed] = await Promise.all([
+    loadSalesNumbers(supabase, companyId, windowFrom),
+    dismissedKeys(supabase, companyId),
+  ])
   return analyzeNumbering(rows, { windowFrom, dismissed })
 }
 
@@ -116,7 +170,12 @@ export async function analyzeCompany(companyId: string): Promise<CheckResult> {
  * Kontrola + zapis + powiadomienie. Powiadamia tylko o pozycjach, których nie było w poprzedniej
  * kontroli (żeby ten sam brak nie wracał po każdym pobraniu z KSeF).
  */
-export async function runNumberingCheck(opts: { companyId: string; trigger: CheckTrigger; actorId?: string | null; notify?: boolean }): Promise<StoredCheck> {
+export async function runNumberingCheck(opts: {
+  companyId: string
+  trigger: CheckTrigger
+  actorId?: string | null
+  notify?: boolean
+}): Promise<StoredCheck> {
   const supabase = createServiceRoleClient()
   const result = await analyzeCompany(opts.companyId)
   const keys = findingKeys(result)
@@ -153,13 +212,18 @@ export async function runNumberingCheck(opts: { companyId: string; trigger: Chec
   // Bez tabeli nie znamy poprzedniej kontroli: powiadamiamy tylko po imporcie (nie przy ręcznym sprawdzeniu)
   if (fresh.length && opts.notify !== false && opts.trigger !== 'manual') {
     await notifyFindings(opts.companyId, opts.trigger, result, new Set(fresh), opts.actorId ?? null)
-    if (id) await supabase.from('invoice_numbering_checks').update({ notified_at: new Date().toISOString() }).eq('id', id)
+    if (id)
+      await supabase.from('invoice_numbering_checks').update({ notified_at: new Date().toISOString() }).eq('id', id)
   }
   return { ...result, id, checked_at: checkedAt, trigger: opts.trigger }
 }
 
 /** Bez wyjątków: import nie może się nie udać przez kontrolę numeracji. */
-export async function runNumberingCheckQuietly(opts: { companyId: string; trigger: CheckTrigger; actorId?: string | null }): Promise<StoredCheck | null> {
+export async function runNumberingCheckQuietly(opts: {
+  companyId: string
+  trigger: CheckTrigger
+  actorId?: string | null
+}): Promise<StoredCheck | null> {
   try {
     return await runNumberingCheck(opts)
   } catch (e) {
@@ -186,7 +250,13 @@ async function companyUsers(supabase: Supa, companyId: string, roles: string[]):
   return [...new Set((data ?? []).map(r => String(r.user_id)))]
 }
 
-async function notifyFindings(companyId: string, trigger: CheckTrigger, r: CheckResult, fresh: Set<string>, actorId: string | null) {
+async function notifyFindings(
+  companyId: string,
+  trigger: CheckTrigger,
+  r: CheckResult,
+  fresh: Set<string>,
+  actorId: string | null,
+) {
   try {
     const supabase = createServiceRoleClient()
     const [owners, accountants, company] = await Promise.all([
@@ -204,18 +274,46 @@ async function notifyFindings(companyId: string, trigger: CheckTrigger, r: Check
       ...dups.slice(0, 2).map(d => NC_NOTIFY.dup(d.number)),
       ...pos.slice(0, 1).map(p => NC_NOTIFY.possible(p.entries[0].number, p.entries[1].number)),
     ]
-    const title = NC_NOTIFY.title(missingCount({ gaps }), dups.length, pos.length, String(company.data?.name ?? '')).slice(0, 200)
+    const title = NC_NOTIFY.title(
+      missingCount({ gaps }),
+      dups.length,
+      pos.length,
+      String(company.data?.name ?? ''),
+    ).slice(0, 200)
     const body = NC_NOTIFY.body(trigger, sample).slice(0, 2000)
-    const metadata = { kind: 'numbering_check', link: NC_LINK, trigger, gaps: missingCount({ gaps }), duplicates: dups.length, possible: pos.length }
+    const metadata = {
+      kind: 'numbering_check',
+      link: NC_LINK,
+      trigger,
+      gaps: missingCount({ gaps }),
+      duplicates: dups.length,
+      possible: pos.length,
+    }
     const { error } = await supabase.from('client_notifications').insert(
-      users.map(u => ({ company_id: companyId, title, body, type: 'system', status: 'unread', assigned_to: u, metadata })),
+      users.map(u => ({
+        company_id: companyId,
+        title,
+        body,
+        type: 'system',
+        status: 'unread',
+        assigned_to: u,
+        metadata,
+      })),
     )
     if (error) throw new Error(error.message)
     const { sendPushToUser } = await import('@/lib/push/send')
     await Promise.all(
       users
         .filter(u => u !== actorId)
-        .map(u => sendPushToUser(u, { title: title.slice(0, 120), body: body.slice(0, 200), url: NC_LINK, companyId, tag: `numbering-${companyId}` }).catch(() => 0)),
+        .map(u =>
+          sendPushToUser(u, {
+            title: title.slice(0, 120),
+            body: body.slice(0, 200),
+            url: NC_LINK,
+            companyId,
+            tag: `numbering-${companyId}`,
+          }).catch(() => 0),
+        ),
     )
   } catch (e) {
     console.error('[numbering-check] powiadomienie:', (e as Error).message)
@@ -223,20 +321,43 @@ async function notifyFindings(companyId: string, trigger: CheckTrigger, r: Check
 }
 
 /** Oznaczenie pozycji jako wyjaśnionej (np. numer anulowany) albo przywrócenie. */
-export async function setDismissed(opts: { companyId: string; key: string; dismissed: boolean; note?: string | null; userId: string }) {
+export async function setDismissed(opts: {
+  companyId: string
+  key: string
+  dismissed: boolean
+  note?: string | null
+  userId: string
+}) {
   const supabase = createServiceRoleClient()
   if (opts.dismissed) {
+    const { error } = await supabase.from('invoice_numbering_dismissed').upsert(
+      {
+        company_id: opts.companyId,
+        item_key: opts.key,
+        note: opts.note?.slice(0, 500) ?? null,
+        created_by: opts.userId,
+      },
+      { onConflict: 'company_id,item_key' },
+    )
+    if (error)
+      throw new Error(
+        missingTable(error.message)
+          ? 'Немає таблиці invoice_numbering_dismissed (міграція scripts/185)'
+          : error.message,
+      )
+  } else {
     const { error } = await supabase
       .from('invoice_numbering_dismissed')
-      .upsert({ company_id: opts.companyId, item_key: opts.key, note: opts.note?.slice(0, 500) ?? null, created_by: opts.userId }, { onConflict: 'company_id,item_key' })
-    if (error) throw new Error(missingTable(error.message) ? 'Немає таблиці invoice_numbering_dismissed (міграція scripts/185)' : error.message)
-  } else {
-    const { error } = await supabase.from('invoice_numbering_dismissed').delete().eq('company_id', opts.companyId).eq('item_key', opts.key)
+      .delete()
+      .eq('company_id', opts.companyId)
+      .eq('item_key', opts.key)
     if (error) throw new Error(error.message)
   }
 }
 
-export async function listDismissed(companyId: string): Promise<Array<{ item_key: string; note: string | null; created_at: string }>> {
+export async function listDismissed(
+  companyId: string,
+): Promise<Array<{ item_key: string; note: string | null; created_at: string }>> {
   const { data, error } = await createServiceRoleClient()
     .from('invoice_numbering_dismissed')
     .select('item_key, note, created_at')
@@ -248,7 +369,9 @@ export async function listDismissed(companyId: string): Promise<Array<{ item_key
 }
 
 /** Liczby z ostatniej zapisanej kontroli (null: brak kontroli albo tabeli). */
-export async function lastSummary(companyId: string): Promise<{ checked_at: string; gaps: number; duplicates: number; possible: number } | null> {
+export async function lastSummary(
+  companyId: string,
+): Promise<{ checked_at: string; gaps: number; duplicates: number; possible: number } | null> {
   const { data, error } = await createServiceRoleClient()
     .from('invoice_numbering_checks')
     .select('checked_at, gap_count, duplicate_count, possible_count')
@@ -257,5 +380,10 @@ export async function lastSummary(companyId: string): Promise<{ checked_at: stri
     .limit(1)
     .maybeSingle()
   if (error || !data) return null
-  return { checked_at: String(data.checked_at), gaps: Number(data.gap_count), duplicates: Number(data.duplicate_count), possible: Number(data.possible_count) }
+  return {
+    checked_at: String(data.checked_at),
+    gaps: Number(data.gap_count),
+    duplicates: Number(data.duplicate_count),
+    possible: Number(data.possible_count),
+  }
 }

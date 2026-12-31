@@ -1,5 +1,6 @@
 import crypto from 'node:crypto'
 import { db } from './server'
+import { safeErrorText } from '@/lib/security/safe-error'
 
 /**
  * Pliki do klientów (zdjęcia, dokumenty, faktury, oferty, protokoły) i od klientów: prywatny bucket,
@@ -14,7 +15,11 @@ export function newToken(): string {
 }
 
 export function safeFileName(name: string): string {
-  const base = name.normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^\w.\-]+/g, '_').replace(/_+/g, '_')
+  const base = name
+    .normalize('NFKD')
+    .replace(/[̀-ͯ]/g, '')
+    .replace(/[^\w.\-]+/g, '_')
+    .replace(/_+/g, '_')
   return (base || 'plik').slice(-120)
 }
 
@@ -32,7 +37,9 @@ export async function storeCustomerFile(o: {
   const path = `customer-comm/${o.companyId}/${new Date().toISOString().slice(0, 7)}/${token.slice(0, 16)}-${name}`
   const bytes = o.buffer instanceof Uint8Array ? o.buffer : new Uint8Array(o.buffer)
   if (bytes.byteLength > MAX_COMM_FILE_BYTES) return { error: 'too_large' }
-  const up = await d.storage.from(COMM_BUCKET).upload(path, bytes, { contentType: o.mime || 'application/octet-stream', upsert: false })
+  const up = await d.storage
+    .from(COMM_BUCKET)
+    .upload(path, bytes, { contentType: o.mime || 'application/octet-stream', upsert: false })
   if (up.error) return { error: up.error.message }
   const expires = new Date(Date.now() + (o.days ?? LINK_DAYS) * 86400_000).toISOString()
   const { error } = await d.from('customer_shared_files').insert({
@@ -48,7 +55,7 @@ export async function storeCustomerFile(o: {
   })
   if (error) {
     await d.storage.from(COMM_BUCKET).remove([path])
-    return { error: error.message }
+    return { error: safeErrorText(error.message) }
   }
   return { token, name: o.name.slice(0, 200), mime: o.mime || 'application/octet-stream' }
 }

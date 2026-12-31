@@ -1,4 +1,4 @@
-import { put } from '@vercel/blob'
+import { del, put } from '@vercel/blob'
 
 /**
  * Pliki klientów (dokumenty, załączniki WhatsApp) trzymamy w prywatnym Vercel Blob.
@@ -52,6 +52,34 @@ export async function putPrivateFile(pathname: string, body: Blob | ArrayBuffer 
     contentType,
     addRandomSuffix: false,
   })
+  await registerCompanyFile(blob.pathname, body, contentType)
   return { pathname: blob.pathname, blobUrl: blob.url, url: fileRouteUrl(blob.pathname) }
 }
 
+/** Rozmiar pliku firmy w rejestrze `company_files` (zajęte miejsce i licznik zdjęć). Błąd nie przerywa zapisu pliku. */
+async function registerCompanyFile(path: string, body: Blob | ArrayBuffer | Buffer | File, mime: string) {
+  const company_id = companyIdFromDocumentPath(path)
+  if (!company_id) return
+  try {
+    const { createServiceRoleClient } = await import('@/lib/supabase/server')
+    const { error } = await createServiceRoleClient()
+      .from('company_files')
+      .upsert({ path, company_id, bytes: body instanceof Blob ? body.size : body.byteLength, mime_type: mime || null })
+    if (error) console.error('[private-blob] rejestr plików:', error.message)
+  } catch (e) {
+    console.error('[private-blob] rejestr plików:', (e as Error).message)
+  }
+}
+
+/** Usuwa pliki z magazynu i z rejestru zajętego miejsca. */
+export async function deletePrivateFiles(paths: string[]) {
+  if (!paths.length) return
+  await del(paths)
+  try {
+    const { createServiceRoleClient } = await import('@/lib/supabase/server')
+    const { error } = await createServiceRoleClient().from('company_files').delete().in('path', paths)
+    if (error) console.error('[private-blob] rejestr plików:', error.message)
+  } catch (e) {
+    console.error('[private-blob] rejestr plików:', (e as Error).message)
+  }
+}

@@ -3,10 +3,12 @@ import { jsonError } from '@/lib/auth/company-access'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { ST } from '@/lib/stamps/texts'
 import { STAMP_BUCKET, STAMP_COLUMNS, loadStamp, parseIds, stampAccess, validMembers } from '@/lib/stamps/server'
+import { safeErrorStatus, safeErrorText } from '@/lib/security/safe-error'
 
 export const dynamic = 'force-dynamic'
 
-const clean = (v: unknown, max = 120) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, max) : undefined)
+const clean = (v: unknown, max = 120) =>
+  typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, max) : undefined
 
 async function managed(id: string) {
   const stamp = await loadStamp(createServiceRoleClient(), id)
@@ -28,10 +30,18 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   if (body.person_name !== undefined) patch.person_name = clean(body.person_name) || null
   if (body.person_function !== undefined) patch.person_function = clean(body.person_function) || null
   if (body.width_mm !== undefined) patch.width_mm = Math.min(150, Math.max(10, Number(body.width_mm) || 40))
-  if (body.allowed_user_ids !== undefined) patch.allowed_user_ids = await validMembers(m.access.db, m.stamp.company_id, parseIds(body.allowed_user_ids))
-  const { data, error } = await m.access.db.from('company_stamps').update(patch).eq('id', m.stamp.id).select(STAMP_COLUMNS).single()
-  if (error || !data) return jsonError(500, error?.message ?? ST.errSave)
-  return NextResponse.json({ stamp: { ...data, can_use: ((data.allowed_user_ids as string[]) ?? []).includes(m.access.user.id) } })
+  if (body.allowed_user_ids !== undefined)
+    patch.allowed_user_ids = await validMembers(m.access.db, m.stamp.company_id, parseIds(body.allowed_user_ids))
+  const { data, error } = await m.access.db
+    .from('company_stamps')
+    .update(patch)
+    .eq('id', m.stamp.id)
+    .select(STAMP_COLUMNS)
+    .single()
+  if (error || !data) return jsonError(safeErrorStatus(error?.message), safeErrorText(error?.message) ?? ST.errSave)
+  return NextResponse.json({
+    stamp: { ...data, can_use: ((data.allowed_user_ids as string[]) ?? []).includes(m.access.user.id) },
+  })
 }
 
 /** DELETE /api/stamps/[id] – usuwa obraz z magazynu; wpis zostaje (historia podpisów), oznaczony jako usunięty. */

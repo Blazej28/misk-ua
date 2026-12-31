@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { cleanKit, cleanMaterial, kitCost, kitItemCost, materialUnitPrice, type CostingMaterial } from '@/lib/invoicing/materials'
+import {
+  cleanKit,
+  cleanMaterial,
+  kitCost,
+  kitItemCost,
+  materialUnitPrice,
+  type CostingMaterial,
+} from '@/lib/invoicing/materials'
 import { parseLabor } from '@/lib/invoicing/labor-ai'
 import { cleanItemCosting } from '@/lib/invoicing/costing'
 
@@ -31,10 +38,42 @@ describe('zużycie materiałów', () => {
     const c = kitCost(
       {
         items: [
-          { material_id: 'g', consumption: 0.1, reserve_pct: 10, role: 'aux', source: 'kalkulator', proposal: false, note: null },
-          { material_id: 'k', consumption: 3.8, reserve_pct: 10, role: 'aux', source: 'kalkulator', proposal: false, note: null },
-          { material_id: 'p', consumption: 2, reserve_pct: 10, role: 'base', source: 'producent', proposal: true, note: null },
-          { material_id: 'z', consumption: 1, reserve_pct: 0, role: 'aux', source: 'user', proposal: false, note: null },
+          {
+            material_id: 'g',
+            consumption: 0.1,
+            reserve_pct: 10,
+            role: 'aux',
+            source: 'kalkulator',
+            proposal: false,
+            note: null,
+          },
+          {
+            material_id: 'k',
+            consumption: 3.8,
+            reserve_pct: 10,
+            role: 'aux',
+            source: 'kalkulator',
+            proposal: false,
+            note: null,
+          },
+          {
+            material_id: 'p',
+            consumption: 2,
+            reserve_pct: 10,
+            role: 'base',
+            source: 'producent',
+            proposal: true,
+            note: null,
+          },
+          {
+            material_id: 'z',
+            consumption: 1,
+            reserve_pct: 0,
+            role: 'aux',
+            source: 'user',
+            proposal: false,
+            note: null,
+          },
         ],
       },
       materials,
@@ -47,11 +86,42 @@ describe('zużycie materiałów', () => {
 
   it('walidacja materiału i zestawu', () => {
     expect('error' in cleanMaterial({ name: 'Klej', package_qty: '0', price_net: '10' })).toBe(true)
-    const m = cleanMaterial({ name: ' Klej ', package_qty: '25', price_net: '28,5', unit: 'kg', source: 'ai', proposal: true })
-    expect('row' in m && m.row).toMatchObject({ name: 'Klej', package_qty: 25, price_net: 28.5, source: 'ai', proposal: true })
-    expect('error' in cleanKit({ name: 'X', items: [{ material_id: 'obcy', consumption: 1 }] }, new Set(['a']))).toBe(true)
-    const k = cleanKit({ name: 'Płytki', items: [{ material_id: 'a', consumption: '2,6', reserve_pct: '', role: 'base' }, { material_id: '' }] }, new Set(['a']))
-    expect('items' in k && k.items).toEqual([{ material_id: 'a', consumption: 2.6, reserve_pct: 10, role: 'base', source: 'user', proposal: false, note: null }])
+    const m = cleanMaterial({
+      name: ' Klej ',
+      package_qty: '25',
+      price_net: '28,5',
+      unit: 'kg',
+      source: 'ai',
+      proposal: true,
+    })
+    expect('row' in m && m.row).toMatchObject({
+      name: 'Klej',
+      package_qty: 25,
+      price_net: 28.5,
+      source: 'ai',
+      proposal: true,
+    })
+    expect('error' in cleanKit({ name: 'X', items: [{ material_id: 'obcy', consumption: 1 }] }, new Set(['a']))).toBe(
+      true,
+    )
+    const k = cleanKit(
+      {
+        name: 'Płytki',
+        items: [{ material_id: 'a', consumption: '2,6', reserve_pct: '', role: 'base' }, { material_id: '' }],
+      },
+      new Set(['a']),
+    )
+    expect('items' in k && k.items).toEqual([
+      {
+        material_id: 'a',
+        consumption: 2.6,
+        reserve_pct: 10,
+        role: 'base',
+        source: 'user',
+        proposal: false,
+        note: null,
+      },
+    ])
   })
 
   it('pozycja oferty zachowuje wybrany zestaw', () => {
@@ -63,7 +133,10 @@ describe('zużycie materiałów', () => {
 
 describe('propozycje robocizny AI', () => {
   it('przyjmuje tylko znane pozycje i poprawne kwoty', () => {
-    const out = parseLabor('tekst {"items":[{"id":"a","labor":120.456,"note":"90–150 zł/m²"},{"id":"b","labor":-5},{"id":"obcy","labor":10}]}', new Set(['a', 'b']))
+    const out = parseLabor(
+      'tekst {"items":[{"id":"a","labor":120.456,"note":"90–150 zł/m²"},{"id":"b","labor":-5},{"id":"obcy","labor":10}]}',
+      new Set(['a', 'b']),
+    )
     expect(out).toEqual([{ id: 'a', labor: 120.46, note: 'Propozycja AI: 90–150 zł/m². Sprawdź.' }])
     expect(parseLabor('brak json', new Set(['a']))).toEqual([])
   })

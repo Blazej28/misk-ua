@@ -13,9 +13,9 @@ import { autoAccountingScope, cleanScopeOn, companyFormSummary, SCOPE_SECTIONS, 
 import type { Company } from '@/lib/types'
 
 /**
- * Ustawienia programu → „Облік за формою фірми”: які розділи меню програма показує (тексти UA одразу українською).
- * Розділи, що не стосуються форми фірми, оподаткування чи ПДВ, у меню не показуються взагалі.
- * Тут їх можна увімкнути вручну («Показати в меню»), напр. коли фірма змінила форму.
+ * Ustawienia programu → „Księgowość wg formy firmy”: które działy księgowości menu pokazuje.
+ * Działy, które nie dotyczą formy prawnej, opodatkowania albo VAT firmy, nie pokazują się w menu wcale.
+ * Tu można je włączyć ręcznie („Pokaż w menu”), np. gdy firma zmieniła formę.
  */
 export function FormScopeCard({ company }: { company: Company }) {
   const { toast } = useToast()
@@ -23,7 +23,8 @@ export function FormScopeCard({ company }: { company: Company }) {
   const [saving, setSaving] = useState<ScopeKey | null>(null)
   const auto = autoAccountingScope(company)
   const manual = cleanScopeOn(access?.scopeOn)
-  const canEdit = !!access && (access.isSuperAdmin || isTeamAdminRole(access.role) || isCompanyAccountantRole(access.role))
+  const canEdit =
+    !!access && (access.isSuperAdmin || isTeamAdminRole(access.role) || isCompanyAccountantRole(access.role))
   const shown = SCOPE_SECTIONS.filter(s => auto[s.key])
   const other = SCOPE_SECTIONS.filter(s => !auto[s.key])
 
@@ -41,7 +42,11 @@ export function FormScopeCard({ company }: { company: Company }) {
       refreshCompanyAccess(company.id)
       toast({ title: on ? `Показано в меню: ${label}` : `Приховано з меню: ${label}` })
     } catch (e) {
-      toast({ title: 'Не вдалося зберегти', description: e instanceof Error ? e.message : undefined, variant: 'destructive' })
+      toast({
+        title: 'Не вдалося зберегти',
+        description: e instanceof Error ? e.message : undefined,
+        variant: 'destructive',
+      })
     } finally {
       setSaving(null)
     }
@@ -56,23 +61,31 @@ export function FormScopeCard({ company }: { company: Company }) {
         </p>
         {!auto.known ? (
           <p className="text-sm text-muted-foreground">
-            Організаційно-правова форма й оподаткування не вказані, тому меню показує всі розділи обліку. Вкажіть їх, і залишиться лише потрібне.
+            Організаційно-правова форма й оподаткування не вказані, тому меню показує всі розділи обліку. Вкажіть їх, і
+            залишиться лише потрібне.
           </p>
         ) : null}
         <div className="grid gap-3 sm:grid-cols-2">
           {shown.length > 0 && (
             <div>
-              <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">У меню – відповідає формі фірми</p>
+              <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                У меню – відповідає формі фірми
+              </p>
               <ul className="space-y-1 text-sm">
                 {shown.map(s => (
-                  <li key={s.key} className="flex items-start gap-2"><CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />{s.label}</li>
+                  <li key={s.key} className="flex items-start gap-2">
+                    <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700 dark:text-emerald-400" />
+                    {s.label}
+                  </li>
                 ))}
               </ul>
             </div>
           )}
           {other.length > 0 && (
             <div>
-              <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Не стосується цієї фірми – приховано</p>
+              <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                Не стосується цієї фірми – приховано
+              </p>
               <ul className="space-y-2 text-sm">
                 {other.map(s => {
                   const on = manual.includes(s.key)
@@ -97,9 +110,13 @@ export function FormScopeCard({ company }: { company: Company }) {
           )}
         </div>
         <p className="text-xs text-muted-foreground">
-          Розділи добираються самі за формою фірми, оподаткуванням і ПДВ: коли зміните форму фірми, потрібні розділи з’являться в меню самі, а непотрібні зникнуть.
-          Розділів, що не стосуються фірми, у меню немає. Якщо фірма змінила статус, а дані ще не виправлені, увімкніть розділ перемикачем «Показати в меню».
-          Форму змінюють у <Link href="/companies" className="font-medium text-primary underline-offset-2 hover:underline">«Мої клієнти» → редагування фірми</Link>.
+          Розділи добираються самі за формою фірми, оподаткуванням і ПДВ: коли зміните форму фірми, потрібні розділи
+          з’являться в меню самі, а непотрібні зникнуть. Розділів, що не стосуються фірми, у меню немає. Якщо фірма
+          змінила статус, а дані ще не виправлені, увімкніть розділ перемикачем «Показати в меню». Форму змінюють у{' '}
+          <Link href="/companies" className="font-medium text-primary underline-offset-2 hover:underline">
+            «Мої клієнти» → редагування фірми
+          </Link>
+          .
         </p>
       </CardContent>
     </Card>

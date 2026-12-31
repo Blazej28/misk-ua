@@ -1,28 +1,6 @@
-import { execFileSync } from 'node:child_process'
-import { mkdtempSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { KEDU_XSD, xsdErrors } from './helpers/xsd'
 import { buildIwaFile, iwaAverage, iwaDeadline, iwaPkd, iwaRequired, validateIwa, type IwaInput } from '@/lib/zus/iwa'
-
-
-const XSD = join(__dirname, 'fixtures', 'kedu', 'kedu_5_6.xsd')
-function xmllint(xml: string): string | null {
-  try {
-    execFileSync('xmllint', ['--version'], { stdio: 'ignore' })
-  } catch {
-    return null
-  }
-  const f = join(mkdtempSync(join(tmpdir(), 'kedu-')), 'rsa.xml')
-  writeFileSync(f, xml)
-  try {
-    execFileSync('xmllint', ['--noout', '--nonet', '--schema', XSD, f], { stdio: 'pipe' })
-    return 'ok'
-  } catch (e) {
-    return String((e as { stderr?: Buffer }).stderr ?? e)
-  }
-}
-
 
 const input: IwaInput = {
   year: 2026,
@@ -59,13 +37,16 @@ describe('ZUS IWA', () => {
     expect(validateIwa({ ...input, pkd: '' }).length).toBe(1)
     expect(validateIwa({ ...input, seriousInjured: 2 }).length).toBe(1)
   })
-  it('plik zgodny ze schematem KEDU 5.6', () => {
+  it('plik zgodny ze schematem KEDU 5.7', () => {
     const xml = buildIwaFile(input)
     expect(xml).toContain('<IV><p1>6201Z</p1><p2>1</p2><p3>0</p3><p4>0</p4></IV>')
-    const res = xmllint(xml)
-    if (res !== null) expect(res).toBe('ok')
-    const jdg = buildIwaFile({ ...input, payer: { ...input.payer, pesel: '85010112345', lastName: 'Kowalski', firstName: 'Jan', birthDate: '1985-01-01' } })
-    const r2 = xmllint(jdg)
-    if (r2 !== null) expect(r2).toBe('ok')
+    const res = xsdErrors(xml, KEDU_XSD)
+    expect(res).toBeNull()
+    const jdg = buildIwaFile({
+      ...input,
+      payer: { ...input.payer, pesel: '85010112345', lastName: 'Kowalski', firstName: 'Jan', birthDate: '1985-01-01' },
+    })
+    const r2 = xsdErrors(jdg, KEDU_XSD)
+    expect(r2).toBeNull()
   })
 })

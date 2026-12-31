@@ -26,7 +26,10 @@ const hasAll = (needle: string, hay: string[]) => {
 }
 
 /** Osoba wskazana w tekście: pełne imię i nazwisko (pewne) albo jedno pasujące nazwisko. */
-export function workerFromText(text: string | null | undefined, workers: IntakeWorker[]): { worker: IntakeWorker; sure: boolean } | null {
+export function workerFromText(
+  text: string | null | undefined,
+  workers: IntakeWorker[],
+): { worker: IntakeWorker; sure: boolean } | null {
   const hay = nameTokens(text)
   if (!hay.length) return null
   const full = workers.filter(w => hasAll(w.last_name, hay) && hasAll(w.first_name, hay))
@@ -38,8 +41,15 @@ export function workerFromText(text: string | null | undefined, workers: IntakeW
 }
 
 /** Osoba dla dokumentu: podpis wiadomości ma pierwszeństwo, potem imię i nazwisko odczytane przez AI. */
-export function pickWorker(caption: string, reading: { first_name: string | null; last_name: string | null }, workers: IntakeWorker[]) {
-  return workerFromText(caption, workers) ?? workerFromText(`${reading.first_name ?? ''} ${reading.last_name ?? ''}`, workers)
+export function pickWorker(
+  caption: string,
+  reading: { first_name: string | null; last_name: string | null },
+  workers: IntakeWorker[],
+) {
+  return (
+    workerFromText(caption, workers) ??
+    workerFromText(`${reading.first_name ?? ''} ${reading.last_name ?? ''}`, workers)
+  )
 }
 
 /** Imię i nazwisko z podpisu po odrzuceniu słów o rodzaju dokumentu (do odpowiedzi „nie znalazłam …”). */

@@ -2,6 +2,7 @@ import { createServiceRoleClient } from '@/lib/supabase/server'
 import { isMissingTable } from '@/lib/db-missing'
 import { MailError, type MailAccountPublic, type MailMemberInfo, type MailProvider } from './types'
 import { MT } from './texts'
+import { exactILike } from '@/lib/team-server'
 
 /**
  * Skrzynki pocztowe: własne skrzynki osoby (user_id = właściciel) i skrzynki udostępnione jej przez właściciela
@@ -38,6 +39,8 @@ export interface MailAccountRow {
 export interface MailAccess {
   account: MailAccountRow
   role: 'owner' | 'member'
+  /** Tylko podgląd: osoba czyta skrzynkę, ale nie wysyła, nie usuwa i nie zmienia oznaczeń. */
+  readOnly: boolean
   /** Nadawca i podpis tej osoby przy wysyłce. */
   senderName: string | null
   signature: string | null
@@ -47,13 +50,24 @@ export const MAX_MAIL_ACCOUNTS = 10
 export const MAX_MAIL_MEMBERS = 30
 
 function dbError(e: { code?: string; message?: string } | null): never {
-  if (e && (isMissingTable(e) || /column .* does not exist/i.test(e.message ?? ''))) throw new MailError(MT.errNoTable, 503)
+  if (e && (isMissingTable(e) || /column .* does not exist/i.test(e.message ?? '')))
+    throw new MailError(MT.errNoTable, 503)
   throw new MailError(e?.message ?? MT.errGeneric, 500)
 }
 
 const db = () => createServiceRoleClient()
 
-function publicOf(a: MailAccountRow, o: { role: 'owner' | 'member'; ownerName: string | null; shared: number; senderName: string | null; signature: string | null }): MailAccountPublic {
+function publicOf(
+  a: MailAccountRow,
+  o: {
+    role: 'owner' | 'member'
+    ownerName: string | null
+    shared: number
+    senderName: string | null
+    signature: string | null
+    readOnly?: boolean
+  },
+): MailAccountPublic {
   return {
     id: a.id,
     email: a.email,
@@ -78,6 +92,7 @@ function publicOf(a: MailAccountRow, o: { role: 'owner' | 'member'; ownerName: s
     shared_count: o.shared,
     sender_name: o.senderName,
     my_signature: o.signature,
+    read_only: !!o.readOnly,
   }
 }
 
@@ -87,49 +102,114 @@ async function memberCompanies(userId: string): Promise<Set<string>> {
   return new Set((data ?? []).map(r => String(r.company_id)))
 }
 
+/**
+ * Właściciele skrzynek, którzy nadal są w tej firmie. Udostępnienie działa tylko, dopóki właściciel skrzynki w niej jest:
+ * po odejściu nie widzi już skrzynki w Poczcie firmy, więc sam nie odbierze dostępu dawnym współpracownikom.
+ * Superadmin udostępnia skrzynkę bez wpisu w company_users.
+ */
+async function ownersStillIn(companyId: string, ownerIds: string[]): Promise<Set<string>> {
+  const ids = Array.from(new Set(ownerIds))
+  if (!ids.length) return new Set()
+  const { data, error } = await db()
+    .from('company_users')
+    .select('user_id')
+    .eq('company_id', companyId)
+    .in('user_id', ids)
+  if (error) dbError(error)
+  const still = new Set((data ?? []).map(r => String(r.user_id)))
+  const gone = ids.filter(id => !still.has(id))
+  if (!gone.length) return still
+  const { data: admins, error: e2 } = await db().from('users').select('id').in('id', gone).eq('role', 'super_admin')
+  if (e2) dbError(e2)
+  for (const u of admins ?? []) still.add(String(u.id))
+  return still
+}
+
+/** Osoby firmy: tylko im można udostępnić jej skrzynkę (kto o to prosi, sprawdza trasa). */
+export async function companyUserIds(companyId: string): Promise<Set<string>> {
+  const { data, error } = await db().from('company_users').select('user_id').eq('company_id', companyId)
+  if (error) dbError(error)
+  return new Set((data ?? []).map(r => String(r.user_id)))
+}
+
 async function userNames(ids: string[]): Promise<Map<string, { name: string; email: string }>> {
   if (!ids.length) return new Map()
   const { data } = await db().from('users').select('id, name, email').in('id', ids)
-  return new Map((data ?? []).map(u => [String(u.id), { name: String(u.name ?? u.email ?? ''), email: String(u.email ?? '') }]))
+  return new Map(
+    (data ?? []).map(u => [String(u.id), { name: String(u.name ?? u.email ?? ''), email: String(u.email ?? '') }]),
+  )
 }
 
-/** Skrzynki osoby: firmowe (własne + udostępnione jej) albo prywatne (tylko własne). */
-/** Firmy, w których osoba ukryła swoje skrzynki (Ustawienia skrzynki → „Pokazuj w firmach”). Brak tabeli = nic ukrytego. */
-async function hiddenByAccount(userId: string): Promise<Map<string, string[]>> {
-  const { data, error } = await db().from('mail_account_hidden').select('account_id, company_id').eq('user_id', userId)
+/** Firmy, w których właściciel pokazuje swoje skrzynki (mail_account_companies). Brak wiersza = w firmie jej nie widać. */
+async function companiesByAccount(accountIds: string[]): Promise<Map<string, string[]>> {
   const map = new Map<string, string[]>()
-  if (error) return map
-  for (const r of data ?? []) map.set(String(r.account_id), [...(map.get(String(r.account_id)) ?? []), String(r.company_id)])
+  if (!accountIds.length) return map
+  const { data, error } = await db()
+    .from('mail_account_companies')
+    .select('account_id, company_id')
+    .in('account_id', accountIds)
+  if (error) dbError(error)
+  for (const r of data ?? [])
+    map.set(String(r.account_id), [...(map.get(String(r.account_id)) ?? []), String(r.company_id)])
   return map
 }
 
-/** Ustawia firmy, w których skrzynka osoby jest ukryta (tylko firmy, do których osoba należy). */
-export async function setMailHidden(userId: string, accountId: string, companyIds: string[]): Promise<string[]> {
+/** Pokazuje skrzynkę w firmie (dopisanie, bez ruszania pozostałych firm). */
+async function showInCompany(accountId: string, companyId: string): Promise<void> {
+  const { error } = await db()
+    .from('mail_account_companies')
+    .upsert({ account_id: accountId, company_id: companyId }, { onConflict: 'account_id,company_id' })
+  if (error) dbError(error)
+}
+
+/** Ustawia firmy, w których widać skrzynkę osoby (tylko firmy, do których osoba należy). */
+export async function setMailCompanies(userId: string, accountId: string, companyIds: string[]): Promise<string[]> {
   const mine = await memberCompanies(userId)
   const want = Array.from(new Set(companyIds.filter(id => mine.has(id))))
-  const { error: e1 } = await db().from('mail_account_hidden').delete().eq('account_id', accountId).eq('user_id', userId)
-  if (e1) dbError(e1)
-  if (want.length) {
-    const { error: e2 } = await db().from('mail_account_hidden').insert(want.map(company_id => ({ account_id: accountId, user_id: userId, company_id })))
-    if (e2) dbError(e2)
+  const current = (await companiesByAccount([accountId])).get(accountId) ?? []
+  // Najpierw dopisanie, potem usunięcie: błąd w połowie nie zostawia skrzynki bez żadnej firmy
+  for (const id of want) if (!current.includes(id)) await showInCompany(accountId, id)
+  const remove = current.filter(id => !want.includes(id))
+  if (remove.length) {
+    const { error } = await db()
+      .from('mail_account_companies')
+      .delete()
+      .eq('account_id', accountId)
+      .in('company_id', remove)
+    if (error) dbError(error)
   }
   return want
 }
 
 /**
  * Skrzynki osoby: firmowe (własne + udostępnione) albo prywatne (tylko własne).
- * companyId: firmowa Poczta w tej firmie – bez skrzynek, które osoba w niej ukryła.
+ * companyId: firmowa Poczta pokazuje tylko skrzynki podpięte do tej firmy (własne: „Pokazuj w firmach”; udostępnione:
+ * firma, której osobom właściciel je udostępnił). Nowa firma zaczyna bez skrzynek; bez wybranej firmy lista jest pusta.
  */
-export async function listMailAccounts(userId: string, scope: 'company' | 'private' = 'company', companyId?: string | null): Promise<MailAccountPublic[]> {
+export async function listMailAccounts(
+  userId: string,
+  scope: 'company' | 'private' = 'company',
+  companyId?: string | null,
+): Promise<MailAccountPublic[]> {
+  if (scope === 'company' && !companyId) return []
   // Niezależne zapytania naraz (wcześniej 7 po kolei)
-  const [{ data: own, error }, memRes, hidden] = await Promise.all([
-    db().from('mail_accounts').select('*').eq('user_id', userId).eq('is_private', scope === 'private').order('created_at'),
-    scope === 'company' ? db().from('mail_account_members').select('account_id, display_name, signature').eq('user_id', userId) : Promise.resolve(null),
-    scope === 'company' ? hiddenByAccount(userId) : Promise.resolve(new Map<string, string[]>()),
+  const [{ data: own, error }, memRes] = await Promise.all([
+    db()
+      .from('mail_accounts')
+      .select('*')
+      .eq('user_id', userId)
+      .eq('is_private', scope === 'private')
+      .order('created_at'),
+    scope === 'company'
+      ? db().from('mail_account_members').select('account_id, display_name, signature, read_only').eq('user_id', userId)
+      : Promise.resolve(null),
   ])
   if (error) dbError(error)
-  const ownRows = (own ?? []) as MailAccountRow[]
-  let shared: { row: MailAccountRow; member: { display_name: string | null; signature: string | null } }[] = []
+  type Member = { display_name: string | null; signature: string | null; read_only: boolean | null }
+  const allOwn = (own ?? []) as MailAccountRow[]
+  const shownIn = scope === 'company' ? await companiesByAccount(allOwn.map(r => r.id)) : new Map<string, string[]>()
+  const ownRows = scope === 'private' ? allOwn : allOwn.filter(r => shownIn.get(r.id)?.includes(companyId!))
+  let shared: { row: MailAccountRow; member: Member }[] = []
   if (memRes) {
     const { data: mem, error: e2 } = memRes
     if (e2) dbError(e2)
@@ -140,21 +220,46 @@ export async function listMailAccounts(userId: string, scope: 'company' | 'priva
         memberCompanies(userId),
       ])
       if (e3) dbError(e3)
-      shared = ((rows ?? []) as MailAccountRow[]).filter(r => r.company_id && inCompanies.has(String(r.company_id))).map(row => ({ row, member: (mem ?? []).find(m => m.account_id === row.id) as { display_name: string | null; signature: string | null } }))
+      const here = ((rows ?? []) as MailAccountRow[]).filter(
+        r => r.company_id === companyId && inCompanies.has(String(r.company_id)),
+      )
+      const owners = await ownersStillIn(
+        companyId!,
+        here.map(r => r.user_id),
+      )
+      shared = here
+        .filter(r => owners.has(r.user_id))
+        .map(row => ({
+          row,
+          member: (mem ?? []).find(m => m.account_id === row.id) as Member,
+        }))
     }
   }
   const allIds = [...ownRows.map(r => r.id), ...shared.map(s => s.row.id)]
   const counts = new Map<string, number>()
   const [memberRows, names] = await Promise.all([
-    allIds.length ? db().from('mail_account_members').select('account_id').in('account_id', allIds).then(r => r.data) : Promise.resolve(null),
+    allIds.length
+      ? db()
+          .from('mail_account_members')
+          .select('account_id')
+          .in('account_id', allIds)
+          .then(r => r.data)
+      : Promise.resolve(null),
     userNames([userId, ...shared.map(s => s.row.user_id)]),
   ])
   for (const r of memberRows ?? []) counts.set(r.account_id as string, (counts.get(r.account_id as string) ?? 0) + 1)
   const me = names.get(userId)?.name ?? null
-  const visible = (a: MailAccountPublic) => !companyId || !(a.hidden_in ?? []).includes(companyId)
-  const withHidden = (a: MailAccountPublic) => ({ ...a, hidden_in: hidden.get(a.id) ?? [] })
   return [
-    ...ownRows.map(a => publicOf(a, { role: 'owner', ownerName: me, shared: counts.get(a.id) ?? 0, senderName: a.display_name || me, signature: a.signature })),
+    ...ownRows.map(a => ({
+      ...publicOf(a, {
+        role: 'owner',
+        ownerName: me,
+        shared: counts.get(a.id) ?? 0,
+        senderName: a.display_name || me,
+        signature: a.signature,
+      }),
+      shown_in: shownIn.get(a.id) ?? [],
+    })),
     ...shared.map(({ row, member }) =>
       publicOf(row, {
         role: 'member',
@@ -162,11 +267,10 @@ export async function listMailAccounts(userId: string, scope: 'company' | 'priva
         shared: counts.get(row.id) ?? 0,
         senderName: member?.display_name || me,
         signature: member?.signature ?? null,
+        readOnly: !!member?.read_only,
       }),
     ),
   ]
-    .map(withHidden)
-    .filter(visible)
 }
 
 /** Skrzynka dostępna dla osoby: własna albo udostępniona jej przez właściciela. */
@@ -178,20 +282,43 @@ export async function getMailAccess(userId: string, id: string | null | undefine
   if (!a) throw new MailError(MT.errNotFound, 404)
   if (a.user_id === userId) {
     const me = (await userNames([userId])).get(userId)?.name ?? null
-    return { account: a, role: 'owner', senderName: a.display_name || me, signature: a.signature }
+    return { account: a, role: 'owner', readOnly: false, senderName: a.display_name || me, signature: a.signature }
   }
   if (a.is_private) throw new MailError(MT.errNotFound, 404)
-  const { data: m, error: e2 } = await db().from('mail_account_members').select('display_name, signature').eq('account_id', id).eq('user_id', userId).maybeSingle()
+  const { data: m, error: e2 } = await db()
+    .from('mail_account_members')
+    .select('display_name, signature, read_only')
+    .eq('account_id', id)
+    .eq('user_id', userId)
+    .maybeSingle()
   if (e2) dbError(e2)
-  if (!m || !a.company_id || !(await memberCompanies(userId)).has(String(a.company_id))) throw new MailError(MT.errNotFound, 404)
+  if (!m || !a.company_id || !(await memberCompanies(userId)).has(String(a.company_id)))
+    throw new MailError(MT.errNotFound, 404)
+  if (!(await ownersStillIn(String(a.company_id), [a.user_id])).has(a.user_id)) throw new MailError(MT.errNotFound, 404)
   const me = (await userNames([userId])).get(userId)?.name ?? null
-  return { account: a, role: 'member', senderName: (m.display_name as string | null) || me, signature: (m.signature as string | null) ?? null }
+  return {
+    account: a,
+    role: 'member',
+    readOnly: !!m.read_only,
+    senderName: (m.display_name as string | null) || me,
+    signature: (m.signature as string | null) ?? null,
+  }
 }
 
 export async function publicForAccess(userId: string, acc: MailAccess): Promise<MailAccountPublic> {
-  const { count } = await db().from('mail_account_members').select('account_id', { count: 'exact', head: true }).eq('account_id', acc.account.id)
+  const { count } = await db()
+    .from('mail_account_members')
+    .select('account_id', { count: 'exact', head: true })
+    .eq('account_id', acc.account.id)
   const owner = (await userNames([acc.account.user_id])).get(acc.account.user_id)?.name ?? null
-  return publicOf(acc.account, { role: acc.role, ownerName: owner, shared: count ?? 0, senderName: acc.senderName, signature: acc.signature })
+  return publicOf(acc.account, {
+    role: acc.role,
+    ownerName: owner,
+    shared: count ?? 0,
+    senderName: acc.senderName,
+    signature: acc.signature,
+    readOnly: acc.readOnly,
+  })
 }
 
 export interface NewMailAccount {
@@ -214,45 +341,65 @@ export interface NewMailAccount {
 
 /**
  * Nowa skrzynka albo ponowne połączenie tej samej (ten sam adres) – bez dubli. Zwraca id.
- * onlyCompanyId: NOWA firmowa skrzynka jest domyślnie widoczna tylko w firmie, w której ją podłączono
- * (pozostałe firmy osoby dopisuje się w „Pokazuj w firmach”). Ponowne połączenie nie zmienia widoczności.
+ * companyId: firma, w której podłączono skrzynkę – tylko w niej jest widoczna (pozostałe firmy osoby dopisuje się
+ * w „Pokazuj w firmach”). Ponowne połączenie (ten sam adres) odświeża hasło/token i pokazuje skrzynkę także w tej firmie.
+ * Ten sam adres może być podłączony osobno w poczcie prywatnej i w firmowej (dwie skrzynki, migracja 398).
  */
-export async function upsertMailAccount(userId: string, a: NewMailAccount, onlyCompanyId?: string | null): Promise<string> {
+export async function upsertMailAccount(userId: string, a: NewMailAccount, companyId?: string | null): Promise<string> {
   const email = a.email.trim().toLowerCase()
-  const { data: existing, error: e1 } = await db().from('mail_accounts').select('id').eq('user_id', userId).ilike('email', email)
+  // Firmowa skrzynka musi mieć firmę, inaczej nie byłoby jej nigdzie widać
+  if (!a.is_private && !companyId) throw new MailError(MT.errNoCompany)
+  const { data: existing, error: e1 } = await db()
+    .from('mail_accounts')
+    .select('id')
+    .eq('user_id', userId)
+    .eq('is_private', !!a.is_private)
+    .ilike('email', exactILike(email))
   if (e1) dbError(e1)
   const now = new Date().toISOString()
   const row: Record<string, unknown> = { ...a, email, user_id: userId, last_error: null, updated_at: now }
   if (existing?.length) {
+    const id = existing[0].id as string
     // Ponowne połączenie nie zmienia, czy skrzynka jest prywatna (i komu ją udostępniono)
     delete row.is_private
-    const { error } = await db().from('mail_accounts').update(row).eq('id', existing[0].id)
+    const { error } = await db().from('mail_accounts').update(row).eq('id', id)
     if (error) dbError(error)
-    return existing[0].id as string
+    if (!a.is_private) await showInCompany(id, companyId!)
+    return id
   }
   const { count } = await db().from('mail_accounts').select('id', { count: 'exact', head: true }).eq('user_id', userId)
   if ((count ?? 0) >= MAX_MAIL_ACCOUNTS) throw new MailError(MT.errLimit)
-  const { data, error } = await db().from('mail_accounts').insert({ ...row, is_private: !!a.is_private }).select('id').single()
+  const { data, error } = await db()
+    .from('mail_accounts')
+    .insert({ ...row, is_private: !!a.is_private })
+    .select('id')
+    .single()
   if (error) dbError(error)
   const id = data.id as string
-  if (!a.is_private && onlyCompanyId) {
-    const mine = await memberCompanies(userId)
-    if (mine.has(onlyCompanyId)) {
-      // Brak tabeli ukrywania (stara baza) nie może blokować podłączenia skrzynki
-      await setMailHidden(userId, id, [...mine].filter(c => c !== onlyCompanyId)).catch(() => undefined)
-    }
-  }
+  if (!a.is_private) await showInCompany(id, companyId!)
   return id
 }
 
 export async function updateMailAccount(userId: string, id: string, patch: Record<string, unknown>): Promise<void> {
-  const { error } = await db().from('mail_accounts').update({ ...patch, updated_at: new Date().toISOString() }).eq('id', id).eq('user_id', userId)
+  const { error } = await db()
+    .from('mail_accounts')
+    .update({ ...patch, updated_at: new Date().toISOString() })
+    .eq('id', id)
+    .eq('user_id', userId)
   if (error) dbError(error)
 }
 
 /** Nadawca i podpis współużytkownika (każda osoba ma własne). */
-export async function updateMailMember(userId: string, accountId: string, patch: { display_name?: string | null; signature?: string | null }): Promise<void> {
-  const { error } = await db().from('mail_account_members').update(patch).eq('account_id', accountId).eq('user_id', userId)
+export async function updateMailMember(
+  userId: string,
+  accountId: string,
+  patch: { display_name?: string | null; signature?: string | null },
+): Promise<void> {
+  const { error } = await db()
+    .from('mail_account_members')
+    .update(patch)
+    .eq('account_id', accountId)
+    .eq('user_id', userId)
   if (error) dbError(error)
 }
 
@@ -267,39 +414,63 @@ export async function leaveMailAccount(userId: string, id: string): Promise<void
 }
 
 /** Osoby firmy, którym właściciel może udostępnić skrzynkę, z zaznaczeniem, kto już ma dostęp. */
-export async function mailShareCandidates(ownerId: string, accountId: string, companyId: string): Promise<MailMemberInfo[]> {
-  const { data: cu, error } = await db().from('company_users').select('user_id').eq('company_id', companyId)
-  if (error) dbError(error)
-  const ids = Array.from(new Set((cu ?? []).map(r => String(r.user_id)).filter(id => id !== ownerId)))
-  const { data: mem } = await db().from('mail_account_members').select('user_id').eq('account_id', accountId)
+export async function mailShareCandidates(
+  ownerId: string,
+  accountId: string,
+  companyId: string,
+): Promise<MailMemberInfo[]> {
+  const ids = [...(await companyUserIds(companyId))].filter(id => id !== ownerId)
+  const { data: mem } = await db().from('mail_account_members').select('user_id, read_only').eq('account_id', accountId)
   const current = new Set((mem ?? []).map(m => String(m.user_id)))
+  const readOnly = new Set((mem ?? []).filter(m => m.read_only).map(m => String(m.user_id)))
   const names = await userNames(Array.from(new Set([...ids, ...current])))
   return Array.from(new Set([...ids, ...current]))
-    .map(id => ({ user_id: id, name: names.get(id)?.name ?? '', email: names.get(id)?.email ?? '', member: current.has(id) }))
+    .map(id => ({
+      user_id: id,
+      name: names.get(id)?.name ?? '',
+      email: names.get(id)?.email ?? '',
+      member: current.has(id),
+      read_only: readOnly.has(id),
+    }))
     .filter(m => m.name || m.email)
     .sort((a, b) => a.name.localeCompare(b.name))
 }
 
 /** Ustawia listę osób z dostępem do skrzynki (tylko osoby tej firmy; dodawanie i odbieranie dostępu). */
-export async function setMailMembers(ownerId: string, accountId: string, companyId: string, userIds: string[]): Promise<void> {
-  const { data: cu, error } = await db().from('company_users').select('user_id').eq('company_id', companyId)
-  if (error) dbError(error)
-  const allowed = new Set((cu ?? []).map(r => String(r.user_id)))
+export async function setMailMembers(
+  ownerId: string,
+  accountId: string,
+  companyId: string,
+  userIds: string[],
+): Promise<void> {
+  const allowed = await companyUserIds(companyId)
   const want = Array.from(new Set(userIds.filter(id => id !== ownerId && allowed.has(id)))).slice(0, MAX_MAIL_MEMBERS)
   const { data: mem } = await db().from('mail_account_members').select('user_id').eq('account_id', accountId)
   const current = new Set((mem ?? []).map(m => String(m.user_id)))
   const remove = [...current].filter(id => !want.includes(id))
   const add = want.filter(id => !current.has(id))
   if (remove.length) {
-    const { error: e } = await db().from('mail_account_members').delete().eq('account_id', accountId).in('user_id', remove)
+    const { error: e } = await db()
+      .from('mail_account_members')
+      .delete()
+      .eq('account_id', accountId)
+      .in('user_id', remove)
     if (e) dbError(e)
   }
   if (add.length) {
-    const { error: e } = await db().from('mail_account_members').insert(add.map(user_id => ({ account_id: accountId, user_id, added_by: ownerId })))
+    const { error: e } = await db()
+      .from('mail_account_members')
+      .insert(add.map(user_id => ({ account_id: accountId, user_id, added_by: ownerId })))
     if (e) dbError(e)
   }
-  const { error: e3 } = await db().from('mail_accounts').update({ company_id: want.length ? companyId : null, updated_at: new Date().toISOString() }).eq('id', accountId).eq('user_id', ownerId)
+  const { error: e3 } = await db()
+    .from('mail_accounts')
+    .update({ company_id: want.length ? companyId : null, updated_at: new Date().toISOString() })
+    .eq('id', accountId)
+    .eq('user_id', ownerId)
   if (e3) dbError(e3)
+  // Udostępniona w tej firmie = widać ją w niej także u właściciela
+  if (want.length) await showInCompany(accountId, companyId)
 }
 
 /** Zapis stanu po użyciu skrzynki: ostatni błąd (albo jego brak) i czas. */
@@ -308,5 +479,8 @@ export async function noteMailAccountUse(id: string, error: string | null): Prom
     .from('mail_accounts')
     .update({ last_error: error ? error.slice(0, 500) : null, last_used_at: new Date().toISOString() })
     .eq('id', id)
-    .then(() => null, () => null)
+    .then(
+      () => null,
+      () => null,
+    )
 }

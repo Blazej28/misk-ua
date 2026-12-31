@@ -1,15 +1,16 @@
+import { APP_LOCALE, APP_TIME_ZONE } from '@/lib/country'
 import type { LicenseStatus, LicenseType } from './core'
 
 /**
- * Ліцензії фірми – тексти та слова версії UA. Код (lib/licenses/core.ts, store.ts, components/licenses/*) спільний для PL, SK і UA.
+ * Licencje firmy – teksty i słowa wersji PL. Kod (lib/licenses/core.ts, store.ts, components/licenses/*) jest wspólny dla PL, SK i UA.
  */
-export const LICENSE_COUNTRY = { locale: 'uk-UA', timeZone: 'Europe/Kyiv' } as const
+export const LICENSE_COUNTRY = { locale: 'uk-UA', timeZone: APP_TIME_ZONE } as const
 
 export const LT = {
   tab: 'Ліцензії',
-  /** Вид документа в „Додати документ” і „Змінити вид”. */
+  /** Rodzaj dokumentu w „Dodaj dokument” i „Zmień rodzaj”. */
   docKind: 'Ліцензія, дозвіл',
-  /** Стовпець „Категорія” у Моїх документах. */
+  /** Kolumna „Kategoria” w Moich dokumentach. */
   categoryLabel: 'Ліцензія',
   title: 'Ліцензії',
   intro:
@@ -46,7 +47,8 @@ export const LT = {
   until: (date: string) => `до ${date}`,
   from: (date: string) => `з ${date}`,
   noNumber: 'без номера',
-  daysLeft: (n: number) => (n === 0 ? 'закінчується сьогодні' : n === 1 ? 'закінчується завтра' : `залишилось днів: ${n}`),
+  daysLeft: (n: number) =>
+    n === 0 ? 'закінчується сьогодні' : n === 1 ? 'закінчується завтра' : `залишилось днів: ${n}`,
   expiredAgo: (n: number) => (n === 1 ? 'закінчилась учора' : `закінчилась днів тому: ${n}`),
   status: {
     valid: 'Діє',
@@ -78,28 +80,39 @@ export const LT = {
   notFound: 'Такої ліцензії немає',
   docNotFound: 'Такого документа в цій фірмі немає',
   downloadFailed: 'Не вдалося завантажити файл',
-  /** Назва, коли AI не прочитав назву, а файл нічого не каже. */
+  /** Nazwa, gdy AI nie odczytało nazwy, a plik nic nie mówi. */
   fallbackName: (type: LicenseType) => LT.types[type],
-  /** Нагадування MiSKA (дзвіночок / WhatsApp). */
+  /** Przypomnienie MiSKI (dzwonek / WhatsApp). */
   reminder: (name: string, number: string | null, date: string, days: number) =>
     `Через ${days} дн. (${date}) закінчується строк дії: ${name}${number ? ` № ${number}` : ''}. Подбайте про продовження – деталі в Мої документи → Ліцензії.`,
-  /** Повідомлення після збереження документа з видом „Ліцензія”. */
+  /** Komunikat po zapisie dokumentu z rodzajem „Licencja”. */
   createdFromDoc: (name: string, until: string | null) =>
     `Додано до Ліцензій: ${name}${until ? `, діє до ${until}` : ''}.`,
   linkedToExisting: (name: string) => `Новий файл додано до ліцензії: ${name}.`,
-  /** Підказка для AI („Що з цим зробити?” → Ліцензії). */
+  /** Hint dla AI przy odczycie („Co z tym zrobić?” → Licencje). */
   aiHint: 'ліцензія, дозвіл або сертифікат фірми',
 } as const
 
 /**
- * Слова (малі літери; й → и, ї → і після нормалізації) для розпізнавання ліцензії за назвою файлу / описом
- * і для визначення виду ліцензії за назвою та видавцем.
+ * Słowa (małe litery, bez polskich znaków) do rozpoznania licencji po nazwie pliku / opisie
+ * i do odgadnięcia rodzaju licencji z nazwy i wydawcy.
  */
 export const LICENSE_WORDS: { keywords: string[]; types: Record<LicenseType, string[]> } = {
   keywords: ['ліценз', 'лиценз', 'licenc', 'licens', 'дозвіл на', 'концесі'],
   types: {
     transport: ['перевез', 'транспорт', 'укртрансбезпек', 'вантаж', 'пасажир'],
-    software: ['програмн', 'software', 'microsoft', 'windows', 'office', 'autocad', 'autodesk', 'adobe', 'medoc', 'м.е.док'],
+    software: [
+      'програмн',
+      'software',
+      'microsoft',
+      'windows',
+      'office',
+      'autocad',
+      'autodesk',
+      'adobe',
+      'medoc',
+      'м.е.док',
+    ],
     concession: ['концесі'],
     permit: ['дозвіл', 'алкогол', 'тютюн', 'відход', 'пальн'],
     certificate: ['сертифікат', 'свідоцтв', 'атестат', 'iso'],

@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { AlertTriangle, BellRing, CalendarClock, CheckCircle2, FileText, Loader2, Upload, X } from 'lucide-react'
 import { toast } from 'sonner'
-import { api } from '@/components/invoicing/api'
+import { api } from '@/lib/http/client'
 import { browserSupabase } from '@/lib/supabase/lazy-client'
 import type { Worker } from '@/lib/hr/attendance/types'
 import type { HrContractReading } from '@/lib/hr/contracts/ai'
@@ -13,7 +13,14 @@ import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { SearchableSelect } from '@/components/ui/searchable-select'
 
@@ -33,7 +40,13 @@ interface Row {
   include: boolean
   kind: string
   signed: boolean
-  fields: { contract_number: string; contract_date: string; contract_start: string; contract_end: string; hourly_rate: string }
+  fields: {
+    contract_number: string
+    contract_date: string
+    contract_start: string
+    contract_end: string
+    hourly_rate: string
+  }
   savedNote?: string
 }
 
@@ -67,7 +80,10 @@ export function DocumentsBulkUpload({
   rowsRef.current = rows
 
   const sorted = useMemo(
-    () => [...workers].sort((a, b) => a.last_name.localeCompare(b.last_name, 'pl') || a.first_name.localeCompare(b.first_name, 'pl')),
+    () =>
+      [...workers].sort(
+        (a, b) => a.last_name.localeCompare(b.last_name, 'pl') || a.first_name.localeCompare(b.first_name, 'pl'),
+      ),
     [workers],
   )
   const name = (id: string) => {
@@ -81,17 +97,35 @@ export function DocumentsBulkUpload({
     try {
       const prep = await api<{ path: string; token: string }>('/api/hr/attendance/documents/bulk', {
         method: 'POST',
-        body: JSON.stringify({ company_id: companyId, action: 'prepare', file_name: row.file.name, size: row.file.size }),
+        body: JSON.stringify({
+          company_id: companyId,
+          action: 'prepare',
+          file_name: row.file.name,
+          size: row.file.size,
+        }),
       })
-      const { error } = await (await browserSupabase())
-        .storage.from('invoice-attachments')
-        .uploadToSignedUrl(prep.path, prep.token, row.file, { contentType: row.file.type || 'application/octet-stream' })
+      const { error } = await (
+        await browserSupabase()
+      ).storage
+        .from('invoice-attachments')
+        .uploadToSignedUrl(prep.path, prep.token, row.file, {
+          contentType: row.file.type || 'application/octet-stream',
+        })
       if (error) throw new Error(`Nie udało się wysłać pliku: ${error.message}`)
       patch(row.key, { state: 'reading', path: prep.path })
-      const { reading, match } = await api<{ reading: HrContractReading; match: MatchResult }>('/api/hr/attendance/documents/bulk', {
-        method: 'POST',
-        body: JSON.stringify({ company_id: companyId, action: 'read', path: prep.path, mime_type: row.file.type, file_name: row.file.name }),
-      })
+      const { reading, match } = await api<{ reading: HrContractReading; match: MatchResult }>(
+        '/api/hr/attendance/documents/bulk',
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            company_id: companyId,
+            action: 'read',
+            path: prep.path,
+            mime_type: row.file.type,
+            file_name: row.file.name,
+          }),
+        },
+      )
       patch(row.key, {
         state: 'ready',
         reading,
@@ -122,7 +156,16 @@ export function DocumentsBulkUpload({
         toast.error(`${file.name}: plik może mieć najwyżej 20 MB`)
         continue
       }
-      fresh.push({ key: crypto.randomUUID(), file, state: 'uploading', workerId: '', include: false, kind: mode === 'contracts' ? 'contract' : 'other', signed: false, fields: { ...EMPTY_FIELDS } })
+      fresh.push({
+        key: crypto.randomUUID(),
+        file,
+        state: 'uploading',
+        workerId: '',
+        include: false,
+        kind: mode === 'contracts' ? 'contract' : 'other',
+        signed: false,
+        fields: { ...EMPTY_FIELDS },
+      })
     }
     if (!fresh.length) return
     setRows(rs => [...rs, ...fresh])
@@ -137,7 +180,9 @@ export function DocumentsBulkUpload({
   // ten sam pracownik w kilku plikach = do sprawdzenia
   const dupes = useMemo(() => {
     const seen = new Map<string, number>()
-    for (const r of rows) if (r.include && r.workerId && r.kind === 'contract' && r.state !== 'saved') seen.set(r.workerId, (seen.get(r.workerId) ?? 0) + 1)
+    for (const r of rows)
+      if (r.include && r.workerId && r.kind === 'contract' && r.state !== 'saved')
+        seen.set(r.workerId, (seen.get(r.workerId) ?? 0) + 1)
     return new Set([...seen].filter(([, n]) => n > 1).map(([id]) => id))
   }, [rows])
 
@@ -150,24 +195,32 @@ export function DocumentsBulkUpload({
     for (const r of toSave) {
       patch(r.key, { state: 'saving' })
       try {
-        const res = await api<{ updated: string[]; older: boolean; notified?: boolean }>('/api/hr/attendance/documents/bulk', {
-          method: 'POST',
-          body: JSON.stringify({
-            company_id: companyId,
-            action: 'confirm',
-            path: r.path,
-            file_name: r.file.name,
-            mime_type: r.file.type,
-            size: r.file.size,
-            worker_id: r.workerId,
-            kind: r.kind,
-            signed: r.signed,
-            fields: r.fields,
-            analysis: r.reading
-              ? { summary: r.reading.summary, actions: r.reading.actions, deadline: r.reading.deadline, important: r.reading.important }
-              : undefined,
-          }),
-        })
+        const res = await api<{ updated: string[]; older: boolean; notified?: boolean }>(
+          '/api/hr/attendance/documents/bulk',
+          {
+            method: 'POST',
+            body: JSON.stringify({
+              company_id: companyId,
+              action: 'confirm',
+              path: r.path,
+              file_name: r.file.name,
+              mime_type: r.file.type,
+              size: r.file.size,
+              worker_id: r.workerId,
+              kind: r.kind,
+              signed: r.signed,
+              fields: r.fields,
+              analysis: r.reading
+                ? {
+                    summary: r.reading.summary,
+                    actions: r.reading.actions,
+                    deadline: r.reading.deadline,
+                    important: r.reading.important,
+                  }
+                : undefined,
+            }),
+          },
+        )
         ok++
         patch(r.key, {
           state: 'saved',
@@ -185,7 +238,11 @@ export function DocumentsBulkUpload({
     }
     setSaving(false)
     if (ok) {
-      toast.success(mode === 'contracts' ? `Zapisano ${ok} ${ok === 1 ? 'umowę' : ok < 5 ? 'umowy' : 'umów'}` : `Zapisano ${ok} ${ok === 1 ? 'dokument' : ok < 5 ? 'dokumenty' : 'dokumentów'}`)
+      toast.success(
+        mode === 'contracts'
+          ? `Zapisano ${ok} ${ok === 1 ? 'umowę' : ok < 5 ? 'umowy' : 'umów'}`
+          : `Zapisano ${ok} ${ok === 1 ? 'dokument' : ok < 5 ? 'dokumenty' : 'dokumentów'}`,
+      )
       onSaved()
     }
   }
@@ -194,7 +251,10 @@ export function DocumentsBulkUpload({
   const close = () => {
     for (const r of rowsRef.current) {
       if (r.path && r.state !== 'saved' && r.state !== 'saving') {
-        api('/api/hr/attendance/documents/bulk', { method: 'POST', body: JSON.stringify({ company_id: companyId, action: 'discard', path: r.path }) }).catch(() => {})
+        api('/api/hr/attendance/documents/bulk', {
+          method: 'POST',
+          body: JSON.stringify({ company_id: companyId, action: 'discard', path: r.path }),
+        }).catch(() => {})
       }
     }
     onClose()
@@ -222,7 +282,14 @@ export function DocumentsBulkUpload({
           </DialogDescription>
         </DialogHeader>
 
-        <input ref={input} type="file" multiple accept={ACCEPT} className="hidden" onChange={e => add(e.target.files)} />
+        <input
+          ref={input}
+          type="file"
+          multiple
+          accept={ACCEPT}
+          className="hidden"
+          onChange={e => add(e.target.files)}
+        />
         <button
           type="button"
           onClick={() => input.current?.click()}
@@ -235,7 +302,8 @@ export function DocumentsBulkUpload({
         >
           <Upload className="h-6 w-6" />
           <span>
-            <span className="font-medium text-foreground">Kliknij, aby wybrać pliki</span> albo przeciągnij je tutaj (do 20 MB każdy)
+            <span className="font-medium text-foreground">Kliknij, aby wybrać pliki</span> albo przeciągnij je tutaj (do
+            20 MB każdy)
           </span>
         </button>
 
@@ -245,7 +313,10 @@ export function DocumentsBulkUpload({
               const ready = r.state === 'ready' || r.state === 'saving'
               const unsure =
                 ready &&
-                (!r.match?.sure || !r.workerId || (mode === 'contracts' && r.reading?.is_contract === false) || (r.kind === 'contract' && dupes.has(r.workerId)))
+                (!r.match?.sure ||
+                  !r.workerId ||
+                  (mode === 'contracts' && r.reading?.is_contract === false) ||
+                  (r.kind === 'contract' && dupes.has(r.workerId)))
               return (
                 <div
                   key={r.key}
@@ -254,7 +325,12 @@ export function DocumentsBulkUpload({
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex min-w-0 items-center gap-2">
                       {ready && (
-                        <Checkbox checked={r.include} disabled={!r.workerId || r.state === 'saving'} onCheckedChange={v => patch(r.key, { include: v === true })} aria-label="Zapisz ten plik" />
+                        <Checkbox
+                          checked={r.include}
+                          disabled={!r.workerId || r.state === 'saving'}
+                          onCheckedChange={v => patch(r.key, { include: v === true })}
+                          aria-label="Zapisz ten plik"
+                        />
                       )}
                       <FileText className="h-4 w-4 shrink-0 text-blue-600" />
                       <span className="truncate font-medium">{r.file.name}</span>
@@ -294,7 +370,11 @@ export function DocumentsBulkUpload({
                           aria-label="Pomiń plik"
                           className="text-muted-foreground hover:text-foreground"
                           onClick={() => {
-                            if (r.path) api('/api/hr/attendance/documents/bulk', { method: 'POST', body: JSON.stringify({ company_id: companyId, action: 'discard', path: r.path }) }).catch(() => {})
+                            if (r.path)
+                              api('/api/hr/attendance/documents/bulk', {
+                                method: 'POST',
+                                body: JSON.stringify({ company_id: companyId, action: 'discard', path: r.path }),
+                              }).catch(() => {})
                             setRows(rs => rs.filter(x => x.key !== r.key))
                           }}
                         >
@@ -308,21 +388,34 @@ export function DocumentsBulkUpload({
                     <>
                       {(r.reading?.first_name || r.reading?.last_name || r.reading?.note) && (
                         <p className="text-xs text-muted-foreground">
-                          {r.reading?.first_name || r.reading?.last_name ? `W umowie: ${[r.reading.first_name, r.reading.last_name].filter(Boolean).join(' ')}` : ''}
+                          {r.reading?.first_name || r.reading?.last_name
+                            ? `W umowie: ${[r.reading.first_name, r.reading.last_name].filter(Boolean).join(' ')}`
+                            : ''}
                           {r.reading?.pesel ? `, PESEL ${r.reading.pesel}` : ''}
                           {r.reading?.note ? ` · ${r.reading.note}` : ''}
                         </p>
                       )}
-                      <div className={`grid gap-2 ${r.kind === 'contract' ? 'sm:grid-cols-[1.4fr_1.2fr_1fr_1fr_1fr_1fr_0.7fr]' : 'sm:grid-cols-2'}`}>
+                      <div
+                        className={`grid gap-2 ${r.kind === 'contract' ? 'sm:grid-cols-[1.4fr_1.2fr_1fr_1fr_1fr_1fr_0.7fr]' : 'sm:grid-cols-2'}`}
+                      >
                         <SearchableSelect
                           aria-label="Osoba"
                           value={r.workerId}
-                          onChange={v => patch(r.key, { workerId: v, include: true, match: r.match ? { ...r.match, sure: true, reason: 'wybrano ręcznie' } : r.match })}
+                          onChange={v =>
+                            patch(r.key, {
+                              workerId: v,
+                              include: true,
+                              match: r.match ? { ...r.match, sure: true, reason: 'wybrano ręcznie' } : r.match,
+                            })
+                          }
                           placeholder="Wybierz osobę"
                           searchPlaceholder="Szukaj po imieniu lub nazwisku…"
                           emptyText="Brak osoby o takim nazwisku"
                           className={`h-8 ${r.workerId ? '' : 'text-muted-foreground'}`}
-                          options={sorted.map(w => ({ value: w.id, label: `${w.last_name} ${w.first_name}${!w.active ? ' (nieaktywna)' : ''}` }))}
+                          options={sorted.map(w => ({
+                            value: w.id,
+                            label: `${w.last_name} ${w.first_name}${!w.active ? ' (nieaktywna)' : ''}`,
+                          }))}
                         />
                         <Select value={r.kind} onValueChange={v => patch(r.key, { kind: v })}>
                           <SelectTrigger className="h-8">
@@ -338,11 +431,41 @@ export function DocumentsBulkUpload({
                         </Select>
                         {r.kind === 'contract' && (
                           <>
-                            <Input className="h-8" placeholder="Nr umowy" value={r.fields.contract_number} onChange={setField(r.key, 'contract_number')} />
-                            <Input className="h-8" type="date" title="Data zawarcia" value={r.fields.contract_date} onChange={setField(r.key, 'contract_date')} />
-                            <Input className="h-8" type="date" title="Obowiązuje od" value={r.fields.contract_start} onChange={setField(r.key, 'contract_start')} />
-                            <Input className="h-8" type="date" title="Obowiązuje do" value={r.fields.contract_end} onChange={setField(r.key, 'contract_end')} />
-                            <Input className="h-8" inputMode="decimal" placeholder="грн/год" title="Stawka za godzinę" value={r.fields.hourly_rate} onChange={setField(r.key, 'hourly_rate')} />
+                            <Input
+                              className="h-8"
+                              placeholder="Nr umowy"
+                              value={r.fields.contract_number}
+                              onChange={setField(r.key, 'contract_number')}
+                            />
+                            <Input
+                              className="h-8"
+                              type="date"
+                              title="Data zawarcia"
+                              value={r.fields.contract_date}
+                              onChange={setField(r.key, 'contract_date')}
+                            />
+                            <Input
+                              className="h-8"
+                              type="date"
+                              title="Obowiązuje od"
+                              value={r.fields.contract_start}
+                              onChange={setField(r.key, 'contract_start')}
+                            />
+                            <Input
+                              className="h-8"
+                              type="date"
+                              title="Obowiązuje do"
+                              value={r.fields.contract_end}
+                              onChange={setField(r.key, 'contract_end')}
+                            />
+                            <Input
+                              className="h-8"
+                              inputMode="decimal"
+                              placeholder="грн/год"
+                              title="Stawka za godzinę"
+                              value={r.fields.hourly_rate}
+                              onChange={setField(r.key, 'hourly_rate')}
+                            />
                           </>
                         )}
                       </div>
@@ -395,7 +518,9 @@ export function DocumentsBulkUpload({
           </Button>
           <Button onClick={save} disabled={saving || busy || !toSave.length}>
             {(saving || busy) && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-            {busy ? 'Czytam pliki…' : `Zapisz${toSave.length ? ` ${toSave.length}` : ''} ${toSave.length === 1 ? 'plik' : toSave.length > 1 && toSave.length < 5 ? 'pliki' : 'plików'}`}
+            {busy
+              ? 'Czytam pliki…'
+              : `Zapisz${toSave.length ? ` ${toSave.length}` : ''} ${toSave.length === 1 ? 'plik' : toSave.length > 1 && toSave.length < 5 ? 'pliki' : 'plików'}`}
           </Button>
         </DialogFooter>
       </DialogContent>

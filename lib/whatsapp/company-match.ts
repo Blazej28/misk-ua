@@ -1,14 +1,53 @@
 /**
- * Rozpoznanie firmy wymienionej w wiadomości („polisy w Fachowcach”, „kadry w Dopieszczaniu”).
- * Porównujemy rdzenie słów (polska odmiana: fachowcy / fachowcach, dopieszczanie / dopieszczaniu)
+ * Rozpoznanie firmy wymienionej w wiadomości („polisy w Kupcach”, „kadry w Malowaniu”).
+ * Porównujemy rdzenie słów (polska odmiana: kupcy / kupcach, malowanie / malowaniu)
  * i pomijamy słowa formy prawnej („spółka”, „ograniczoną”…), które pasowałyby do każdej spółki.
  */
 
 const STOP = new Set([
-  'тов', 'фоп', 'пп', 'ат', 'пат', 'прат', 'компанія', 'компанії', 'фірма', 'фірми', 'підприємство', 'україна', 'україни',
-  'spolka', 'spolki', 'spolce', 'ograniczona', 'ograniczonej', 'odpowiedzialnoscia', 'odpowiedzialnosci', 'jawna', 'komandytowa',
-  'akcyjna', 'cywilna', 'firma', 'firmy', 'firmie', 'zoo', 'sp', 'oo', 'z', 'i', 'w', 'na', 'dla', 'grupa', 'group', 'polska', 'poland',
-  'uslugi', 'handel', 'przedsiebiorstwo', 'zaklad',
+  'тов',
+  'фоп',
+  'пп',
+  'ат',
+  'пат',
+  'прат',
+  'компанія',
+  'компанії',
+  'фірма',
+  'фірми',
+  'підприємство',
+  'україна',
+  'україни',
+  'spolka',
+  'spolki',
+  'spolce',
+  'ograniczona',
+  'ograniczonej',
+  'odpowiedzialnoscia',
+  'odpowiedzialnosci',
+  'jawna',
+  'komandytowa',
+  'akcyjna',
+  'cywilna',
+  'firma',
+  'firmy',
+  'firmie',
+  'zoo',
+  'sp',
+  'oo',
+  'z',
+  'i',
+  'w',
+  'na',
+  'dla',
+  'grupa',
+  'group',
+  'polska',
+  'poland',
+  'uslugi',
+  'handel',
+  'przedsiebiorstwo',
+  'zaklad',
 ])
 
 export function plainWords(s: string): string[] {
@@ -28,13 +67,22 @@ const stem = (w: string) => (w.length >= 7 ? w.slice(0, w.length - 2) : w.length
  * `ignoreNames`: imię i nazwisko nadawcy – podpis „pozdrawiam Błażej” nie może wybierać jego jednoosobowej
  * firmy „… BŁAŻEJ DĄBROWSKI”, gdy w tej samej wiadomości jest nazwa innej firmy.
  */
-export function matchCompanyInText<T extends { id: string; name: string }>(message: string, companies: T[], ignoreNames: (string | null | undefined)[] = []): T | null {
+export function matchCompanyInText<T extends { id: string; name: string }>(
+  message: string,
+  companies: T[],
+  ignoreNames: (string | null | undefined)[] = [],
+): T | null {
   if (!message || !companies.length) return null
   const ignore = new Set(ignoreNames.flatMap(n => plainWords(n ?? '')).filter(w => w.length >= 3))
   const all = plainWords(message)
   if (ignore.size) {
     // najpierw bez imienia i nazwiska nadawcy; gdy nic innego nie pasuje – z nimi („firma Błażej Dąbrowski”)
-    return matchWords(all.filter(w => !ignore.has(w)), companies) ?? matchWords(all, companies)
+    return (
+      matchWords(
+        all.filter(w => !ignore.has(w)),
+        companies,
+      ) ?? matchWords(all, companies)
+    )
   }
   return matchWords(all, companies)
 }

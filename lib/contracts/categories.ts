@@ -6,10 +6,22 @@
 
 export const CONTRACT_CATEGORIES = [
   { key: 'lease', label: 'Najem i leasing', hint: 'Najem lokalu, biura, magazynu, sprzętu; leasingi z „Leasingi”' },
-  { key: 'client', label: 'Umowy z klientami', hint: 'Umowy sprzedaży i zlecenia od klientów, także umowy z projektów' },
-  { key: 'supplier', label: 'Dostawcy i media', hint: 'Prąd, woda, gaz, śmieci, telefon, internet, ubezpieczenia, stali dostawcy' },
+  {
+    key: 'client',
+    label: 'Umowy z klientami',
+    hint: 'Umowy sprzedaży i zlecenia od klientów, także umowy z projektów',
+  },
+  {
+    key: 'supplier',
+    label: 'Dostawcy i media',
+    hint: 'Prąd, woda, gaz, śmieci, telefon, internet, ubezpieczenia, stali dostawcy',
+  },
   { key: 'employee', label: 'Umowy z pracownikami', hint: 'Umowy z Kadr (o pracę, zlecenia, o dzieło, B2B)' },
-  { key: 'own', label: 'Dokumenty własne', hint: 'Umowa spółki, KRS, regulaminy, pełnomocnictwa, inne dokumenty firmy' },
+  {
+    key: 'own',
+    label: 'Dokumenty własne',
+    hint: 'Umowa spółki, KRS, regulaminy, pełnomocnictwa, inne dokumenty firmy',
+  },
   { key: 'other', label: 'Inne', hint: 'Wszystko, co nie pasuje do pozostałych kategorii' },
 ] as const
 
@@ -19,7 +31,7 @@ export type OwnContractCategory = Exclude<ContractCategory, 'employee'>
 export const OWN_CATEGORY_KEYS: OwnContractCategory[] = ['lease', 'client', 'supplier', 'own', 'other']
 
 export const categoryLabel = (c: string | null | undefined) =>
-  c === 'policy' ? 'Polisy' : CONTRACT_CATEGORIES.find(x => x.key === c)?.label ?? 'Inne'
+  c === 'policy' ? 'Polisy' : (CONTRACT_CATEGORIES.find(x => x.key === c)?.label ?? 'Inne')
 
 export const UTILITIES = [
   { key: 'power', label: 'Prąd' },

@@ -1,5 +1,6 @@
 'use client'
 
+import { APP_LOCALE } from '@/lib/country'
 import { useEffect, useState } from 'react'
 import { useApp } from '@/lib/context'
 import { HRAlert } from '@/lib/types'
@@ -61,12 +62,10 @@ export default function DeadlinesPage() {
                       )}
                       <div>
                         <p className="font-medium">{alert.title}</p>
-                        {alert.description && (
-                          <p className="text-sm text-muted-foreground mt-1">{alert.description}</p>
-                        )}
+                        {alert.description && <p className="text-sm text-muted-foreground mt-1">{alert.description}</p>}
                         {alert.due_date && (
                           <p className="text-sm text-muted-foreground mt-1">
-                            Termin: {new Date(alert.due_date).toLocaleDateString('pl-PL')}
+                            Termin: {new Date(alert.due_date).toLocaleDateString(APP_LOCALE)}
                           </p>
                         )}
                       </div>

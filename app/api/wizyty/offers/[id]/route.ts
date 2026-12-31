@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { errorJson, guardCompanyBookings, notFound, readBody, rowCompany } from '@/lib/bookings/api'
 import { db, getOffer, handleOfferReply } from '@/lib/bookings/server'
+import { safeErrorText } from '@/lib/security/safe-error'
 
 export const dynamic = 'force-dynamic'
 
@@ -19,13 +20,20 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   const offer = await getOffer(companyId, id)
   if (!offer) return notFound()
   if (body.action === 'cancel') {
-    const { error } = await db().from('booking_offers').update({ status: 'cancelled', updated_at: new Date().toISOString() }).eq('id', id)
+    const { error } = await db()
+      .from('booking_offers')
+      .update({ status: 'cancelled', updated_at: new Date().toISOString() })
+      .eq('id', id)
     return error ? errorJson(error.message) : NextResponse.json({ ok: true })
   }
-  const text = String(body.text ?? '').trim().slice(0, 2000)
+  const text = String(body.text ?? '')
+    .trim()
+    .slice(0, 2000)
   if (!text) return errorJson('text')
   try {
-    return NextResponse.json(await handleOfferReply(offer, text, { channel: offer.channel ?? 'whatsapp', send: body.send !== false }))
+    return NextResponse.json(
+      await handleOfferReply(offer, text, { channel: offer.channel ?? 'whatsapp', send: body.send !== false }),
+    )
   } catch (e) {
     return errorJson((e as Error).message, 500)
   }

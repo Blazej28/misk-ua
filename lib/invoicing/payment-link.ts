@@ -3,9 +3,15 @@
  * strona /f/[token]/zaplac z danymi do przelewu i kodem QR wg zasad НБУ
  * (aplikacje ukraińskich banków wypełniają przelew same).
  */
+
 import { cleanUaTaxId, hasCompanyCodeLength } from '@/lib/country/ua/ids'
 import { isHomeCurrency } from './home-currency'
 import { cleanAccount, isValidAccount } from './validators'
+
+import { round2 } from '@/lib/utils'
+import { leftToPay } from './due'
+import { isCorrectionKind } from './kinds'
+import { todayInCountry } from '@/lib/today'
 
 export interface PaymentInvoice {
   kind?: string | null
@@ -14,24 +20,40 @@ export interface PaymentInvoice {
   ksef_number?: string | null
   currency?: string | null
   gross_total?: number | string | null
+  corrections_total?: number | string | null
   paid_amount?: number | string | null
   payment_status?: string | null
   bank_account?: string | null
   payment_link?: boolean | null
+  split_payment?: boolean | null
+  vat_total?: number | string | null
+  retention_amount?: number | string | null
+  retention_due_date?: string | null
   seller?: { name?: string; nip?: string } | null
 }
 
-const round2 = (v: number) => Math.round(v * 100) / 100
-
-/** Kwota pozostała do zapłaty (0 dla zapłaconej). */
-export function amountDue(inv: PaymentInvoice): number {
+/** Kaucja, którą klient jeszcze zatrzymuje: do dnia jej zwrotu (bez daty – do rozliczenia faktury) nie prosimy o nią. */
+export function retentionHeld(inv: PaymentInvoice, today = todayInCountry()): number {
   if (inv.payment_status === 'paid') return 0
-  return Math.max(0, round2(Number(inv.gross_total ?? 0) - Number(inv.paid_amount ?? 0)))
+  if (inv.retention_due_date && inv.retention_due_date <= today) return 0
+  return round2(Math.min(Math.max(0, Number(inv.retention_amount) || 0), Math.max(0, leftToPay(inv))))
+}
+
+/** Kwota do zapłaty teraz: po korektach i wpłatach, bez zatrzymanej kaucji (0 dla zapłaconej). */
+export function amountDue(inv: PaymentInvoice, today?: string): number {
+  if (inv.payment_status === 'paid') return 0
+  return round2(Math.max(0, leftToPay(inv)) - retentionHeld(inv, today))
 }
 
 /** Czy na fakturze pokazać link „Zapłać” (zaznaczone przy wystawianiu, jest konto i jest co płacić). */
 export function showPaymentLink(inv: PaymentInvoice): boolean {
-  return !!inv.payment_link && inv.status === 'issued' && inv.kind !== 'KOR' && !!inv.bank_account && amountDue(inv) > 0
+  return (
+    !!inv.payment_link &&
+    inv.status === 'issued' &&
+    !isCorrectionKind(inv.kind) &&
+    !!inv.bank_account &&
+    amountDue(inv) > 0
+  )
 }
 
 export function paymentPageUrl(base: string, token: string): string {
@@ -60,6 +82,7 @@ const clean = (s: string, max: number) =>
 
 /** Najwięcej bajtów w kodzie wg zasad НБУ (wersja 002, razem z adresem). */
 const NBU_QR_MAX_BYTES = 507
+
 const NBU_QR_PREFIX = 'https://qr.bank.gov.ua/'
 
 /**
@@ -77,7 +100,9 @@ export function nbuQrPayload(inv: PaymentInvoice): string | null {
   // „UAH3”, nie „UAH3.00”; gdy są kopiejki – zawsze dwie cyfry
   const amount = `UAH${Number.isInteger(due) ? due : due.toFixed(2)}`
   const payload = (purpose: string) => {
-    const text = ['BCD', '002', '1', 'UCT', '', name, iban, amount, code, '', '', purpose, ''].map(l => l + '\n').join('')
+    const text = ['BCD', '002', '1', 'UCT', '', name, iban, amount, code, '', '', purpose, '']
+      .map(l => l + '\n')
+      .join('')
     const bin = Array.from(new TextEncoder().encode(text), b => String.fromCharCode(b)).join('')
     return NBU_QR_PREFIX + btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
   }

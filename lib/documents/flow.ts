@@ -16,7 +16,8 @@ export const OPEN_FLOW_STATUSES: readonly FlowStatus[] = ['received', 'to_verify
 
 export type FlowSource = 'upload' | 'whatsapp' | 'email' | 'ksef' | 'other'
 
-export const isFlowStatus = (s: unknown): s is FlowStatus => typeof s === 'string' && (FLOW_STATUSES as readonly string[]).includes(s)
+export const isFlowStatus = (s: unknown): s is FlowStatus =>
+  typeof s === 'string' && (FLOW_STATUSES as readonly string[]).includes(s)
 
 /** Stare wartości documents.status (sprzed BUG-004) → nowy status. */
 const LEGACY_DOC_STATUS: Record<string, FlowStatus> = {
@@ -63,7 +64,7 @@ export function docFlowStatus(doc: DocFlowFields, ksef?: KsefFlowFields | null):
   // Odrzucony przez klienta / księgową zostaje odrzucony niezależnie od faktury
   if (doc.status === 'rejected') return 'rejected'
   if (doc.ksef_invoice_id && ksef) return ksefFlowStatus(ksef)
-  const s = isFlowStatus(doc.status) ? doc.status : LEGACY_DOC_STATUS[String(doc.status ?? '')] ?? 'received'
+  const s = isFlowStatus(doc.status) ? doc.status : (LEGACY_DOC_STATUS[String(doc.status ?? '')] ?? 'received')
   // AI nie jest pewne, czy dokument dotyczy firmy → do weryfikacji
   if (s === 'received' && doc.verification_status === 'to_verify') return 'to_verify'
   return s
@@ -116,15 +117,19 @@ export function canSetFlowStatus(opts: {
   const { reviewer, current, next, kind, manualKsefBooking } = opts
   if (current === next) return { ok: false, reason: 'same' }
   // Fakturę z KSeF księguje się na jej karcie (KPiR, kategoria) – status „Zaksięgowany” wynika z księgowania
-  if (kind === 'ksef' && !manualKsefBooking && (next === 'booked' || current === 'booked')) return { ok: false, reason: 'booked_in_books' }
+  if (kind === 'ksef' && !manualKsefBooking && (next === 'booked' || current === 'booked'))
+    return { ok: false, reason: 'booked_in_books' }
   if (reviewer) return { ok: true }
   if (current === 'to_clarify' && next === 'to_verify') return { ok: true }
-  if (kind === 'document' && (next === 'rejected' || (current === 'rejected' && next === 'received'))) return { ok: true }
+  if (kind === 'document' && (next === 'rejected' || (current === 'rejected' && next === 'received')))
+    return { ok: true }
   return { ok: false, reason: 'only_accountant' }
 }
 
 /** Liczniki statusów do zakładek. */
-export function countByStatus(items: { status: FlowStatus }[]): Record<FlowStatus, number> & { open: number; all: number } {
+export function countByStatus(
+  items: { status: FlowStatus }[],
+): Record<FlowStatus, number> & { open: number; all: number } {
   const c = Object.fromEntries(FLOW_STATUSES.map(s => [s, 0])) as Record<FlowStatus, number>
   for (const i of items) c[i.status]++
   return { ...c, open: OPEN_FLOW_STATUSES.reduce((a, s) => a + c[s], 0), all: items.length }

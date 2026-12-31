@@ -1,3 +1,5 @@
+import { leftToPay } from '@/lib/invoicing/due'
+
 /**
  * Panel biura → „Fakturowanie biura”: faktury firmy biura pogrupowane po klientach (NIP nabywcy)
  * i faktury cykliczne za obsługę. Czyste funkcje (testy: tests/office-invoicing.test.ts).
@@ -12,6 +14,7 @@ export interface OfficeInvoiceRow {
   buyer_nip: string | null
   buyer_name: string | null
   gross_total: number | string | null
+  corrections_total?: number | string | null
   paid_amount: number | string | null
   payment_status: string | null
   currency: string | null
@@ -33,7 +36,16 @@ export interface OfficeClientInvoicing {
   name: string
   nip: string | null
   schedules: Omit<OfficeSchedule, 'buyer_company_id'>[]
-  invoices: { id: string; number: string | null; status: string; issue_date: string | null; due_date: string | null; gross: number; left: number; currency: string }[]
+  invoices: {
+    id: string
+    number: string | null
+    status: string
+    issue_date: string | null
+    due_date: string | null
+    gross: number
+    left: number
+    currency: string
+  }[]
   year_count: number
   year_gross: number
   unpaid: number
@@ -68,8 +80,17 @@ export function groupOfficeInvoices(
       const issued = list.filter(i => i.status !== 'draft' && i.status !== 'cancelled')
       const mapped = list.map(i => {
         const gross = num(i.gross_total)
-        const left = i.status === 'draft' || i.payment_status === 'paid' ? 0 : Math.max(0, round(gross - num(i.paid_amount)))
-        return { id: i.id, number: i.number, status: i.status, issue_date: i.issue_date, due_date: i.due_date, gross, left, currency: i.currency || 'UAH' }
+        const left = i.status === 'draft' || i.payment_status === 'paid' ? 0 : Math.max(0, leftToPay(i))
+        return {
+          id: i.id,
+          number: i.number,
+          status: i.status,
+          issue_date: i.issue_date,
+          due_date: i.due_date,
+          gross,
+          left,
+          currency: i.currency || 'UAH',
+        }
       })
       const issuedMapped = mapped.filter(i => i.status !== 'draft' && i.status !== 'cancelled')
       const thisYear = issued.filter(i => (i.issue_date ?? '') >= yearStart)
@@ -85,7 +106,9 @@ export function groupOfficeInvoices(
         year_count: thisYear.length,
         year_gross: round(thisYear.reduce((s, i) => s + num(i.gross_total), 0)),
         unpaid: round(issuedMapped.reduce((s, i) => s + i.left, 0)),
-        overdue: round(issuedMapped.filter(i => i.left > 0 && i.due_date && i.due_date < today).reduce((s, i) => s + i.left, 0)),
+        overdue: round(
+          issuedMapped.filter(i => i.left > 0 && i.due_date && i.due_date < today).reduce((s, i) => s + i.left, 0),
+        ),
       }
     })
     .sort((a, b) => b.unpaid - a.unpaid || a.name.localeCompare(b.name, 'pl'))

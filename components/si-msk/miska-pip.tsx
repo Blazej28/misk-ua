@@ -10,7 +10,12 @@ import { useCallback, useEffect, useRef, useState } from 'react'
  */
 
 interface DocumentPip {
-  requestWindow(opts?: { width?: number; height?: number; disallowReturnToOpener?: boolean; preferInitialWindowPlacement?: boolean }): Promise<Window>
+  requestWindow(opts?: {
+    width?: number
+    height?: number
+    disallowReturnToOpener?: boolean
+    preferInitialWindowPlacement?: boolean
+  }): Promise<Window>
   window: Window | null
 }
 

@@ -1,6 +1,7 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { APP_LOCALE } from '@/lib/country'
+import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { KsefStatusCard } from '@/components/ksef/ksef-status-card'
 import { KSEF_PORTAL_URL } from '@/lib/ksef/grant-target'
@@ -14,33 +15,35 @@ import {
 } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Checkbox } from '@/components/ui/checkbox'
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Badge } from '@/components/ui/badge'
 import { Progress } from '@/components/ui/progress'
-import { Loader2, RefreshCw, History, CheckCircle2, AlertTriangle } from 'lucide-react'
+import { Loader2, RefreshCw, History, CheckCircle2, AlertTriangle, Minimize2 } from 'lucide-react'
 import { KsefInvoiceMetadataResponse } from '@/lib/types'
 import { toast } from 'sonner'
+import { handleKsefUnavailable } from '@/lib/ksef/unavailable-client'
+import { useKsefConnectPrompt } from '@/components/ksef/ksef-connect-prompt'
+import {
+  type ChunkState,
+  BULK_DONE_EVENT,
+  askNotificationPermission,
+  cancelBulk,
+  clearNoConnection,
+  pendingCount,
+  resumeBulk,
+  setModalOpen,
+  startBulk,
+  useKsefBulk,
+} from '@/lib/ksef/bulk-import-store'
+import { todayInCountry } from '@/lib/today'
 
 /** Początek obowiązkowego KSeF 2.0 — od tej daty pobieramy „całą historię”. */
 const KSEF_START = '2026-02-01'
 
 const iso = (d: Date) => d.toISOString().slice(0, 10)
-const today = () => iso(new Date())
+const today = () => todayInCountry()
 
 /** Data przesunięta o n miesięcy (UTC, format RRRR-MM-DD). */
 function addMonths(date: string, n: number): string {
@@ -68,11 +71,16 @@ function splitIntoQuarters(from: string, to: string): Array<{ from: string; to: 
   }
   return out
 }
-const pl = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString('pl-PL', { timeZone: 'UTC' })
+const pl = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString(APP_LOCALE, { timeZone: 'UTC' })
 
-type XmlStatus = { total: number; withXml: number; missing: number; failed: number; running: boolean; note: string | null }
-
-type ChunkState = { from: string; to: string; status: 'waiting' | 'running' | 'done' | 'error'; created?: number; fetched?: number; message?: string }
+type XmlStatus = {
+  total: number
+  withXml: number
+  missing: number
+  failed: number
+  running: boolean
+  note: string | null
+}
 
 interface InvoiceImportModalProps {
   open: boolean
@@ -81,6 +89,7 @@ interface InvoiceImportModalProps {
   /** Po pobraniu bezpośrednio do bazy („Pobierz ostatnie”, „Pobierz wszystko”) */
   onSynced?: () => void
   companyId?: string
+  companyName?: string
 }
 
 export function InvoiceImportModal({
@@ -89,16 +98,26 @@ export function InvoiceImportModal({
   onImport,
   onSynced,
   companyId,
+  companyName,
 }: InvoiceImportModalProps) {
   const [dateFrom, setDateFrom] = useState(() => addDays(addMonths(today(), -3), 1))
   const [dateTo, setDateTo] = useState(today)
   const [recentBusy, setRecentBusy] = useState(false)
-  const [chunks, setChunks] = useState<ChunkState[] | null>(null)
-  const [bulkBusy, setBulkBusy] = useState(false)
-  const [waitInfo, setWaitInfo] = useState<string | null>(null)
+  /** „Pobierz wszystko z okresu” trwa poza oknem (lib/ksef/bulk-import-store): przeżywa zamknięcie okna i zmianę strony */
+  const { job } = useKsefBulk()
+  const ownJob = job && job.companyId === companyId ? job : null
+  /** Import innej firmy w toku – dla tej firmy start czeka, aż tamten się skończy */
+  const otherBusy = !!job && job.busy && job.companyId !== companyId
+  const chunks = ownJob?.chunks ?? null
+  const bulkBusy = !!ownJob?.busy
+  const waitInfo = ownJob?.waitInfo ?? null
   /** Błąd, którego ponawianie nic nie da (brak uprawnień, KSeF nieskonfigurowany) */
-  const [blocker, setBlocker] = useState<string | null>(null)
-  const cancelRef = useRef(false)
+  const [localBlocker, setBlocker] = useState<string | null>(null)
+  const blocker = localBlocker ?? ownJob?.blocker ?? null
+  useEffect(() => {
+    setModalOpen(open)
+  }, [open])
+  useEffect(() => () => setModalOpen(false), [])
   /** Status integracji KSeF firmy: undefined = sprawdzam, null = brak konfiguracji */
   const [ksefStatus, setKsefStatus] = useState<string | null | undefined>(undefined)
   useEffect(() => {
@@ -128,7 +147,10 @@ export function InvoiceImportModal({
   const loadXml = async (start = false) => {
     if (!companyId) return
     try {
-      const r = await fetch(`/api/ksef/inbox/xml-status?company_id=${encodeURIComponent(companyId)}${start ? '&start=1' : ''}`, { cache: 'no-store' })
+      const r = await fetch(
+        `/api/ksef/inbox/xml-status?company_id=${encodeURIComponent(companyId)}${start ? '&start=1' : ''}`,
+        { cache: 'no-store' },
+      )
       if (r.ok) setXml(await r.json())
     } catch {
       /* postęp jest tylko informacją */
@@ -152,6 +174,7 @@ export function InvoiceImportModal({
     setDateTo(today())
   }
 
+  const ksefConnect = useKsefConnectPrompt()
   const postSync = async (body: Record<string, unknown>) => {
     const res = await fetch('/api/ksef/inbox/sync', {
       method: 'POST',
@@ -168,12 +191,20 @@ export function InvoiceImportModal({
     setRecentBusy(true)
     try {
       const { json } = await postSync({ mode: 'recent' })
+      if (json.noConnection) {
+        // Firma bez połączenia z KSeF: od razu okno „Połącz z KSeF”, po połączeniu pobieranie rusza samo
+        ksefConnect.prompt(() => void handleRecent())
+        return
+      }
       if (json.noPermission || json.status === 'skipped') {
         setBlocker(json.message || json.error || 'Nie można pobrać faktur z KSeF')
         toast.error('Nie pobrano faktur: brak dostępu do KSeF dla tej firmy')
-      } else if (json.rateLimited) toast.warning(json.message)
-      else if (json.status === 'ok') toast.success(json.created ? `Pobrano ${json.created} nowych faktur z KSeF` : 'Brak nowych faktur w KSeF')
-      else if (json.status === 'partial') toast.warning(`Pobrano częściowo (nowych: ${json.created}). ${json.message ?? ''}`)
+      } else if (json.unavailable) handleKsefUnavailable(companyId, json.message)
+      else if (json.rateLimited) toast.warning(json.message)
+      else if (json.status === 'ok')
+        toast.success(json.created ? `Pobrano ${json.created} nowych faktur z KSeF` : 'Brak nowych faktur w KSeF')
+      else if (json.status === 'partial')
+        toast.warning(`Pobrano częściowo (nowych: ${json.created}). ${json.message ?? ''}`)
       else toast.error(json.message || json.error || 'Nie udało się pobrać faktur')
       onSynced?.()
       void loadXml(true)
@@ -182,81 +213,45 @@ export function InvoiceImportModal({
     }
   }
 
-  const sleep = (ms: number) => new Promise(r => setTimeout(r, ms))
-
-  /** „Pobierz wszystko” — cały okres paczkami po 3 miesiące, z postępem. */
-  const runBulk = async (startList?: ChunkState[]) => {
+  /** „Pobierz wszystko” — cały okres paczkami po 3 miesiące, z postępem (trwa też po zamknięciu okna). */
+  const runBulk = () => {
     if (!companyId) return
     if (dateFrom > dateTo) {
       toast.error('Data „od” jest późniejsza niż „do”')
       return
     }
-    const list: ChunkState[] =
-      startList ?? splitIntoQuarters(dateFrom, dateTo).map(c => ({ ...c, status: 'waiting' as const }))
-    setChunks([...list])
-    setBulkBusy(true)
     setBlocker(null)
-    cancelRef.current = false
-    let stopped: string | null = null
-    let total = 0
-    try {
-      for (let i = 0; i < list.length; i++) {
-        if (list[i].status === 'done') continue
-        if (cancelRef.current) break
-        list[i] = { ...list[i], status: 'running' }
-        setChunks([...list])
-        for (let attempt = 0; attempt < 4; attempt++) {
-          const { json } = await postSync({ mode: 'range', date_from: list[i].from, date_to: list[i].to })
-          if (json.rateLimited) {
-            // KSeF ogranicza liczbę zapytań — czekamy i ponawiamy ten sam okres
-            const wait = Math.min(Number(json.retryAfter) || 60, 15 * 60)
-            for (let s = wait; s > 0; s--) {
-              if (cancelRef.current) break
-              setWaitInfo(`KSeF ogranicza liczbę zapytań. Ponowię za ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`)
-              await sleep(1000)
-            }
-            setWaitInfo(null)
-            if (cancelRef.current) break
-            continue
-          }
-          if (json.noPermission || json.status === 'skipped' || json.error) {
-            // Ponawianie kolejnych okresów nic nie da — zatrzymujemy się od razu
-            stopped = json.message || json.error || 'Nie można pobrać faktur z KSeF'
-            list[i] = { ...list[i], status: 'error', message: json.noPermission ? 'Brak uprawnień w KSeF' : stopped ?? undefined }
-            break
-          }
-          const ok = json.status === 'ok' || json.status === 'partial'
-          list[i] = {
-            ...list[i],
-            status: ok ? 'done' : 'error',
-            created: json.created ?? 0,
-            fetched: json.fetched ?? 0,
-            message: json.status === 'ok' ? undefined : json.message || json.error,
-          }
-          total += json.created ?? 0
-          break
-        }
-        if (list[i].status === 'running') list[i] = { ...list[i], status: 'error', message: 'Przerwano' }
-        setChunks([...list])
-        if (stopped) break
-      }
-      if (stopped) {
-        setBlocker(stopped)
-        toast.error('Nie pobrano faktur: brak dostępu do KSeF dla tej firmy')
-        return
-      }
-      const errs = list.filter(c => c.status === 'error').length
-      if (errs) toast.warning(`Pobrano ${total} nowych faktur. ${errs} okres(y) z błędem — możesz ponowić.`)
-      else if (!cancelRef.current) toast.success(`Gotowe. Pobrano ${total} nowych faktur z KSeF`)
+    const list: ChunkState[] = splitIntoQuarters(dateFrom, dateTo).map(c => ({ ...c, status: 'waiting' as const }))
+    void startBulk(companyId, companyName, list)
+  }
+  const retryFailed = () => {
+    setBlocker(null)
+    resumeBulk()
+  }
+  /** „Zminimalizuj – pracuj dalej”: okno się chowa, postęp widać w małym wskaźniku na dole ekranu. */
+  const minimize = () => {
+    askNotificationPermission()
+    onOpenChange(false)
+    toast.info('Pobieranie z KSeF trwa dalej. Postęp widać na dole ekranu – możesz pracować w programie.')
+  }
+  // Firma bez połączenia z KSeF: okno „Połącz z KSeF”, po połączeniu pobieranie wznawia się samo
+  useEffect(() => {
+    if (!open || !ownJob?.noConnection) return
+    clearNoConnection()
+    ksefConnect.prompt(() => resumeBulk())
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, ownJob?.noConnection])
+  // Koniec importu (także gdy okno było zamknięte): odśwież listy i postęp pełnej treści
+  useEffect(() => {
+    const onDone = (e: Event) => {
+      if ((e as CustomEvent).detail?.companyId !== companyId) return
       onSynced?.()
       void loadXml(true)
-    } finally {
-      setBulkBusy(false)
-      setWaitInfo(null)
     }
-  }
-  const retryFailed = () =>
-    chunks && runBulk(chunks.map(c => (c.status === 'done' ? c : { ...c, status: 'waiting' as const, message: undefined })))
+    window.addEventListener(BULK_DONE_EVENT, onDone)
+    return () => window.removeEventListener(BULK_DONE_EVENT, onDone)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [companyId, onSynced])
   const doneCount = chunks?.filter(c => c.status === 'done').length ?? 0
   const [subjectType, setSubjectType] = useState('Both')
   const [loading, setLoading] = useState(false)
@@ -304,11 +299,7 @@ export function InvoiceImportModal({
 
   const handleSelectAll = (checked: boolean) => {
     if (checked && metadata) {
-      const newSelected = new Set(
-        metadata.invoices
-          .filter(inv => !inv.isAlreadyImported)
-          .map(inv => inv.ksefNumber)
-      )
+      const newSelected = new Set(metadata.invoices.filter(inv => !inv.isAlreadyImported).map(inv => inv.ksefNumber))
       setSelectedInvoices(newSelected)
     } else {
       setSelectedInvoices(new Set())
@@ -334,8 +325,8 @@ export function InvoiceImportModal({
     setLoading(true)
     try {
       // Pass full invoice objects, not just ksefNumbers
-      const selectedFull = metadata!.invoices.filter(inv =>
-        selectedInvoices.has(inv.ksefNumber) && !inv.isAlreadyImported
+      const selectedFull = metadata!.invoices.filter(
+        inv => selectedInvoices.has(inv.ksefNumber) && !inv.isAlreadyImported,
       )
       await onImport(selectedFull as any[])
       toast.success(`Zaimportowano ${selectedFull.length} faktur. Pełna treść z pozycjami pobiera się w tle.`)
@@ -351,7 +342,7 @@ export function InvoiceImportModal({
   }
 
   const formatCurrency = (amount: number) => {
-    return amount.toLocaleString('pl-PL', {
+    return amount.toLocaleString(APP_LOCALE, {
       minimumFractionDigits: 2,
       maximumFractionDigits: 2,
     })
@@ -359,326 +350,369 @@ export function InvoiceImportModal({
 
   const getSubjectTypeBadge = (subjectType: string) => {
     if (subjectType === 'Subject1') {
-      return <Badge variant="outline" className="bg-green-50">Sprzedaż</Badge>
+      return (
+        <Badge variant="outline" className="bg-green-50">
+          Sprzedaż
+        </Badge>
+      )
     }
-    return <Badge variant="outline" className="bg-blue-50">Zakupy</Badge>
+    return (
+      <Badge variant="outline" className="bg-blue-50">
+        Zakupy
+      </Badge>
+    )
   }
 
   return (
-    <Dialog open={open} onOpenChange={o => { if (!bulkBusy) onOpenChange(o) }}>
-      <DialogContent className="w-[95vw] max-w-[95vw] sm:max-w-5xl max-h-[90vh] overflow-y-auto overflow-x-hidden">
-        <DialogHeader>
-          <DialogTitle>Importuj faktury z KSeF</DialogTitle>
-          <DialogDescription>
-            Wybierz okres i typ faktur do importu z Krajowego Systemu e-Faktur
-          </DialogDescription>
-        </DialogHeader>
+    <>
+      {ksefConnect.dialog}
+      <Dialog open={open} onOpenChange={onOpenChange}>
+        <DialogContent className="w-[95vw] max-w-[95vw] sm:max-w-5xl max-h-[90vh] overflow-y-auto overflow-x-hidden">
+          <DialogHeader>
+            <DialogTitle>Importuj faktury z KSeF</DialogTitle>
+            <DialogDescription>Wybierz okres i typ faktur do importu z Krajowego Systemu e-Faktur</DialogDescription>
+          </DialogHeader>
 
-        <div className="min-w-0 space-y-6">
-          {needsSetup && companyId && (
-            <div className="space-y-4">
-              <div className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
-                <p className="font-medium">Najpierw połącz firmę z KSeF</p>
-                <ol className="mt-2 list-decimal space-y-1 pl-5">
-                  <li>
-                    Klient loguje się do{' '}
-                    <a href={KSEF_PORTAL_URL} target="_blank" rel="noreferrer" className="font-medium underline">
-                      Aplikacji Podatnika KSeF
-                    </a>{' '}
-                    i w „Tokeny → Generuj token” tworzy token firmy (przeglądanie i wystawianie faktur), a potem wkleja go w Integracje → KSeF.
-                    Szybciej: „Połącz z KSeF” w kreatorze KSeF (Profil Zaufany) – token powstanie sam.
-                  </li>
-                  <li>Potem kliknij poniżej „Sprawdź połączenie”. Po połączeniu możesz od razu pobrać faktury.</li>
-                </ol>
-                <Link href="/integrations/ksef" className="mt-2 inline-block font-medium underline">
-                  Pełna instrukcja ze zrzutami ekranu
-                </Link>
-              </div>
-              <KsefStatusCard
-                companyId={companyId}
-                onStatus={st => {
-                  setKsefStatus(st)
-                  if (st === 'connected' || st === 'permissions_granted') setBlocker(null)
-                }}
-              />
-            </div>
-          )}
-
-          {!needsSetup && (<>
-          {blocker && (
-            <div role="alert" className="flex gap-3 rounded-lg border border-red-300 bg-red-50 p-4 text-sm text-red-900 dark:border-red-900 dark:bg-red-950/40 dark:text-red-200">
-              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-              <div className="space-y-1">
-                <p className="font-medium">Nie można pobrać faktur z KSeF</p>
-                <p>{blocker}</p>
-                {/uprawnie/i.test(blocker) && (
-                  <a
-                    href="https://ap.ksef.mf.gov.pl/web/"
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-block font-medium underline"
-                  >
-                    Otwórz Aplikację Podatnika KSeF, aby nadać uprawnienia
-                  </a>
-                )}
-              </div>
-            </div>
-          )}
-
-          {/* Pełna treść faktur (pozycje) */}
-          {xml && xml.total > 0 && (
-            <div className="space-y-2 rounded-lg border border-border p-4 text-sm">
-              {xml.missing === 0 && !xml.running ? (
-                <p className="flex items-center gap-2">
-                  <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
-                  <span>
-                    Pełna treść z pozycjami: <strong>{xml.withXml}</strong> z {xml.total} faktur
-                    {xml.failed > 0 && <span className="text-amber-600"> · {xml.failed} KSeF nie oddał</span>}
-                  </span>
-                </p>
-              ) : (
-                <>
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="flex items-center gap-2">
-                      <Loader2 className="h-4 w-4 shrink-0 animate-spin" />
-                      Pobieram pełną treść faktur (pozycje): <strong>{xml.withXml}</strong> z {xml.total}
-                    </span>
-                    <span className="text-muted-foreground">zostało {xml.missing}</span>
-                  </div>
-                  <Progress value={(xml.withXml / Math.max(1, xml.total)) * 100} />
-                  <p className="text-xs text-muted-foreground">
-                    {xml.note ? `${xml.note}. ` : ''}Dzieje się samo w tle, możesz zamknąć to okno.
-                  </p>
-                </>
-              )}
-            </div>
-          )}
-
-          {/* Szybkie: od ostatnio pobranej */}
-          <div className="flex flex-col gap-3 rounded-lg border border-border p-4 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <p className="font-medium">Pobierz ostatnie</p>
-              <p className="text-sm text-muted-foreground">
-                Sprawdza, kiedy ostatnio pobrano sprzedaż i zakupy, i pobiera tylko nowe faktury. Dzieje się to też
-                automatycznie po wejściu w Panel klienta (najwyżej co 15 minut).
-              </p>
-            </div>
-            <Button onClick={handleRecent} disabled={recentBusy || bulkBusy || !companyId} className="shrink-0">
-              {recentBusy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-2 h-4 w-4" />}
-              Pobierz ostatnie
-            </Button>
-          </div>
-
-          {/* Okres / cała historia */}
-          <div className="space-y-4 rounded-lg border border-border p-4">
-            <div>
-              <p className="font-medium">Pobierz okres lub całą historię</p>
-              <p className="text-sm text-muted-foreground">
-                KSeF wydaje faktury za najwyżej 3 miesiące naraz. Dłuższy okres pobierzemy po kolei, w paczkach po 3 miesiące.
-              </p>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              <Button type="button" variant="outline" size="sm" onClick={setFromStart} disabled={bulkBusy}>
-                Od początku KSeF ({pl(KSEF_START)})
-              </Button>
-            </div>
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-              <div>
-                <label className="text-sm font-medium">Od</label>
-                <Input
-                  type="date"
-                  value={dateFrom}
-                  max={dateTo}
-                  onChange={(e) => setDateFrom(e.target.value)}
-                  className="mt-1"
-                  disabled={bulkBusy}
+          <div className="min-w-0 space-y-6">
+            {needsSetup && companyId && (
+              <div className="space-y-4">
+                <div className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
+                  <p className="font-medium">Najpierw połącz firmę z KSeF</p>
+                  <ol className="mt-2 list-decimal space-y-1 pl-5">
+                    <li>
+                      Klient loguje się do{' '}
+                      <a href={KSEF_PORTAL_URL} target="_blank" rel="noreferrer" className="font-medium underline">
+                        Aplikacji Podatnika KSeF
+                      </a>{' '}
+                      i w „Tokeny → Generuj token” tworzy token firmy (przeglądanie i wystawianie faktur), a potem
+                      wkleja go w Integracje → KSeF. Szybciej: „Połącz z KSeF” w kreatorze KSeF (Profil Zaufany) – token
+                      powstanie sam.
+                    </li>
+                    <li>Potem kliknij poniżej „Sprawdź połączenie”. Po połączeniu możesz od razu pobrać faktury.</li>
+                  </ol>
+                  <Link href="/integrations/ksef" className="mt-2 inline-block font-medium underline">
+                    Pełna instrukcja ze zrzutami ekranu
+                  </Link>
+                </div>
+                <KsefStatusCard
+                  companyId={companyId}
+                  onStatus={st => {
+                    setKsefStatus(st)
+                    if (st === 'connected' || st === 'permissions_granted') setBlocker(null)
+                  }}
                 />
               </div>
-              <div>
-                <label className="text-sm font-medium">Do</label>
-                <Input
-                  type="date"
-                  value={dateTo}
-                  max={today()}
-                  onChange={(e) => setDateTo(e.target.value)}
-                  className="mt-1"
-                  disabled={bulkBusy}
-                />
-              </div>
-              <div>
-                <label className="text-sm font-medium">Typ faktur (podgląd)</label>
-                <Select value={subjectType} onValueChange={setSubjectType}>
-                  <SelectTrigger className="mt-1">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="Subject1">Sprzedaż</SelectItem>
-                    <SelectItem value="Subject2">Zakupy</SelectItem>
-                    <SelectItem value="Both">Oba</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-              <Button
-                variant="outline"
-                onClick={handleFetchMetadata}
-                disabled={fetching || bulkBusy || rangeTooLong}
-                title={rangeTooLong ? 'Podgląd działa dla okresu do 3 miesięcy' : undefined}
-              >
-                {fetching && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                {fetching ? 'Pobieranie...' : 'Podejrzyj i wybierz faktury'}
-              </Button>
-              {bulkBusy ? (
-                <Button variant="secondary" onClick={() => { cancelRef.current = true }}>
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                  Zatrzymaj
-                </Button>
-              ) : (
-                <Button onClick={() => runBulk()} disabled={!companyId || fetching}>
-                  <History className="mr-2 h-4 w-4" />
-                  Pobierz wszystko z okresu
-                </Button>
-              )}
-            </div>
-            {rangeTooLong && (
-              <p className="text-xs text-muted-foreground">
-                Okres dłuższy niż 3 miesiące: użyj „Pobierz wszystko z okresu” (sprzedaż i zakupy, wszystkie faktury).
-              </p>
             )}
 
-            {chunks && (
-              <div className="space-y-2">
-                <div className="flex items-center justify-between text-sm">
-                  <span>
-                    Postęp: {doneCount} z {chunks.length} okresów · nowych faktur:{' '}
-                    <strong>{chunks.reduce((s, c) => s + (c.created ?? 0), 0)}</strong>
-                  </span>
-                  {!bulkBusy && chunks.some(c => c.status === 'error') && (
-                    <Button size="sm" variant="outline" onClick={retryFailed}>
-                      Ponów nieudane
+            {!needsSetup && (
+              <>
+                {blocker && (
+                  <div
+                    role="alert"
+                    className="flex gap-3 rounded-lg border border-red-300 bg-red-50 p-4 text-sm text-red-900 dark:border-red-900 dark:bg-red-950/40 dark:text-red-200"
+                  >
+                    <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                    <div className="space-y-1">
+                      <p className="font-medium">Nie można pobrać faktur z KSeF</p>
+                      <p>{blocker}</p>
+                      {/uprawnie/i.test(blocker) && (
+                        <a
+                          href="https://ap.ksef.mf.gov.pl/web/"
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-block font-medium underline"
+                        >
+                          Otwórz Aplikację Podatnika KSeF, aby nadać uprawnienia
+                        </a>
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                {/* Pełna treść faktur (pozycje) */}
+                {xml && xml.total > 0 && (
+                  <div className="space-y-2 rounded-lg border border-border p-4 text-sm">
+                    {xml.missing === 0 && !xml.running ? (
+                      <p className="flex items-center gap-2">
+                        <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-700 dark:text-emerald-400" />
+                        <span>
+                          Pełna treść z pozycjami: <strong>{xml.withXml}</strong> z {xml.total} faktur
+                          {xml.failed > 0 && (
+                            <span className="text-amber-700 dark:text-amber-400"> · {xml.failed} KSeF nie oddał</span>
+                          )}
+                        </span>
+                      </p>
+                    ) : (
+                      <>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="flex items-center gap-2">
+                            <Loader2 className="h-4 w-4 shrink-0 animate-spin" />
+                            Pobieram pełną treść faktur (pozycje): <strong>{xml.withXml}</strong> z {xml.total}
+                          </span>
+                          <span className="text-muted-foreground">zostało {xml.missing}</span>
+                        </div>
+                        <Progress value={(xml.withXml / Math.max(1, xml.total)) * 100} />
+                        <p className="text-xs text-muted-foreground">
+                          {xml.note ? `${xml.note}. ` : ''}Dzieje się samo w tle, możesz zamknąć to okno.
+                        </p>
+                      </>
+                    )}
+                  </div>
+                )}
+
+                {/* Szybkie: od ostatnio pobranej */}
+                <div className="flex flex-col gap-3 rounded-lg border border-border p-4 sm:flex-row sm:items-center sm:justify-between">
+                  <div>
+                    <p className="font-medium">Pobierz ostatnie</p>
+                    <p className="text-sm text-muted-foreground">
+                      Sprawdza, kiedy ostatnio pobrano sprzedaż i zakupy, i pobiera tylko nowe faktury. Dzieje się to
+                      też automatycznie po wejściu w Panel klienta (najwyżej co 15 minut).
+                    </p>
+                  </div>
+                  <Button onClick={handleRecent} disabled={recentBusy || bulkBusy || !companyId} className="shrink-0">
+                    {recentBusy ? (
+                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    ) : (
+                      <RefreshCw className="mr-2 h-4 w-4" />
+                    )}
+                    Pobierz ostatnie
+                  </Button>
+                </div>
+
+                {/* Okres / cała historia */}
+                <div className="space-y-4 rounded-lg border border-border p-4">
+                  <div>
+                    <p className="font-medium">Pobierz okres lub całą historię</p>
+                    <p className="text-sm text-muted-foreground">
+                      KSeF wydaje faktury za najwyżej 3 miesiące naraz. Dłuższy okres pobierzemy po kolei, w paczkach po
+                      3 miesiące.
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <Button type="button" variant="outline" size="sm" onClick={setFromStart} disabled={bulkBusy}>
+                      Od początku KSeF ({pl(KSEF_START)})
                     </Button>
+                  </div>
+                  <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+                    <div>
+                      <label className="text-sm font-medium">Od</label>
+                      <Input
+                        type="date"
+                        value={dateFrom}
+                        max={dateTo}
+                        onChange={e => setDateFrom(e.target.value)}
+                        className="mt-1"
+                        disabled={bulkBusy}
+                      />
+                    </div>
+                    <div>
+                      <label className="text-sm font-medium">Do</label>
+                      <Input
+                        type="date"
+                        value={dateTo}
+                        max={today()}
+                        onChange={e => setDateTo(e.target.value)}
+                        className="mt-1"
+                        disabled={bulkBusy}
+                      />
+                    </div>
+                    <div>
+                      <label className="text-sm font-medium">Typ faktur (podgląd)</label>
+                      <Select value={subjectType} onValueChange={setSubjectType}>
+                        <SelectTrigger className="mt-1">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="Subject1">Sprzedaż</SelectItem>
+                          <SelectItem value="Subject2">Zakupy</SelectItem>
+                          <SelectItem value="Both">Oba</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    <Button
+                      variant="outline"
+                      onClick={handleFetchMetadata}
+                      disabled={fetching || bulkBusy || rangeTooLong}
+                      title={rangeTooLong ? 'Podgląd działa dla okresu do 3 miesięcy' : undefined}
+                    >
+                      {fetching && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                      {fetching ? 'Pobieranie...' : 'Podejrzyj i wybierz faktury'}
+                    </Button>
+                    {bulkBusy ? (
+                      <Button variant="secondary" onClick={cancelBulk}>
+                        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                        Zatrzymaj
+                      </Button>
+                    ) : (
+                      <Button
+                        onClick={runBulk}
+                        disabled={!companyId || fetching || otherBusy}
+                        title={otherBusy ? 'Trwa pobieranie z KSeF dla innej firmy' : undefined}
+                      >
+                        <History className="mr-2 h-4 w-4" />
+                        Pobierz wszystko z okresu
+                      </Button>
+                    )}
+                  </div>
+                  {rangeTooLong && (
+                    <p className="text-xs text-muted-foreground">
+                      Okres dłuższy niż 3 miesiące: użyj „Pobierz wszystko z okresu” (sprzedaż i zakupy, wszystkie
+                      faktury).
+                    </p>
+                  )}
+
+                  {otherBusy && job && (
+                    <p className="text-xs text-amber-700 dark:text-amber-400">
+                      Trwa pobieranie z KSeF dla firmy {job.companyName || 'wybranej wcześniej'}. Nowy import zaczniesz
+                      po jego zakończeniu.
+                    </p>
+                  )}
+                  {bulkBusy && (
+                    <div className="flex flex-col gap-2 rounded-md border border-emerald-300 bg-emerald-50 p-3 text-sm text-emerald-900 sm:flex-row sm:items-center sm:justify-between dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-200">
+                      <span>Pobieranie może potrwać kilkanaście minut. Nie musisz czekać przy tym oknie.</span>
+                      <Button size="sm" variant="outline" className="shrink-0 bg-background" onClick={minimize}>
+                        <Minimize2 className="mr-2 h-4 w-4" />
+                        Zminimalizuj – pracuj dalej
+                      </Button>
+                    </div>
+                  )}
+                  {chunks && (
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between text-sm">
+                        <span>
+                          Postęp: {doneCount} z {chunks.length} okresów · nowych faktur:{' '}
+                          <strong>{chunks.reduce((s, c) => s + (c.created ?? 0), 0)}</strong>
+                        </span>
+                        {!bulkBusy && (chunks.some(c => c.status === 'error') || pendingCount(ownJob) > 0) && (
+                          <Button size="sm" variant="outline" onClick={retryFailed}>
+                            {pendingCount(ownJob) > 0 ? 'Wznów pobieranie' : 'Ponów nieudane'}
+                          </Button>
+                        )}
+                      </div>
+                      <Progress value={(doneCount / chunks.length) * 100} />
+                      {waitInfo && <p className="text-xs text-amber-700 dark:text-amber-400">{waitInfo}</p>}
+                      <ul className="max-h-40 space-y-1 overflow-y-auto text-xs">
+                        {chunks.map(c => (
+                          <li key={c.from} className="flex items-center gap-2">
+                            {c.status === 'done' && (
+                              <CheckCircle2 className="h-3.5 w-3.5 text-emerald-700 dark:text-emerald-400" />
+                            )}
+                            {c.status === 'running' && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                            {c.status === 'error' && <AlertTriangle className="h-3.5 w-3.5 text-red-600" />}
+                            {c.status === 'waiting' && <span className="h-3.5 w-3.5 rounded-full border" />}
+                            <span className="tabular-nums">
+                              {pl(c.from)} – {pl(c.to)}
+                            </span>
+                            {c.status === 'done' && (
+                              <span className="text-muted-foreground">
+                                w KSeF {c.fetched}, nowych {c.created}
+                              </span>
+                            )}
+                            {c.message && <span className="text-red-600">{c.message}</span>}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
                   )}
                 </div>
-                <Progress value={(doneCount / chunks.length) * 100} />
-                {waitInfo && <p className="text-xs text-amber-600">{waitInfo}</p>}
-                <ul className="max-h-40 space-y-1 overflow-y-auto text-xs">
-                  {chunks.map(c => (
-                    <li key={c.from} className="flex items-center gap-2">
-                      {c.status === 'done' && <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />}
-                      {c.status === 'running' && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                      {c.status === 'error' && <AlertTriangle className="h-3.5 w-3.5 text-red-600" />}
-                      {c.status === 'waiting' && <span className="h-3.5 w-3.5 rounded-full border" />}
-                      <span className="tabular-nums">{pl(c.from)} – {pl(c.to)}</span>
-                      {c.status === 'done' && (
-                        <span className="text-muted-foreground">w KSeF {c.fetched}, nowych {c.created}</span>
-                      )}
-                      {c.message && <span className="text-red-600">{c.message}</span>}
-                    </li>
-                  ))}
-                </ul>
-              </div>
+
+                {/* Results Section */}
+                {metadata && (
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between">
+                      <p className="text-sm text-muted-foreground">
+                        Znaleziono <strong>{metadata.invoices.length}</strong> faktur
+                        {metadata.invoices.some(inv => inv.isAlreadyImported) && (
+                          <span className="ml-2">
+                            ({metadata.invoices.filter(inv => inv.isAlreadyImported).length} już zaimportowanych)
+                          </span>
+                        )}
+                      </p>
+                      <label
+                        htmlFor="ksef-import-select-all"
+                        className="flex shrink-0 cursor-pointer select-none items-center gap-2 text-sm font-medium"
+                      >
+                        Zaznacz wszystkie
+                        <Checkbox
+                          id="ksef-import-select-all"
+                          checked={
+                            selectedInvoices.size > 0 &&
+                            selectedInvoices.size === metadata.invoices.filter(inv => !inv.isAlreadyImported).length
+                          }
+                          onCheckedChange={v => handleSelectAll(v === true)}
+                          disabled={metadata.invoices.every(inv => inv.isAlreadyImported)}
+                        />
+                      </label>
+                    </div>
+
+                    <div className="max-h-[50vh] overflow-y-auto overflow-x-hidden rounded-lg border border-border">
+                      <Table className="table-fixed">
+                        <TableHeader className="sticky top-0">
+                          <TableRow className="bg-muted/50">
+                            <TableHead className="w-10"></TableHead>
+                            <TableHead className="w-[26%]">Nr faktury</TableHead>
+                            <TableHead className="w-28">Data</TableHead>
+                            <TableHead>Sprzedawca</TableHead>
+                            <TableHead className="w-32 text-right">Brutto</TableHead>
+                            <TableHead className="w-24">Typ</TableHead>
+                          </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                          {metadata.invoices.map(invoice => (
+                            <TableRow
+                              key={invoice.ksefNumber}
+                              className={invoice.isAlreadyImported ? 'opacity-50' : ''}
+                            >
+                              <TableCell>
+                                <Checkbox
+                                  checked={selectedInvoices.has(invoice.ksefNumber)}
+                                  onCheckedChange={checked => handleSelectOne(invoice.ksefNumber, checked as boolean)}
+                                  disabled={invoice.isAlreadyImported}
+                                />
+                              </TableCell>
+                              <TableCell className="truncate font-medium" title={invoice.invoiceNumber}>
+                                {invoice.invoiceNumber}
+                                {invoice.isAlreadyImported && (
+                                  <Badge variant="secondary" className="ml-2 text-xs">
+                                    Zaimportowana
+                                  </Badge>
+                                )}
+                              </TableCell>
+                              <TableCell>{new Date(invoice.issueDate).toLocaleDateString(APP_LOCALE)}</TableCell>
+                              <TableCell className="text-sm">
+                                <div className="truncate" title={invoice.sellerName}>
+                                  {invoice.sellerName}
+                                </div>
+                              </TableCell>
+                              <TableCell className="whitespace-nowrap text-right tabular-nums">
+                                {formatCurrency(invoice.grossAmount)} zł
+                              </TableCell>
+                              <TableCell>{getSubjectTypeBadge(invoice.subject_type)}</TableCell>
+                            </TableRow>
+                          ))}
+                        </TableBody>
+                      </Table>
+                    </div>
+                  </div>
+                )}
+              </>
             )}
           </div>
 
-          {/* Results Section */}
-          {metadata && (
-            <div className="space-y-3">
-              <div className="flex items-center justify-between">
-                <p className="text-sm text-muted-foreground">
-                  Znaleziono <strong>{metadata.invoices.length}</strong> faktur
-                  {metadata.invoices.some(inv => inv.isAlreadyImported) && (
-                    <span className="ml-2">
-                      ({metadata.invoices.filter(inv => inv.isAlreadyImported).length} już zaimportowanych)
-                    </span>
-                  )}
-                </p>
-                <label
-                  htmlFor="ksef-import-select-all"
-                  className="flex shrink-0 cursor-pointer select-none items-center gap-2 text-sm font-medium"
-                >
-                  Zaznacz wszystkie
-                  <Checkbox
-                    id="ksef-import-select-all"
-                    checked={
-                      selectedInvoices.size > 0 &&
-                      selectedInvoices.size === metadata.invoices.filter(inv => !inv.isAlreadyImported).length
-                    }
-                    onCheckedChange={v => handleSelectAll(v === true)}
-                    disabled={metadata.invoices.every(inv => inv.isAlreadyImported)}
-                  />
-                </label>
-              </div>
-
-              <div className="max-h-[50vh] overflow-y-auto overflow-x-hidden rounded-lg border border-border">
-                <Table className="table-fixed">
-                  <TableHeader className="sticky top-0">
-                    <TableRow className="bg-muted/50">
-                      <TableHead className="w-10"></TableHead>
-                      <TableHead className="w-[26%]">Nr faktury</TableHead>
-                      <TableHead className="w-28">Data</TableHead>
-                      <TableHead>Sprzedawca</TableHead>
-                      <TableHead className="w-32 text-right">Brutto</TableHead>
-                      <TableHead className="w-24">Typ</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {metadata.invoices.map((invoice) => (
-                      <TableRow
-                        key={invoice.ksefNumber}
-                        className={invoice.isAlreadyImported ? 'opacity-50' : ''}
-                      >
-                        <TableCell>
-                          <Checkbox
-                            checked={selectedInvoices.has(invoice.ksefNumber)}
-                            onCheckedChange={(checked) =>
-                              handleSelectOne(invoice.ksefNumber, checked as boolean)
-                            }
-                            disabled={invoice.isAlreadyImported}
-                          />
-                        </TableCell>
-                        <TableCell className="truncate font-medium" title={invoice.invoiceNumber}>
-                          {invoice.invoiceNumber}
-                          {invoice.isAlreadyImported && (
-                            <Badge variant="secondary" className="ml-2 text-xs">
-                              Zaimportowana
-                            </Badge>
-                          )}
-                        </TableCell>
-                        <TableCell>
-                          {new Date(invoice.issueDate).toLocaleDateString('pl-PL')}
-                        </TableCell>
-                        <TableCell className="text-sm">
-                          <div className="truncate" title={invoice.sellerName}>{invoice.sellerName}</div>
-                        </TableCell>
-                        <TableCell className="whitespace-nowrap text-right tabular-nums">
-                          {formatCurrency(invoice.grossAmount)} zł
-                        </TableCell>
-                        <TableCell>{getSubjectTypeBadge(invoice.subject_type)}</TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </div>
-            </div>
-          )}
-          </>)}
-        </div>
-
-        <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={bulkBusy}>
-            Zamknij
-          </Button>
-          <Button
-            onClick={handleImport}
-            disabled={loading || !metadata || selectedInvoices.size === 0}
-          >
-            {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-            Importuj {selectedInvoices.size > 0 && `(${selectedInvoices.size})`}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => (bulkBusy ? minimize() : onOpenChange(false))}>
+              {bulkBusy ? 'Zminimalizuj' : 'Zamknij'}
+            </Button>
+            <Button onClick={handleImport} disabled={loading || !metadata || selectedInvoices.size === 0}>
+              {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              Importuj {selectedInvoices.size > 0 && `(${selectedInvoices.size})`}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
   )
 }

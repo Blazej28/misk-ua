@@ -27,7 +27,10 @@ export type FopGroup = 1 | 2 | 3 | 4
 export interface FopGroupRules {
   group: FopGroup
   /** Єдиний податок: kwota miesięczna (grupy 1–2) albo stawka od przychodu (grupa 3) */
-  singleTax: { kind: 'max_monthly_uah'; value: number } | { kind: 'rate'; value: number; vatPayerValue: number } | { kind: 'per_hectare' }
+  singleTax:
+    | { kind: 'max_monthly_uah'; value: number }
+    | { kind: 'rate'; value: number; vatPayerValue: number }
+    | { kind: 'per_hectare' }
   /** Військовий збір */
   militaryLevy: { kind: 'monthly_uah'; value: number } | { kind: 'rate'; value: number }
   /** Roczny limit przychodu (грн); null = brak limitu w tej formie */
@@ -35,10 +38,30 @@ export interface FopGroupRules {
 }
 
 export const FOP_GROUPS_2026: Record<FopGroup, FopGroupRules> = {
-  1: { group: 1, singleTax: { kind: 'max_monthly_uah', value: 332.8 }, militaryLevy: { kind: 'monthly_uah', value: 864.7 }, incomeLimitUah: 1_440_000 },
-  2: { group: 2, singleTax: { kind: 'max_monthly_uah', value: 1729.4 }, militaryLevy: { kind: 'monthly_uah', value: 864.7 }, incomeLimitUah: 7_210_000 },
-  3: { group: 3, singleTax: { kind: 'rate', value: 0.05, vatPayerValue: 0.03 }, militaryLevy: { kind: 'rate', value: 0.01 }, incomeLimitUah: 10_090_000 },
-  4: { group: 4, singleTax: { kind: 'per_hectare' }, militaryLevy: { kind: 'monthly_uah', value: 864.7 }, incomeLimitUah: null },
+  1: {
+    group: 1,
+    singleTax: { kind: 'max_monthly_uah', value: 332.8 },
+    militaryLevy: { kind: 'monthly_uah', value: 864.7 },
+    incomeLimitUah: 1_440_000,
+  },
+  2: {
+    group: 2,
+    singleTax: { kind: 'max_monthly_uah', value: 1729.4 },
+    militaryLevy: { kind: 'monthly_uah', value: 864.7 },
+    incomeLimitUah: 7_210_000,
+  },
+  3: {
+    group: 3,
+    singleTax: { kind: 'rate', value: 0.05, vatPayerValue: 0.03 },
+    militaryLevy: { kind: 'rate', value: 0.01 },
+    incomeLimitUah: 10_090_000,
+  },
+  4: {
+    group: 4,
+    singleTax: { kind: 'per_hectare' },
+    militaryLevy: { kind: 'monthly_uah', value: 864.7 },
+    incomeLimitUah: null,
+  },
 }
 
 /**

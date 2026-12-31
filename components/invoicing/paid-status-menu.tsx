@@ -60,12 +60,12 @@ export function PaidStatusMenu({
         <DropdownMenuLabel className="text-xs text-muted-foreground">{T.menuTitle}</DropdownMenuLabel>
         <DropdownMenuSeparator />
         <DropdownMenuItem disabled={isPaid} onSelect={() => onSetPaid(true)}>
-          <CheckCircle2 className="mr-2 h-4 w-4 text-emerald-600" />
+          <CheckCircle2 className="mr-2 h-4 w-4 text-emerald-700 dark:text-emerald-400" />
           {T.markPaid}
           {isPaid && <Check className="ml-auto h-4 w-4" aria-label={T.current} />}
         </DropdownMenuItem>
         <DropdownMenuItem disabled={isUnpaid} onSelect={() => onSetPaid(false)}>
-          <Clock className="mr-2 h-4 w-4 text-amber-600" />
+          <Clock className="mr-2 h-4 w-4 text-amber-700 dark:text-amber-400" />
           <span className="flex flex-col">
             {T.markUnpaid}
             {status === 'partial' && <span className="text-[11px] text-muted-foreground">{T.removesPartial}</span>}

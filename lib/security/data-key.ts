@@ -36,7 +36,11 @@ function derive(label: string, secret: string): Buffer {
 }
 
 /** Klucz do zapisu (pierwszy z łańcucha). */
-export function writeKey(label: string, legacy: readonly string[], missing = 'Brak sekretu serwera do szyfrowania'): Buffer {
+export function writeKey(
+  label: string,
+  legacy: readonly string[],
+  missing = 'Brak sekretu serwera do szyfrowania',
+): Buffer {
   const [first] = secretChain(legacy)
   if (!first) throw new Error(missing)
   return derive(label, first)

@@ -41,7 +41,9 @@ export function desiredIssues(
   for (const m of ins) {
     const inv = invoices.get(m.ksef_invoice_id)
     if (!inv) continue
-    const a = inv.cost_split ? allocations.get(`${m.ksef_invoice_id}:${m.line_no}`) : { project_id: inv.project_id, to_stock: inv.to_stock }
+    const a = inv.cost_split
+      ? allocations.get(`${m.ksef_invoice_id}:${m.line_no}`)
+      : { project_id: inv.project_id, to_stock: inv.to_stock }
     if (a?.project_id && !a.to_stock) out.push({ ...m, project_id: a.project_id })
   }
   return out

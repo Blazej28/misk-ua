@@ -1,8 +1,17 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { errorJson, guardCompanyTires, readBody } from '@/lib/przechowalnia/api'
-import { db, listAppointments, overlaps } from '@/lib/przechowalnia/server'
-import { APPOINTMENT_KINDS, isUuid, localToUtc, normPlate, num, str, type AppointmentKind } from '@/lib/przechowalnia/core'
+import { db, listAppointments, overlaps, ownedId } from '@/lib/przechowalnia/server'
+import {
+  APPOINTMENT_KINDS,
+  isUuid,
+  localToUtc,
+  normPlate,
+  num,
+  str,
+  type AppointmentKind,
+} from '@/lib/przechowalnia/core'
 import { T } from '@/lib/przechowalnia/texts'
+import { safeErrorText } from '@/lib/security/safe-error'
 
 export const dynamic = 'force-dynamic'
 
@@ -31,12 +40,17 @@ export async function POST(request: NextRequest) {
   if (!startsAt) return errorJson(T.err.badDate)
   const duration = Math.min(480, Math.max(5, Math.round(num(body.duration_min) ?? 30)))
   if (body.force !== true && (await overlaps(companyId!, startsAt, duration))) return errorJson(T.err.slotTaken, 409)
+  // Klient i komplet tylko z tej firmy (audyt C-1)
+  const customerId = await ownedId('tire_customers', companyId!, body.customer_id)
+  const setId = await ownedId('tire_sets', companyId!, body.set_id)
+  if ((isUuid(body.customer_id) && !customerId) || (isUuid(body.set_id) && !setId))
+    return errorJson(T.err.notFound, 404)
   const { data, error } = await db()
     .from('tire_appointments')
     .insert({
       company_id: companyId,
-      customer_id: isUuid(body.customer_id) ? body.customer_id : null,
-      set_id: isUuid(body.set_id) ? body.set_id : null,
+      customer_id: customerId,
+      set_id: setId,
       plate: normPlate(body.plate) || null,
       contact_name: str(body.contact_name, 200),
       contact_phone: str(body.contact_phone, 40),

@@ -1,3 +1,4 @@
+import { apiError } from '@/lib/http/api-errors'
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { guardCompany } from '@/lib/invoicing/api-guard'
@@ -18,7 +19,7 @@ async function load(id: string) {
 export async function GET(_request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
   const offer = await load(id)
-  if (!offer) return NextResponse.json({ error: 'Nie znaleziono oferty' }, { status: 404 })
+  if (!offer) return apiError(404, 'offer_not_found')
   const g = await guardCompany(offer.company_id, undefined, 'invoices', docModule(offer.doc_kind as DocKind))
   if (g.error) return g.error
   const supabase = createServiceRoleClient()
@@ -33,8 +34,8 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
 export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
   const offer = await load(id)
-  if (!offer) return NextResponse.json({ error: 'Nie znaleziono oferty' }, { status: 404 })
-  const g = await guardCompany(offer.company_id, 'invoices', undefined, docModule(offer.doc_kind as DocKind))
+  if (!offer) return apiError(404, 'offer_not_found')
+  const g = await guardCompany(offer.company_id, 'invoices', undefined, docModule(offer.doc_kind as DocKind), true)
   if (g.error) return g.error
   const body = (await request.json().catch(() => ({}))) as Record<string, unknown>
   const fields = offerFieldsFromBody(body)
@@ -43,8 +44,12 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   if (projectErr) return NextResponse.json({ error: projectErr }, { status: 400 })
   const supabase = createServiceRoleClient()
   if (typeof body.invoice_id === 'string' && body.invoice_id) {
-    const { data: inv } = await supabase.from('sales_invoices').select('company_id').eq('id', body.invoice_id).maybeSingle()
-    if (!inv || inv.company_id !== offer.company_id) return NextResponse.json({ error: 'Nie znaleziono faktury' }, { status: 400 })
+    const { data: inv } = await supabase
+      .from('sales_invoices')
+      .select('company_id')
+      .eq('id', body.invoice_id)
+      .maybeSingle()
+    if (!inv || inv.company_id !== offer.company_id) return apiError(400, 'invoice_not_found')
     fields.invoice_id = body.invoice_id
     // Видаткова накладна zachowuje swój status, oferta staje się zaakceptowana
     if ((offer as { doc_kind?: string }).doc_kind !== 'delivery') fields.status = 'accepted'
@@ -64,8 +69,8 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
 export async function DELETE(_request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
   const offer = await load(id)
-  if (!offer) return NextResponse.json({ error: 'Nie znaleziono oferty' }, { status: 404 })
-  const g = await guardCompany(offer.company_id, 'invoices', undefined, docModule(offer.doc_kind as DocKind))
+  if (!offer) return apiError(404, 'offer_not_found')
+  const g = await guardCompany(offer.company_id, 'invoices', undefined, docModule(offer.doc_kind as DocKind), true)
   if (g.error) return g.error
   const supabase = createServiceRoleClient()
   const { error } = await supabase.from('sales_offers').delete().eq('id', id)

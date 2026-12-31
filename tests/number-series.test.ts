@@ -1,8 +1,14 @@
 import { describe, it, expect } from 'vitest'
 import { detectAllSeries, detectNumbering, patternOfNumber } from '@/lib/invoicing/ksef-numbering'
-import { counterKey, looksLikeCorrectionPattern, seriesKeyOf } from '@/lib/invoicing/number-series'
+import {
+  counterKey,
+  looksLikeCorrectionPattern,
+  looksLikeSplitPaymentPattern,
+  seriesForSplitPayment,
+  seriesKeyOf,
+} from '@/lib/invoicing/number-series'
 
-// Historia jak w Dopieszczanie Wnętrz: FMPP (główna), …/MM/RRRR (bez MPP), OBE (odwrotne obciążenie), FKK (korekty)
+// Historia jak w Malowanie Wnętrz: FMPP (główna), …/MM/RRRR (bez MPP), OBE (odwrotne obciążenie), FKK (korekty)
 const rows = [
   ...Array.from({ length: 12 }, (_, i) => ({ invoice_number: `FMPP/${85 + i}/10/2026`, issue_date: '2026-10-30' })),
   { invoice_number: 'FMPP/75/09/2026', issue_date: '2026-09-08' },
@@ -19,7 +25,12 @@ const rows = [
 describe('serie numeracji z historii KSeF', () => {
   it('wykrywa wszystkie serie, główna pierwsza', () => {
     const all = detectAllSeries(rows)
-    expect(all.map(s => s.pattern)).toEqual(['FMPP/{NR}/{MM}/{RRRR}', 'OBE/{NR2}/{MM}/{RRRR}', 'FKK/{NR2}/{MM}/{RRRR}', '{NR2}/{MM}/{RRRR}'])
+    expect(all.map(s => s.pattern)).toEqual([
+      'FMPP/{NR}/{MM}/{RRRR}',
+      'OBE/{NR2}/{MM}/{RRRR}',
+      'FKK/{NR2}/{MM}/{RRRR}',
+      '{NR2}/{MM}/{RRRR}',
+    ])
     expect(all[0]).toMatchObject({ reset: 'yearly', last_full_number: 'FMPP/96/10/2026' })
     expect(all[1]).toMatchObject({ reset: 'yearly', last_full_number: 'OBE/05/10/2026', last_number: 5 })
     expect(detectNumbering(rows)?.pattern).toBe('FMPP/{NR}/{MM}/{RRRR}')
@@ -37,5 +48,35 @@ describe('serie numeracji z historii KSeF', () => {
     expect(looksLikeCorrectionPattern('KOR/{NR}/{MM}/{RRRR}')).toBe(true)
     expect(looksLikeCorrectionPattern('FMPP/{NR}/{MM}/{RRRR}')).toBe(false)
     expect(looksLikeCorrectionPattern('{NR2}/{MM}/{RRRR}')).toBe(false)
+  })
+})
+
+describe('seria FMPP tylko z mechanizmem podzielonej płatności', () => {
+  const series = [
+    { pattern: 'FMPP/{NR}/{MM}/{RRRR}', main: true },
+    { pattern: 'OBE/{NR2}/{MM}/{RRRR}', main: false },
+    { pattern: '{NR2}/{MM}/{RRRR}', main: false },
+  ]
+  const pick = (pref: string | null, mpp: boolean) => seriesForSplitPayment(series, pref, mpp)?.pattern
+  it('rozpoznaje serię MPP', () => {
+    expect(looksLikeSplitPaymentPattern('FMPP/{NR}/{MM}/{RRRR}')).toBe(true)
+    expect(looksLikeSplitPaymentPattern('MPP/{NR}/{RRRR}')).toBe(true)
+    expect(looksLikeSplitPaymentPattern('{NR2}/{MM}/{RRRR}')).toBe(false)
+    expect(looksLikeSplitPaymentPattern('OBE/{NR2}/{MM}/{RRRR}')).toBe(false)
+  })
+  it('bez MPP zwykła seria, nawet gdy główna i ostatnia faktura nabywcy to FMPP', () => {
+    expect(pick(null, false)).toBe('{NR2}/{MM}/{RRRR}')
+    expect(pick('FMPP/{NR}/{MM}/{RRRR}', false)).toBe('{NR2}/{MM}/{RRRR}')
+    expect(pick('OBE/{NR}/{MM}/{RRRR}', false)).toBe('OBE/{NR2}/{MM}/{RRRR}')
+  })
+  it('z MPP seria FMPP', () => {
+    expect(pick(null, true)).toBe('FMPP/{NR}/{MM}/{RRRR}')
+    expect(pick('{NR2}/{MM}/{RRRR}', true)).toBe('FMPP/{NR}/{MM}/{RRRR}')
+  })
+  it('firma bez serii MPP albo tylko z FMPP: bez zmian', () => {
+    const plainOnly = [{ pattern: '{NR}/{MM}/{RRRR}', main: true }]
+    expect(seriesForSplitPayment(plainOnly, null, true)?.pattern).toBe('{NR}/{MM}/{RRRR}')
+    const mppOnly = [{ pattern: 'FMPP/{NR}/{MM}/{RRRR}', main: true }]
+    expect(seriesForSplitPayment(mppOnly, null, false)?.pattern).toBe('FMPP/{NR}/{MM}/{RRRR}')
   })
 })

@@ -13,6 +13,7 @@ async function guard(id: string, companyId: string | null) {
   if (g.error) return g
   if (g.access.role !== 'owner') return { error: mailErrorResponse(new MailError(MT.errShareOwner, 403)) }
   if (g.account.is_private) return { error: mailErrorResponse(new MailError(MT.errSharePrivate, 400)) }
+  // Skrzynkę udostępnia jej właściciel (własne konto pocztowe, nie dane firmy) – także osoba z rolą podglądu
   const ca = await requireCompanyAccess(companyId, { write: false })
   if (ca.error) return ca
   return { ...g, companyId: companyId! }
@@ -37,10 +38,15 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
   const g = await guard(id, typeof b.companyId === 'string' ? b.companyId : null)
   if (g.error) return g.error
   try {
-    const ids = Array.isArray(b.userIds) ? b.userIds.filter((x): x is string => typeof x === 'string').slice(0, 100) : []
+    const ids = Array.isArray(b.userIds)
+      ? b.userIds.filter((x): x is string => typeof x === 'string').slice(0, 100)
+      : []
     await setMailMembers(g.user.id, id, g.companyId, ids)
     const account = await publicForAccess(g.user.id, await getMailAccess(g.user.id, id))
-    return NextResponse.json({ ok: true, account, people: await mailShareCandidates(g.user.id, id, g.companyId) }, noStore)
+    return NextResponse.json(
+      { ok: true, account, people: await mailShareCandidates(g.user.id, id, g.companyId) },
+      noStore,
+    )
   } catch (e) {
     return mailErrorResponse(e)
   }

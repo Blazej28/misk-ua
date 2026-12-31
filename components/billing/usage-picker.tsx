@@ -23,7 +23,9 @@ export function UsagePicker({
   excludeCompanyId?: string
 }) {
   const { userCompanies } = useApp()
-  const companies = [...userCompanies].filter(c => c.id !== excludeCompanyId).sort((a, b) => a.name.localeCompare(b.name, 'pl'))
+  const companies = [...userCompanies]
+    .filter(c => c.id !== excludeCompanyId)
+    .sort((a, b) => a.name.localeCompare(b.name, 'pl'))
   return (
     <div className="space-y-3 rounded-lg border p-3">
       <div className="space-y-1.5">
@@ -31,10 +33,13 @@ export function UsagePicker({
         <Select
           value={companyId ?? NONE}
           onValueChange={v =>
-            onChange({ companyId: v === NONE ? null : v, items: v === NONE ? [] : items.length ? items : USAGE_OPTIONS.map(o => o.key) })
+            onChange({
+              companyId: v === NONE ? null : v,
+              items: v === NONE ? [] : items.length ? items : USAGE_OPTIONS.map(o => o.key),
+            })
           }
         >
-          <SelectTrigger>
+          <SelectTrigger aria-label="Dolicz zużycie firmy (za poprzedni miesiąc)">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -62,7 +67,8 @@ export function UsagePicker({
             </label>
           ))}
           <p className="text-xs text-muted-foreground sm:col-span-2">
-            Ilości liczymy z aplikacji, ceny bierzemy z cennika w Fakturach cyklicznych. Pozycje z ceną 0 albo bez zużycia są pomijane.
+            Ilości liczymy z aplikacji, ceny bierzemy z cennika w Fakturach cyklicznych. Pozycje z ceną 0 albo bez
+            zużycia są pomijane.
           </p>
         </div>
       )}

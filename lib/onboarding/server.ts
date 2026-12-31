@@ -3,7 +3,7 @@ import type { ChatTurn } from './ai'
 import type { Proposal } from './rules'
 import type { Coverage, TopicKey } from './interview'
 
-/** Stan wywiadu: tematy opisane przez klienta i temat ostatniego pytania MiSKI. */
+/** Stan wywiadu: tematy opisane przez klienta i temat ostatniego pytania MiSKi. */
 export interface InterviewState {
   coverage: Partial<Coverage>
   topic: TopicKey | null
@@ -47,7 +47,10 @@ export async function markOnboardingRequired(companyId: string): Promise<void> {
   try {
     await createServiceRoleClient()
       .from('company_onboarding')
-      .upsert({ company_id: companyId, required: true, status: 'pending' }, { onConflict: 'company_id', ignoreDuplicates: true })
+      .upsert(
+        { company_id: companyId, required: true, status: 'pending' },
+        { onConflict: 'company_id', ignoreDuplicates: true },
+      )
   } catch (e) {
     console.warn('[onboarding] nie zapisano wymogu onboardingu:', (e as Error).message)
   }
@@ -55,7 +58,11 @@ export async function markOnboardingRequired(companyId: string): Promise<void> {
 
 /** Wiersz onboardingu; `ready=false`, gdy tabeli jeszcze nie ma (wtedy nic nie blokujemy). */
 export async function loadOnboarding(companyId: string): Promise<{ ready: boolean; row: OnboardingRow | null }> {
-  const { data, error } = await createServiceRoleClient().from('company_onboarding').select('*').eq('company_id', companyId).maybeSingle()
+  const { data, error } = await createServiceRoleClient()
+    .from('company_onboarding')
+    .select('*')
+    .eq('company_id', companyId)
+    .maybeSingle()
   if (error) {
     if (missingTable(error.message)) return { ready: false, row: null }
     throw new Error(error.message)
@@ -63,9 +70,10 @@ export async function loadOnboarding(companyId: string): Promise<{ ready: boolea
   return { ready: true, row: (data as OnboardingRow | null) ?? null }
 }
 
-/** Kolumny dodane migracją wywiadu (scripts/182); bez nich zapis pomija te pola. */
-const NEW_COLUMNS = ['interview', 'module_wishes', 'activity_code'] as const
-const missingColumn = (msg: string) => NEW_COLUMNS.some(c => msg.includes(`'${c}'`) || msg.includes(`"${c}"`) || msg.includes(`.${c}`))
+/** Kolumny dodane migracją wywiadu (scripts/182); bez niej onboarding działa jak wcześniej. */
+const NEW_COLUMNS = ['interview', 'module_wishes'] as const
+const missingColumn = (msg: string) =>
+  NEW_COLUMNS.some(c => msg.includes(`'${c}'`) || msg.includes(`"${c}"`) || msg.includes(`.${c}`))
 
 export async function saveOnboarding(companyId: string, patch: Partial<OnboardingRow>): Promise<OnboardingRow> {
   const write = (p: Partial<OnboardingRow>) =>
@@ -85,11 +93,20 @@ export async function saveOnboarding(companyId: string, patch: Partial<Onboardin
 }
 
 /** Po zmianie modułów w Ustawieniach programu: zapis w profilu, kto i kiedy zmienił (nie rzuca). */
-export async function noteModulesChanged(companyId: string, userId: string, flags: Record<string, boolean>): Promise<void> {
+export async function noteModulesChanged(
+  companyId: string,
+  userId: string,
+  flags: Record<string, boolean>,
+): Promise<void> {
   try {
     await createServiceRoleClient()
       .from('company_onboarding')
-      .update({ chosen_modules: flags, modules_changed_at: new Date().toISOString(), modules_changed_by: userId, updated_at: new Date().toISOString() })
+      .update({
+        chosen_modules: flags,
+        modules_changed_at: new Date().toISOString(),
+        modules_changed_by: userId,
+        updated_at: new Date().toISOString(),
+      })
       .eq('company_id', companyId)
   } catch {
     /* profil to tylko zapis informacyjny */

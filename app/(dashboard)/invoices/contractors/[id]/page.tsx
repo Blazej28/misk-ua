@@ -11,6 +11,7 @@ import { ContractorComm } from '@/components/client-comm/contractor-comm'
 import { ContractorPaymentTerms } from '@/components/invoicing/contractor-payment-terms'
 import { useApp } from '@/lib/context'
 import { CC_T, fmtMoney } from '@/lib/client-comm/texts'
+import { CLIENT_COMM_ENABLED } from '@/lib/client-comm/enabled'
 import type { ContractorRow } from '@/app/api/invoicing/contractors/route'
 
 /** Kartoteka kontrahenta: dane z dokumentów (+ „Opcje dodatkowe”: termin płatności wg umowy) + zakładka „Komunikacja” (28B). Klucz = ten sam co na liście (nip:/tax:/name:). */
@@ -20,7 +21,7 @@ function Card_({ id }: { id: string }) {
   const cid = activeCompany?.id
   const sp = useSearchParams()
   const router = useRouter()
-  const tab = sp.get('tab') === 'komunikacja' ? 'komunikacja' : 'dane'
+  const tab = CLIENT_COMM_ENABLED && sp.get('tab') === 'komunikacja' ? 'komunikacja' : 'dane'
   const [row, setRow] = useState<ContractorRow | null | undefined>(undefined)
 
   useEffect(() => {
@@ -37,7 +38,10 @@ function Card_({ id }: { id: string }) {
   const name = row?.name ?? (key.startsWith('phone:') ? key.slice(6) : key.replace(/^(nip|tax|name):/, ''))
   return (
     <div className="space-y-4 p-4 md:p-6">
-      <Link href="/invoices/contractors" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:underline">
+      <Link
+        href="/invoices/contractors"
+        className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:underline"
+      >
         <ArrowLeft className="h-4 w-4" /> {CC_T.card.back}
       </Link>
       <h1 className="flex items-center gap-2 text-2xl font-semibold">
@@ -46,7 +50,14 @@ function Card_({ id }: { id: string }) {
       {row === undefined ? (
         <Loader2 className="h-4 w-4 animate-spin" />
       ) : (
-        <Tabs value={tab} onValueChange={v => router.replace(`/invoices/contractors/${encodeURIComponent(key)}${v === 'komunikacja' ? '?tab=komunikacja' : ''}`)}>
+        <Tabs
+          value={tab}
+          onValueChange={v =>
+            router.replace(
+              `/invoices/contractors/${encodeURIComponent(key)}${v === 'komunikacja' ? '?tab=komunikacja' : ''}`,
+            )
+          }
+        >
           <TabsList>
             <TabsTrigger value="dane">{CC_T.card.tabData}</TabsTrigger>
             <TabsTrigger value="komunikacja">{CC_T.card.tabComm}</TabsTrigger>
@@ -89,9 +100,11 @@ function Card_({ id }: { id: string }) {
               </div>
             )}
           </TabsContent>
-          <TabsContent value="komunikacja">
-            <ContractorComm cid={cid} contractorKey={key} contractorName={name} defaultEmail={row?.email ?? null} />
-          </TabsContent>
+          {CLIENT_COMM_ENABLED && (
+            <TabsContent value="komunikacja">
+              <ContractorComm cid={cid} contractorKey={key} contractorName={name} defaultEmail={row?.email ?? null} />
+            </TabsContent>
+          )}
         </Tabs>
       )}
     </div>

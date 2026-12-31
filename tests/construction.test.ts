@@ -37,7 +37,15 @@ const line = (p: Partial<BudgetLine>): BudgetLine => ({
   end_date: p.end_date ?? null,
   progress_pct: p.progress_pct ?? 0,
 })
-const cost = (key: string, net: number, category_id: string | null = null, date = '2026-11-10'): CostEntry => ({ key, kind: 'invoice', net, category_id, scope_id: null, label: key, date })
+const cost = (key: string, net: number, category_id: string | null = null, date = '2026-11-10'): CostEntry => ({
+  key,
+  kind: 'invoice',
+  net,
+  category_id,
+  scope_id: null,
+  label: key,
+  date,
+})
 
 const money = (p: Partial<ProjectMoney>): ProjectMoney => ({
   plannedCost: 100000,
@@ -54,8 +62,17 @@ const money = (p: Partial<ProjectMoney>): ProjectMoney => ({
 
 describe('przypinanie kosztów do pozycji budżetu', () => {
   it('przypięty koszt liczy się tylko w swojej pozycji, także w pozycji ręcznej', () => {
-    const lines = [line({ id: 'a', name: 'Materiały', source: 'category', category_id: 'c1', planned_amount: 1000 }), line({ id: 'b', name: 'Elektryka', planned_amount: 500, actual_manual: 100 })]
-    const r = computeBudget(lines, [cost('inv:1', 300, 'c1'), cost('inv:2', 200, 'c1')], 0, '2026-12-01', new Map([['inv:2', 'b']]))
+    const lines = [
+      line({ id: 'a', name: 'Materiały', source: 'category', category_id: 'c1', planned_amount: 1000 }),
+      line({ id: 'b', name: 'Elektryka', planned_amount: 500, actual_manual: 100 }),
+    ]
+    const r = computeBudget(
+      lines,
+      [cost('inv:1', 300, 'c1'), cost('inv:2', 200, 'c1')],
+      0,
+      '2026-12-01',
+      new Map([['inv:2', 'b']]),
+    )
     const a = r.rows.find(x => x.id === 'a')!
     const b = r.rows.find(x => x.id === 'b')!
     expect(a.actual).toBe(300)
@@ -64,7 +81,13 @@ describe('przypinanie kosztów do pozycji budżetu', () => {
     expect(r.unassigned.total).toBe(0)
   })
   it('przypięcie do nieistniejącej pozycji = zwykła reguła', () => {
-    const r = computeBudget([line({ id: 'a', planned_amount: 10 })], [cost('inv:1', 5)], 0, '2026-12-01', new Map([['inv:1', 'x']]))
+    const r = computeBudget(
+      [line({ id: 'a', planned_amount: 10 })],
+      [cost('inv:1', 5)],
+      0,
+      '2026-12-01',
+      new Map([['inv:1', 'x']]),
+    )
     expect(r.unassigned.total).toBe(5)
   })
 })
@@ -119,7 +142,16 @@ describe('gotówka, opłacalność i ostrzeżenia', () => {
     expect(monthsBetween('2026-01-01', '2026-12-31')).toBe(12)
   })
   it('luka gotówki do końca projektu', () => {
-    const c = projectCash(money({ received: 20000, costsPaid: 50000, revenuePlan: 100000, revenueActual: 20000, forecastCost: 130000, actualCost: 50000 }))
+    const c = projectCash(
+      money({
+        received: 20000,
+        costsPaid: 50000,
+        revenuePlan: 100000,
+        revenueActual: 20000,
+        forecastCost: 130000,
+        actualCost: 50000,
+      }),
+    )
     expect(c.now).toBe(-30000)
     expect(c.end).toBe(-30000)
   })
@@ -131,14 +163,21 @@ describe('gotówka, opłacalność i ostrzeżenia', () => {
       '2026-12-12',
     )
     const codes = a.map(x => x.code)
-    expect(codes).toEqual(expect.arrayContaining(['over_forecast', 'line_over', 'late', 'project_late', 'loss', 'cash_gap']))
+    expect(codes).toEqual(
+      expect.arrayContaining(['over_forecast', 'line_over', 'late', 'project_late', 'loss', 'cash_gap']),
+    )
     expect(a.find(x => x.code === 'over_forecast')?.level).toBe('danger')
     expect(projectAlerts(money({}), [], {}, '2026-12-12')).toEqual([])
   })
   it('powiadomienie tylko o nowych ostrzeżeniach', () => {
     const a = projectAlerts(money({ forecastCost: 105000 }), [], {}, '2026-12-12')
     expect(newAlerts([], a)).toHaveLength(1)
-    expect(newAlerts(a.map(x => x.key), a)).toHaveLength(0)
+    expect(
+      newAlerts(
+        a.map(x => x.key),
+        a,
+      ),
+    ).toHaveLength(0)
   })
 })
 

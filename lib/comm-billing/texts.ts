@@ -1,6 +1,6 @@
 /**
  * Rozliczanie komunikacji (28E) – teksty panelu przedsiębiorcy i powiadomień. JEDYNY plik językowy modułu
- * (PL/SK/UA różnią się tylko nim; waluta z lib/client-comm/country.ts). Wersja UA.
+ * (PL/SK/UA różnią się tylko nim; waluta z lib/client-comm/country.ts).
  */
 export const CB_T = {
   tab: 'Баланс і пакети',
@@ -9,7 +9,8 @@ export const CB_T = {
   balance: 'Доступний баланс',
   plan: 'Варіант послуги',
   noPlan: 'не обрано',
-  lowWarn: (b: string) => `Низький баланс: ${b}. Поповніть баланс або купіть пакет, щоб автоматичні повідомлення не перейшли на ручне надсилання.`,
+  lowWarn: (b: string) =>
+    `Низький баланс: ${b}. Поповніть баланс або купіть пакет, щоб автоматичні повідомлення не перейшли на ручне надсилання.`,
   blocked: 'Автоматичне надсилання призупинив адміністратор MiSK.',
   limits: 'Ліміти',
   dailyLimit: 'Денний ліміт витрат',
@@ -21,7 +22,10 @@ export const CB_T = {
   packageUsage: (used: number, qty: number) => `Використано ${used} з ${qty} повідомлень в активних пакетах`,
   noPackages: 'Немає активних пакетів.',
   expires: 'дійсний до',
-  status: { active: 'активний', used: 'використаний', expired: 'закінчився', cancelled: 'скасований' } as Record<string, string>,
+  status: { active: 'активний', used: 'використаний', expired: 'закінчився', cancelled: 'скасований' } as Record<
+    string,
+    string
+  >,
   usageTitle: (m: string) => `Повідомлення і витрати (${m})`,
   channel: { whatsapp: 'WhatsApp', sms: 'SMS' } as Record<string, string>,
   sent: 'Надіслано автоматично',
@@ -52,7 +56,8 @@ export const CB_T = {
   confirmBuy: (name: string, price: string) => `Купити пакет «${name}» за ${price} з балансу?`,
   lowBalance: {
     title: 'Низький баланс для повідомлень',
-    body: (b: string) => `Баланс для SMS і WhatsApp повідомлень клієнтам становить ${b}. Поповніть баланс або купіть пакет у Налаштування → Комунікація з клієнтами → Баланс і пакети.`,
+    body: (b: string) =>
+      `Баланс для SMS і WhatsApp повідомлень клієнтам становить ${b}. Поповніть баланс або купіть пакет у Налаштування → Комунікація з клієнтами → Баланс і пакети.`,
   },
   manualBilling: 'Повідомлення не надіслано автоматично',
   reason: {

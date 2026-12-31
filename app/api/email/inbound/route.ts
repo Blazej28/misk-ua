@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse, after } from 'next/server'
 import { verifySvixSignature } from '@/lib/email/inbound-core'
-import { handleReceivedEmail, type ReceivedEmailEvent } from '@/lib/email/inbound'
+import type { ReceivedEmailEvent } from '@/lib/email/inbound'
+import { processEmailEvent, storeEmailEvent } from '@/lib/email/inbound-events'
 
 export const dynamic = 'force-dynamic'
 // Odczyt AI kilku załączników trwa – praca idzie w tle po odpowiedzi dla Resend
@@ -8,8 +9,9 @@ export const maxDuration = 300
 
 /**
  * POST /api/email/inbound – webhook Resend „email.received” (faktury przekazane mailem na adres firmy).
- * Podpis Svix sprawdzany kluczem RESEND_INBOUND_WEBHOOK_SECRET. Odpowiadamy od razu 200, a załączniki
- * zapisujemy i odczytujemy w tle (lib/email/inbound.ts). Ponowione zdarzenie nie dubluje dokumentów.
+ * Podpis Svix sprawdzany kluczem RESEND_INBOUND_WEBHOOK_SECRET. Zapisujemy zdarzenie, odpowiadamy 200, a załączniki
+ * zapisujemy i odczytujemy w tle (lib/email/inbound.ts). Gdy zapis się nie uda – 503 i Resend ponowi (audyt PERF-10).
+ * Ponowione zdarzenie nie dubluje dokumentów.
  */
 export async function POST(request: NextRequest) {
   const secret = process.env.RESEND_INBOUND_WEBHOOK_SECRET
@@ -34,9 +36,16 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: 'Bad JSON' }, { status: 400 })
   }
   if (event.type !== 'email.received') return NextResponse.json({ ignored: event.type })
+  if (!event.data?.email_id) return NextResponse.json({ ignored: 'no email_id' })
+  try {
+    if ((await storeEmailEvent(event)) === 'known') return NextResponse.json({ received: true, duplicate: true })
+  } catch (e) {
+    console.error('[email/inbound] zapis zdarzenia:', (e as Error).message)
+    return NextResponse.json({ error: 'Spróbuj ponownie później' }, { status: 503 })
+  }
   after(async () => {
     try {
-      console.log('[email/inbound]', event.data?.email_id, JSON.stringify(await handleReceivedEmail(event)))
+      console.info('[email/inbound]', event.data?.email_id, JSON.stringify(await processEmailEvent(event)))
     } catch (e) {
       console.error('[email/inbound]', (e as Error).message)
     }

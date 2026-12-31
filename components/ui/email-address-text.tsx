@@ -1,6 +1,6 @@
 /**
- * Adres e-mail, który łamie się tylko przed „@” (nigdy w środku nazwy, np. „the-” / „goldfish@…”).
- * Na wąskim ekranie: „the-goldfish” w jednej linii, „@dokumenty.mojasuperksiegowa.pl” w następnej.
+ * Adres e-mail, który łamie się tylko przed „@” (nigdy w środku nazwy, np. „the-” / „zefir@…”).
+ * Na wąskim ekranie: „zefir” w jednej linii, „@pl.misk.work” w następnej.
  */
 export function EmailAddressText({ address, className = '' }: { address: string; className?: string }) {
   const at = address.lastIndexOf('@')

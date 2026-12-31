@@ -1,9 +1,20 @@
 'use client'
 
+import { APP_LOCALE } from '@/lib/country'
 import { ModuleOnly } from '@/components/modules/module-only'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
-import { BarChart3, Building, FolderKanban, Loader2, PieChart, Receipt, Settings2, TrendingDown, TrendingUp } from 'lucide-react'
+import {
+  BarChart3,
+  Building,
+  FolderKanban,
+  Loader2,
+  PieChart,
+  Receipt,
+  Settings2,
+  TrendingDown,
+  TrendingUp,
+} from 'lucide-react'
 import dynamic from 'next/dynamic'
 import { useApp } from '@/lib/context'
 import { useModuleEnabled } from '@/lib/use-company-access'
@@ -26,12 +37,27 @@ import { SalesReportView } from '@/components/reports/sales-report'
 interface Expenses {
   total: number
   invoiceCount: number
-  rows: { id: string; name: string; color: string; net: number; count: number; project: number; overhead: number; share: number }[]
+  rows: {
+    id: string
+    name: string
+    color: string
+    net: number
+    count: number
+    project: number
+    overhead: number
+    share: number
+  }[]
 }
 
 interface ReportData {
   period: { from: string; to: string; year: number }
-  categories: { id: string; name: string; color: string; archived: boolean; spread: { mode: SpreadMode; months: number; source: string } }[]
+  categories: {
+    id: string
+    name: string
+    color: string
+    archived: boolean
+    spread: { mode: SpreadMode; months: number; source: string }
+  }[]
   scopes?: { id: string; name: string; color: string; archived: boolean }[]
   expenses: Expenses
   expensesByScope?: Expenses
@@ -61,17 +87,32 @@ interface ReportData {
     avgOneTime: number
     elapsedMonths: number
     avgElapsed: number
-    categories: { id: string; name: string; color: string; year: number; fixed: number; oneTime: number; avgMonthly: number }[]
+    categories: {
+      id: string
+      name: string
+      color: string
+      year: number
+      fixed: number
+      oneTime: number
+      avgMonthly: number
+    }[]
   }
 }
 
 // Wykresy (biblioteka recharts, ~100 KB) ładują się dopiero na zakładkach z wykresami
-const ExpenseBarChart = dynamic(() => import('@/components/client/report-charts').then(m => ({ default: m.ExpenseBarChart })), { ssr: false })
-const OverheadBarChart = dynamic(() => import('@/components/client/report-charts').then(m => ({ default: m.OverheadBarChart })), { ssr: false })
+const ExpenseBarChart = dynamic(
+  () => import('@/components/client/report-charts').then(m => ({ default: m.ExpenseBarChart })),
+  { ssr: false },
+)
+const OverheadBarChart = dynamic(
+  () => import('@/components/client/report-charts').then(m => ({ default: m.OverheadBarChart })),
+  { ssr: false },
+)
 
-const money = (n: number) => `${n.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} грн`
+const money = (n: number) => `${n.toLocaleString('uk-UA', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} грн`
 const MONTHS = ['sty', 'lut', 'mar', 'kwi', 'maj', 'cze', 'lip', 'sie', 'wrz', 'paź', 'lis', 'gru']
-const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+const iso = (d: Date) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 const STATUS: Record<string, string> = { active: 'W toku', finished: 'Zakończony', settled: 'Rozliczony' }
 
 type Preset = 'month' | 'prev_month' | 'year' | 'prev_year' | 'last12' | 'custom'
@@ -96,14 +137,20 @@ function presetRange(p: Preset): { from: string; to: string } | null {
 }
 
 function Dot({ color }: { color: string }) {
-  return <span className={`inline-block h-2.5 w-2.5 shrink-0 rounded-full ${CATEGORY_DOT_CLASS[color] ?? CATEGORY_DOT_CLASS.slate}`} />
+  return (
+    <span
+      className={`inline-block h-2.5 w-2.5 shrink-0 rounded-full ${CATEGORY_DOT_CLASS[color] ?? CATEGORY_DOT_CLASS.slate}`}
+    />
+  )
 }
 
 function Stat({ label, value, hint, tone }: { label: string; value: string; hint?: string; tone?: 'good' | 'bad' }) {
   return (
     <div className="rounded-lg border bg-card px-3 py-2">
       <p className="truncate text-xs font-medium text-muted-foreground">{label}</p>
-      <p className={`text-base font-semibold leading-tight tabular-nums sm:text-lg ${tone === 'good' ? 'text-emerald-600 dark:text-emerald-400' : tone === 'bad' ? 'text-red-600 dark:text-red-400' : ''}`}>
+      <p
+        className={`text-base font-semibold leading-tight tabular-nums sm:text-lg ${tone === 'good' ? 'text-emerald-700 dark:text-emerald-400' : tone === 'bad' ? 'text-red-600 dark:text-red-400' : ''}`}
+      >
         {value}
       </p>
       {hint && <p className="truncate text-[11px] leading-tight text-muted-foreground">{hint}</p>}
@@ -227,7 +274,10 @@ export default function ClientReportsPage() {
   const hasScopes = !!data?.scopes?.length
   const byScope = groupBy === 'scope' && hasScopes && !!data?.expensesByScope
   const exp: Expenses | undefined = data ? (byScope ? data.expensesByScope! : data.expenses) : undefined
-  const expenseChart = useMemo(() => (exp?.rows ?? []).slice(0, 12).map(r => ({ id: r.id, color: r.color, name: r.name, net: r.net })), [exp])
+  const expenseChart = useMemo(
+    () => (exp?.rows ?? []).slice(0, 12).map(r => ({ id: r.id, color: r.color, name: r.name, net: r.net })),
+    [exp],
+  )
   const scopeName = data?.scopes?.find(s => s.id === scope)?.name
 
   const scopeFilter = hasScopes ? (
@@ -235,7 +285,11 @@ export default function ClientReportsPage() {
       options={[
         { value: 'all', label: 'Wszystkie zakresy' },
         { value: 'none', label: 'Bez zakresu', muted: true },
-        ...dictOptions(data!.scopes!.map((s, i) => ({ ...s, sort_order: i })), null, true),
+        ...dictOptions(
+          data!.scopes!.map((s, i) => ({ ...s, sort_order: i })),
+          null,
+          true,
+        ),
       ]}
       value={scope}
       onChange={v => setScope(v)}
@@ -245,7 +299,12 @@ export default function ClientReportsPage() {
     />
   ) : null
   const overheadChart = useMemo(
-    () => (data?.overhead.months ?? []).map(m => ({ name: MONTHS[Number(m.month.slice(5, 7)) - 1], fixed: m.fixed, oneTime: m.oneTime })),
+    () =>
+      (data?.overhead.months ?? []).map(m => ({
+        name: MONTHS[Number(m.month.slice(5, 7)) - 1],
+        fixed: m.fixed,
+        oneTime: m.oneTime,
+      })),
     [data],
   )
 
@@ -264,9 +323,21 @@ export default function ClientReportsPage() {
           <SelectItem value="custom">Własny okres</SelectItem>
         </SelectContent>
       </Select>
-      <Input type="date" className="h-9 w-[10rem]" value={from} onChange={e => (setPreset('custom'), setFrom(e.target.value))} aria-label="Od" />
+      <Input
+        type="date"
+        className="h-9 w-[10rem]"
+        value={from}
+        onChange={e => (setPreset('custom'), setFrom(e.target.value))}
+        aria-label="Od"
+      />
       <span className="text-muted-foreground">–</span>
-      <Input type="date" className="h-9 w-[10rem]" value={to} onChange={e => (setPreset('custom'), setTo(e.target.value))} aria-label="Do" />
+      <Input
+        type="date"
+        className="h-9 w-[10rem]"
+        value={to}
+        onChange={e => (setPreset('custom'), setTo(e.target.value))}
+        aria-label="Do"
+      />
     </>
   )
 
@@ -279,7 +350,10 @@ export default function ClientReportsPage() {
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
             <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight sm:text-3xl">
               <BarChart3 className="h-6 w-6 text-primary" /> Zestawienia
-              <InfoTip icon="help" label="Co tu widać?">Komu i co firma sprzedaje, na co wydaje, które projekty zarabiają i ile kosztuje utrzymanie firmy w miesiącu. Kwoty netto.</InfoTip>
+              <InfoTip icon="help" label="Co tu widać?">
+                Komu i co firma sprzedaje, na co wydaje, które projekty zarabiają i ile kosztuje utrzymanie firmy w
+                miesiącu. Kwoty netto.
+              </InfoTip>
             </h1>
             <TabsList className="h-auto max-w-full flex-wrap justify-start">
               <TabsTrigger value="expenses" className="gap-1.5">
@@ -305,11 +379,17 @@ export default function ClientReportsPage() {
           </div>
         </div>
 
-        {error && <p className="rounded-lg border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive">{error}</p>}
+        {error && (
+          <p className="rounded-lg border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive">
+            {error}
+          </p>
+        )}
 
         {/* ---------------- Sprzedaż według kontrahentów i rodzaju ---------------- */}
         <TabsContent value="sales" className="min-w-0">
-          {tab === 'sales' && <SalesReportView companyId={activeCompany.id} from={from} to={to} controls={periodControls} />}
+          {tab === 'sales' && (
+            <SalesReportView companyId={activeCompany.id} from={from} to={to} controls={periodControls} />
+          )}
         </TabsContent>
 
         {/* ---------------- Wydatki według kategorii ---------------- */}
@@ -334,25 +414,42 @@ export default function ClientReportsPage() {
           {data && exp && (
             <>
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-                <Stat label="Wydatki netto w okresie" value={money(exp.total)} hint={`${exp.invoiceCount} faktur zakupowych`} />
+                <Stat
+                  label="Wydatki netto w okresie"
+                  value={money(exp.total)}
+                  hint={`${exp.invoiceCount} faktur zakupowych`}
+                />
                 <Stat label="Na projekty" value={money(exp.rows.reduce((s, r) => s + r.project, 0))} />
-                <Stat label="Koszty ogólne (bez projektu)" value={money(exp.rows.reduce((s, r) => s + r.overhead, 0))} />
+                <Stat
+                  label="Koszty ogólne (bez projektu)"
+                  value={money(exp.rows.reduce((s, r) => s + r.overhead, 0))}
+                />
               </div>
 
               {exp.rows.length === 0 ? (
                 <Card>
-                  <CardContent className="p-8 text-center text-sm text-muted-foreground">Brak faktur zakupowych w wybranym okresie.</CardContent>
+                  <CardContent className="p-8 text-center text-sm text-muted-foreground">
+                    Brak faktur zakupowych w wybranym okresie.
+                  </CardContent>
                 </Card>
               ) : (
                 <div className="grid gap-4 2xl:grid-cols-5">
                   <Card className="2xl:col-span-2">
                     <CardHeader className="pb-2">
-                      <CardTitle className="flex items-center gap-1.5 text-base">Na co idą pieniądze <InfoTip icon="help" label="Co tu widać?">{byScope ? 'Największe zakresy, netto.' : 'Największe kategorie, netto.'}</InfoTip></CardTitle>
+                      <CardTitle className="flex items-center gap-1.5 text-base">
+                        Na co idą pieniądze{' '}
+                        <InfoTip icon="help" label="Co tu widać?">
+                          {byScope ? 'Największe zakresy, netto.' : 'Największe kategorie, netto.'}
+                        </InfoTip>
+                      </CardTitle>
                       {scopeName && <CardDescription>Zakres: {scopeName}</CardDescription>}
                     </CardHeader>
                     <CardContent>
                       <div style={{ height: Math.max(160, expenseChart.length * 34 + 20) }}>
-                        <ExpenseBarChart data={expenseChart} onPick={d => setDrill({ key: d.id, name: d.name, color: d.color, part: 'all' })} />
+                        <ExpenseBarChart
+                          data={expenseChart}
+                          onPick={d => setDrill({ key: d.id, name: d.name, color: d.color, part: 'all' })}
+                        />
                       </div>
                     </CardContent>
                   </Card>
@@ -362,7 +459,15 @@ export default function ClientReportsPage() {
                       <Table>
                         <TableHeader>
                           <TableRow>
-                            <TableHead><span className="inline-flex items-center gap-1.5">{byScope ? 'Zakres' : 'Kategoria'} <InfoTip icon="help" label="Co tu widać?">Kliknij wiersz, żeby zobaczyć faktury. Kwota w kolumnie Projekty lub Ogólne pokazuje tylko tę część.</InfoTip></span></TableHead>
+                            <TableHead>
+                              <span className="inline-flex items-center gap-1.5">
+                                {byScope ? 'Zakres' : 'Kategoria'}{' '}
+                                <InfoTip icon="help" label="Co tu widać?">
+                                  Kliknij wiersz, żeby zobaczyć faktury. Kwota w kolumnie Projekty lub Ogólne pokazuje
+                                  tylko tę część.
+                                </InfoTip>
+                              </span>
+                            </TableHead>
                             <TableHead className="text-right">Netto</TableHead>
                             <TableHead className="text-right">Udział</TableHead>
                             <TableHead className="hidden text-right md:table-cell">Projekty</TableHead>
@@ -377,42 +482,63 @@ export default function ClientReportsPage() {
                               setDrill({ key: r.id, name: r.name, color: r.color, part })
                             }
                             return (
-                            <TableRow
-                              key={r.id}
-                              className="cursor-pointer"
-                              tabIndex={0}
-                              title="Pokaż faktury"
-                              onClick={open('all')}
-                              onKeyDown={e => e.key === 'Enter' && setDrill({ key: r.id, name: r.name, color: r.color, part: 'all' })}
-                            >
-                              <TableCell className="whitespace-normal">
-                                <span className="flex items-center gap-2">
-                                  <Dot color={r.color} />
-                                  <span className={`underline-offset-2 hover:underline ${r.id === 'none' ? 'text-muted-foreground' : ''}`}>{r.name}</span>
-                                </span>
-                              </TableCell>
-                              <TableCell className="text-right font-medium tabular-nums">{money(r.net)}</TableCell>
-                              <TableCell className="text-right tabular-nums text-muted-foreground">{r.share.toLocaleString('pl-PL')}%</TableCell>
-                              <TableCell className="hidden text-right tabular-nums md:table-cell">
-                                {r.project ? (
-                                  <button type="button" className="tabular-nums underline-offset-2 hover:underline" onClick={open('project')} title="Faktury przypisane do projektów">
-                                    {money(r.project)}
-                                  </button>
-                                ) : (
-                                  '—'
-                                )}
-                              </TableCell>
-                              <TableCell className="hidden text-right tabular-nums md:table-cell">
-                                {r.overhead ? (
-                                  <button type="button" className="tabular-nums underline-offset-2 hover:underline" onClick={open('overhead')} title="Koszty ogólne (bez projektu)">
-                                    {money(r.overhead)}
-                                  </button>
-                                ) : (
-                                  '—'
-                                )}
-                              </TableCell>
-                              <TableCell className="hidden text-right tabular-nums sm:table-cell">{r.count}</TableCell>
-                            </TableRow>
+                              <TableRow
+                                key={r.id}
+                                className="cursor-pointer"
+                                tabIndex={0}
+                                title="Pokaż faktury"
+                                onClick={open('all')}
+                                onKeyDown={e =>
+                                  e.key === 'Enter' &&
+                                  setDrill({ key: r.id, name: r.name, color: r.color, part: 'all' })
+                                }
+                              >
+                                <TableCell className="whitespace-normal">
+                                  <span className="flex items-center gap-2">
+                                    <Dot color={r.color} />
+                                    <span
+                                      className={`underline-offset-2 hover:underline ${r.id === 'none' ? 'text-muted-foreground' : ''}`}
+                                    >
+                                      {r.name}
+                                    </span>
+                                  </span>
+                                </TableCell>
+                                <TableCell className="text-right font-medium tabular-nums">{money(r.net)}</TableCell>
+                                <TableCell className="text-right tabular-nums text-muted-foreground">
+                                  {r.share.toLocaleString(APP_LOCALE)}%
+                                </TableCell>
+                                <TableCell className="hidden text-right tabular-nums md:table-cell">
+                                  {r.project ? (
+                                    <button
+                                      type="button"
+                                      className="tabular-nums underline-offset-2 hover:underline"
+                                      onClick={open('project')}
+                                      title="Faktury przypisane do projektów"
+                                    >
+                                      {money(r.project)}
+                                    </button>
+                                  ) : (
+                                    '—'
+                                  )}
+                                </TableCell>
+                                <TableCell className="hidden text-right tabular-nums md:table-cell">
+                                  {r.overhead ? (
+                                    <button
+                                      type="button"
+                                      className="tabular-nums underline-offset-2 hover:underline"
+                                      onClick={open('overhead')}
+                                      title="Koszty ogólne (bez projektu)"
+                                    >
+                                      {money(r.overhead)}
+                                    </button>
+                                  ) : (
+                                    '—'
+                                  )}
+                                </TableCell>
+                                <TableCell className="hidden text-right tabular-nums sm:table-cell">
+                                  {r.count}
+                                </TableCell>
+                              </TableRow>
                             )
                           })}
                         </TableBody>
@@ -433,7 +559,8 @@ export default function ClientReportsPage() {
               )}
               {!byScope && exp.rows.some(r => r.id === 'none') && (
                 <p className="text-xs text-muted-foreground">
-                  „Bez kategorii” to faktury, którym nie wybrano kategorii. Kategorię ustawisz na fakturze zakupowej albo na liście Zakupy.
+                  „Bez kategorii” to faktury, którym nie wybrano kategorii. Kategorię ustawisz na fakturze zakupowej
+                  albo na liście Zakupy.
                 </p>
               )}
             </>
@@ -448,13 +575,25 @@ export default function ClientReportsPage() {
                 <CardContent className="overflow-x-auto p-0 sm:px-6 sm:pb-6">
                   {data.projects.rows.length === 0 ? (
                     <p className="p-8 text-center text-sm text-muted-foreground">
-                      Brak projektów. <Link href="/invoices/projects" className="text-primary hover:underline">Dodaj projekt</Link> i przypisz do niego faktury.
+                      Brak projektów.{' '}
+                      <Link href="/invoices/projects" className="text-primary hover:underline">
+                        Dodaj projekt
+                      </Link>{' '}
+                      i przypisz do niego faktury.
                     </p>
                   ) : (
                     <Table className="hidden sm:table">
                       <TableHeader>
                         <TableRow>
-                          <TableHead><span className="inline-flex items-center gap-1.5">Projekt <InfoTip icon="help" label="Co tu widać?">Przychody: faktury sprzedaży przypisane do projektu. Koszty: faktury zakupowe i pozycje faktur przypisane do projektu. Cały czas trwania projektu, netto.</InfoTip></span></TableHead>
+                          <TableHead>
+                            <span className="inline-flex items-center gap-1.5">
+                              Projekt{' '}
+                              <InfoTip icon="help" label="Co tu widać?">
+                                Przychody: faktury sprzedaży przypisane do projektu. Koszty: faktury zakupowe i pozycje
+                                faktur przypisane do projektu. Cały czas trwania projektu, netto.
+                              </InfoTip>
+                            </span>
+                          </TableHead>
                           <TableHead className="hidden text-right sm:table-cell">Przychody</TableHead>
                           <TableHead className="hidden text-right sm:table-cell">Koszty</TableHead>
                           <TableHead className="text-right">Marża</TableHead>
@@ -464,7 +603,8 @@ export default function ClientReportsPage() {
                       </TableHeader>
                       <TableBody>
                         {data.projects.rows.map(p => {
-                          const ratio = p.revenue > 0 ? Math.min(100, (p.costs / p.revenue) * 100) : p.costs > 0 ? 100 : 0
+                          const ratio =
+                            p.revenue > 0 ? Math.min(100, (p.costs / p.revenue) * 100) : p.costs > 0 ? 100 : 0
                           return (
                             <TableRow key={p.id}>
                               <TableCell className="whitespace-normal">
@@ -491,17 +631,35 @@ export default function ClientReportsPage() {
                                 {money(p.costs)}
                                 <div className="text-xs text-muted-foreground">{p.costCount} fakt.</div>
                               </TableCell>
-                              <TableCell className={`text-right font-semibold tabular-nums ${p.margin >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'}`}>
+                              <TableCell
+                                className={`text-right font-semibold tabular-nums ${p.margin >= 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'}`}
+                              >
                                 <span className="inline-flex items-center gap-1">
-                                  {p.margin >= 0 ? <TrendingUp className="h-3.5 w-3.5" /> : <TrendingDown className="h-3.5 w-3.5" />}
+                                  {p.margin >= 0 ? (
+                                    <TrendingUp className="h-3.5 w-3.5" />
+                                  ) : (
+                                    <TrendingDown className="h-3.5 w-3.5" />
+                                  )}
                                   {money(p.margin)}
                                 </span>
-                                {p.marginPct != null && <div className="text-xs font-normal sm:hidden">{p.marginPct.toLocaleString('pl-PL')}%</div>}
+                                {p.marginPct != null && (
+                                  <div className="text-xs font-normal sm:hidden">
+                                    {p.marginPct.toLocaleString(APP_LOCALE)}%
+                                  </div>
+                                )}
                               </TableCell>
-                              <TableCell className="hidden text-right tabular-nums sm:table-cell">{p.marginPct != null ? `${p.marginPct.toLocaleString('pl-PL')}%` : '—'}</TableCell>
+                              <TableCell className="hidden text-right tabular-nums sm:table-cell">
+                                {p.marginPct != null ? `${p.marginPct.toLocaleString(APP_LOCALE)}%` : '—'}
+                              </TableCell>
                               <TableCell className="hidden lg:table-cell">
-                                <div className="h-2 w-full overflow-hidden rounded-full bg-muted" title={`Koszty to ${ratio.toFixed(0)}% przychodów`}>
-                                  <div className={`h-full rounded-full ${ratio >= 100 ? 'bg-red-500' : 'bg-[var(--chart-1)]'}`} style={{ width: `${ratio}%` }} />
+                                <div
+                                  className="h-2 w-full overflow-hidden rounded-full bg-muted"
+                                  title={`Koszty to ${ratio.toFixed(0)}% przychodów`}
+                                >
+                                  <div
+                                    className={`h-full rounded-full ${ratio >= 100 ? 'bg-red-500' : 'bg-[var(--chart-1)]'}`}
+                                    style={{ width: `${ratio}%` }}
+                                  />
                                 </div>
                               </TableCell>
                             </TableRow>
@@ -510,14 +668,26 @@ export default function ClientReportsPage() {
                       </TableBody>
                       <TableFooter className="bg-muted/40 text-sm">
                         <TableRow className="hover:bg-transparent">
-                          <TableCell className="font-medium text-muted-foreground">Razem ({data.projects.rows.length})</TableCell>
-                          <TableCell className="text-right font-semibold tabular-nums">{money(data.projects.totals.revenue)}</TableCell>
-                          <TableCell className="text-right font-semibold tabular-nums">{money(data.projects.totals.costs)}</TableCell>
-                          <TableCell className={`text-right font-semibold tabular-nums ${data.projects.totals.margin >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'}`}>
+                          <TableCell className="font-medium text-muted-foreground">
+                            Razem ({data.projects.rows.length})
+                          </TableCell>
+                          <TableCell className="text-right font-semibold tabular-nums">
+                            {money(data.projects.totals.revenue)}
+                          </TableCell>
+                          <TableCell className="text-right font-semibold tabular-nums">
+                            {money(data.projects.totals.costs)}
+                          </TableCell>
+                          <TableCell
+                            className={`text-right font-semibold tabular-nums ${data.projects.totals.margin >= 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'}`}
+                          >
                             {money(data.projects.totals.margin)}
                           </TableCell>
-                          <TableCell className={`text-right tabular-nums ${data.projects.totals.margin >= 0 ? '' : 'text-red-600 dark:text-red-400'}`}>
-                            {data.projects.totals.marginPct != null ? `${data.projects.totals.marginPct.toLocaleString('pl-PL')}%` : '—'}
+                          <TableCell
+                            className={`text-right tabular-nums ${data.projects.totals.margin >= 0 ? '' : 'text-red-600 dark:text-red-400'}`}
+                          >
+                            {data.projects.totals.marginPct != null
+                              ? `${data.projects.totals.marginPct.toLocaleString(APP_LOCALE)}%`
+                              : '—'}
                           </TableCell>
                           <TableCell className="hidden lg:table-cell" />
                         </TableRow>
@@ -532,9 +702,15 @@ export default function ClientReportsPage() {
                             <Link href={`/invoices/projects/${p.id}`} className="font-medium hover:underline">
                               {p.name}
                             </Link>
-                            <span className={`shrink-0 text-right font-semibold tabular-nums ${p.margin >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'}`}>
+                            <span
+                              className={`shrink-0 text-right font-semibold tabular-nums ${p.margin >= 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'}`}
+                            >
                               {money(p.margin)}
-                              {p.marginPct != null && <span className="block text-xs font-normal">{p.marginPct.toLocaleString('pl-PL')}%</span>}
+                              {p.marginPct != null && (
+                                <span className="block text-xs font-normal">
+                                  {p.marginPct.toLocaleString(APP_LOCALE)}%
+                                </span>
+                              )}
                             </span>
                           </div>
                           <p className="text-xs text-muted-foreground">
@@ -553,9 +729,15 @@ export default function ClientReportsPage() {
                             Przychody {money(data.projects.totals.revenue)} · Koszty {money(data.projects.totals.costs)}
                           </p>
                         </div>
-                        <span className={`shrink-0 text-right font-semibold tabular-nums ${data.projects.totals.margin >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'}`}>
+                        <span
+                          className={`shrink-0 text-right font-semibold tabular-nums ${data.projects.totals.margin >= 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'}`}
+                        >
                           {money(data.projects.totals.margin)}
-                          {data.projects.totals.marginPct != null && <span className="block text-xs font-normal">{data.projects.totals.marginPct.toLocaleString('pl-PL')}%</span>}
+                          {data.projects.totals.marginPct != null && (
+                            <span className="block text-xs font-normal">
+                              {data.projects.totals.marginPct.toLocaleString(APP_LOCALE)}%
+                            </span>
+                          )}
                         </span>
                       </li>
                     </ul>
@@ -587,11 +769,23 @@ export default function ClientReportsPage() {
           {data && (
             <>
               <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
-                <Stat label="Średni koszt ogólny na miesiąc" value={money(data.overhead.avgMonthly)} hint={`Suma roku ${data.overhead.year} / 12`} />
-                <Stat label="w tym koszty stałe" value={money(data.overhead.avgFixed)} hint="miesięczne i rozłożone, np. biuro, polisy" />
+                <Stat
+                  label="Średni koszt ogólny na miesiąc"
+                  value={money(data.overhead.avgMonthly)}
+                  hint={`Suma roku ${data.overhead.year} / 12`}
+                />
+                <Stat
+                  label="w tym koszty stałe"
+                  value={money(data.overhead.avgFixed)}
+                  hint="miesięczne i rozłożone, np. biuro, polisy"
+                />
                 <Stat label="w tym jednorazowe" value={money(data.overhead.avgOneTime)} hint="średnio na miesiąc" />
                 <Stat
-                  label={data.overhead.elapsedMonths < 12 ? `Średnia z ${data.overhead.elapsedMonths} mies., które minęły` : 'Koszty ogólne w roku'}
+                  label={
+                    data.overhead.elapsedMonths < 12
+                      ? `Średnia z ${data.overhead.elapsedMonths} mies., które minęły`
+                      : 'Koszty ogólne w roku'
+                  }
                   value={money(data.overhead.elapsedMonths < 12 ? data.overhead.avgElapsed : data.overhead.total)}
                   hint={data.overhead.elapsedMonths < 12 ? `Razem w roku: ${money(data.overhead.total)}` : undefined}
                 />
@@ -599,7 +793,13 @@ export default function ClientReportsPage() {
 
               <Card>
                 <CardHeader className="pb-2">
-                  <CardTitle className="flex items-center gap-1.5 text-base">Koszty ogólne w miesiącach {data.overhead.year} <InfoTip icon="help" label="Co tu widać?">Koszty bez projektu, rozłożone według ustawienia: polisa roczna dzieli się na 12 miesięcy, czynsz biura liczy się w swoim miesiącu.</InfoTip></CardTitle>
+                  <CardTitle className="flex items-center gap-1.5 text-base">
+                    Koszty ogólne w miesiącach {data.overhead.year}{' '}
+                    <InfoTip icon="help" label="Co tu widać?">
+                      Koszty bez projektu, rozłożone według ustawienia: polisa roczna dzieli się na 12 miesięcy, czynsz
+                      biura liczy się w swoim miesiącu.
+                    </InfoTip>
+                  </CardTitle>
                 </CardHeader>
                 <CardContent>
                   <div className="mb-2 flex flex-wrap gap-4 text-xs text-muted-foreground">
@@ -618,72 +818,88 @@ export default function ClientReportsPage() {
 
               <Card>
                 <CardHeader className="pb-2">
-                  <CardTitle className="flex items-center gap-1.5 text-base">Koszty ogólne według kategorii <InfoTip icon="help" label="Co tu widać?">Sposób rozłożenia ustawisz przy kategorii (Ustawienia programu) albo przy pojedynczej fakturze, np. ubezpieczenie auta według okresu ochrony.</InfoTip></CardTitle>
+                  <CardTitle className="flex items-center gap-1.5 text-base">
+                    Koszty ogólne według kategorii{' '}
+                    <InfoTip icon="help" label="Co tu widać?">
+                      Sposób rozłożenia ustawisz przy kategorii (Ustawienia programu) albo przy pojedynczej fakturze,
+                      np. ubezpieczenie auta według okresu ochrony.
+                    </InfoTip>
+                  </CardTitle>
                 </CardHeader>
                 <CardContent className="overflow-x-auto p-0 sm:px-6 sm:pb-6">
                   {data.overhead.categories.length === 0 ? (
-                    <p className="p-8 text-center text-sm text-muted-foreground">Brak kosztów ogólnych w {data.overhead.year} roku.</p>
+                    <p className="p-8 text-center text-sm text-muted-foreground">
+                      Brak kosztów ogólnych w {data.overhead.year} roku.
+                    </p>
                   ) : (
                     <>
-                    <Table className="hidden sm:table">
-                      <TableHeader>
-                        <TableRow>
-                          <TableHead>Kategoria</TableHead>
-                          <TableHead className="hidden sm:table-cell">Rozłożenie</TableHead>
-                          <TableHead className="hidden text-right sm:table-cell">W roku</TableHead>
-                          <TableHead className="text-right">Średnio<span className="hidden sm:inline"> / mies.</span></TableHead>
-                        </TableRow>
-                      </TableHeader>
-                      <TableBody>
-                        {data.overhead.categories.map(c => {
-                          const s = catSpread.get(c.id)
-                          return (
-                            <TableRow key={c.id}>
-                              <TableCell className="whitespace-normal">
-                                <span className="flex items-center gap-2">
-                                  <Dot color={c.color} />
-                                  <span className={c.id === 'none' ? 'text-muted-foreground' : ''}>{c.name}</span>
-                                </span>
-                              </TableCell>
-                              <TableCell className="hidden text-xs text-muted-foreground sm:table-cell">
-                                {s ? spreadText(s.mode, s.months) : 'Jednorazowy'}
-                                {s?.source === 'default' && ' (domyślnie)'}
-                                {c.fixed > 0 && c.oneTime > 0 && ' · część faktur inaczej'}
-                              </TableCell>
-                              <TableCell className="hidden text-right tabular-nums sm:table-cell">{money(c.year)}</TableCell>
-                              <TableCell className="text-right font-medium tabular-nums">{money(c.avgMonthly)}</TableCell>
-                            </TableRow>
-                          )
-                        })}
-                      </TableBody>
-                      <TableFooter>
-                        <TableRow>
-                          <TableCell>Razem</TableCell>
-                          <TableCell className="hidden sm:table-cell" />
-                          <TableCell className="hidden text-right tabular-nums sm:table-cell">{money(data.overhead.total)}</TableCell>
-                          <TableCell className="text-right tabular-nums">{money(data.overhead.avgMonthly)}</TableCell>
-                        </TableRow>
-                      </TableFooter>
-                    </Table>
-                    <ul className="divide-y sm:hidden">
-                      {data.overhead.categories.map(c => (
-                        <li key={c.id} className="flex items-center gap-2 px-4 py-3 text-sm">
-                          <Dot color={c.color} />
-                          <span className="min-w-0 flex-1">
-                            <span className={c.id === 'none' ? 'text-muted-foreground' : ''}>{c.name}</span>
-                            <span className="block text-xs text-muted-foreground">w roku {money(c.year)}</span>
-                          </span>
-                          <span className="text-right font-medium tabular-nums">
-                            {money(c.avgMonthly)}
-                            <span className="block text-xs font-normal text-muted-foreground">/ mies.</span>
-                          </span>
+                      <Table className="hidden sm:table">
+                        <TableHeader>
+                          <TableRow>
+                            <TableHead>Kategoria</TableHead>
+                            <TableHead className="hidden sm:table-cell">Rozłożenie</TableHead>
+                            <TableHead className="hidden text-right sm:table-cell">W roku</TableHead>
+                            <TableHead className="text-right">
+                              Średnio<span className="hidden sm:inline"> / mies.</span>
+                            </TableHead>
+                          </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                          {data.overhead.categories.map(c => {
+                            const s = catSpread.get(c.id)
+                            return (
+                              <TableRow key={c.id}>
+                                <TableCell className="whitespace-normal">
+                                  <span className="flex items-center gap-2">
+                                    <Dot color={c.color} />
+                                    <span className={c.id === 'none' ? 'text-muted-foreground' : ''}>{c.name}</span>
+                                  </span>
+                                </TableCell>
+                                <TableCell className="hidden text-xs text-muted-foreground sm:table-cell">
+                                  {s ? spreadText(s.mode, s.months) : 'Jednorazowy'}
+                                  {s?.source === 'default' && ' (domyślnie)'}
+                                  {c.fixed > 0 && c.oneTime > 0 && ' · część faktur inaczej'}
+                                </TableCell>
+                                <TableCell className="hidden text-right tabular-nums sm:table-cell">
+                                  {money(c.year)}
+                                </TableCell>
+                                <TableCell className="text-right font-medium tabular-nums">
+                                  {money(c.avgMonthly)}
+                                </TableCell>
+                              </TableRow>
+                            )
+                          })}
+                        </TableBody>
+                        <TableFooter>
+                          <TableRow>
+                            <TableCell>Razem</TableCell>
+                            <TableCell className="hidden sm:table-cell" />
+                            <TableCell className="hidden text-right tabular-nums sm:table-cell">
+                              {money(data.overhead.total)}
+                            </TableCell>
+                            <TableCell className="text-right tabular-nums">{money(data.overhead.avgMonthly)}</TableCell>
+                          </TableRow>
+                        </TableFooter>
+                      </Table>
+                      <ul className="divide-y sm:hidden">
+                        {data.overhead.categories.map(c => (
+                          <li key={c.id} className="flex items-center gap-2 px-4 py-3 text-sm">
+                            <Dot color={c.color} />
+                            <span className="min-w-0 flex-1">
+                              <span className={c.id === 'none' ? 'text-muted-foreground' : ''}>{c.name}</span>
+                              <span className="block text-xs text-muted-foreground">w roku {money(c.year)}</span>
+                            </span>
+                            <span className="text-right font-medium tabular-nums">
+                              {money(c.avgMonthly)}
+                              <span className="block text-xs font-normal text-muted-foreground">/ mies.</span>
+                            </span>
+                          </li>
+                        ))}
+                        <li className="flex justify-between px-4 py-3 text-sm font-medium">
+                          <span>Razem</span>
+                          <span className="tabular-nums">{money(data.overhead.avgMonthly)} / mies.</span>
                         </li>
-                      ))}
-                      <li className="flex justify-between px-4 py-3 text-sm font-medium">
-                        <span>Razem</span>
-                        <span className="tabular-nums">{money(data.overhead.avgMonthly)} / mies.</span>
-                      </li>
-                    </ul>
+                      </ul>
                     </>
                   )}
                 </CardContent>

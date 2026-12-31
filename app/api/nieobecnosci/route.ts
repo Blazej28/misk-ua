@@ -1,10 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { jsonError, requireCompanyAccess } from '@/lib/auth/company-access'
 import { createServiceRoleClient } from '@/lib/supabase/server'
-import { safeErrorText } from '@/lib/security/safe-error'
+import { safeErrorStatus, safeErrorText } from '@/lib/security/safe-error'
 import { addDaysIso, cleanAbsenceInput, isIso } from '@/lib/absences/core'
 import { canManageAll, companyPeople, createAbsence, deleteAbsence, listAbsences, userName } from '@/lib/absences/store'
 import { AT } from '@/lib/absences/texts'
+import { todayInCountry } from '@/lib/today'
 
 export const dynamic = 'force-dynamic'
 const NO_STORE = { headers: { 'Cache-Control': 'no-store' } }
@@ -20,7 +21,7 @@ export async function GET(request: NextRequest) {
   const g = await requireCompanyAccess(sp.get('company_id'))
   if (g.error) return g.error
   const companyId = sp.get('company_id')!
-  const from = isIso(sp.get('from')) ? sp.get('from')! : new Date().toISOString().slice(0, 10)
+  const from = isIso(sp.get('from')) ? sp.get('from')! : todayInCountry()
   let to = isIso(sp.get('to')) ? sp.get('to')! : addDaysIso(from, 41)
   if (to < from || to > addDaysIso(from, 400)) to = addDaysIso(from, 41)
   try {
@@ -32,13 +33,13 @@ export async function GET(request: NextRequest) {
     ])
     return NextResponse.json({ absences, people, me: g.access.user.id }, NO_STORE)
   } catch (e) {
-    return NextResponse.json({ error: safeErrorText(e) }, { status: 500 })
+    return NextResponse.json({ error: safeErrorText(e) }, { status: safeErrorStatus(e) })
   }
 }
 
 export async function POST(request: NextRequest) {
   const body = (await request.json().catch(() => null)) as Record<string, unknown> | null
-  const g = await requireCompanyAccess(typeof body?.company_id === 'string' ? body.company_id : null)
+  const g = await requireCompanyAccess(typeof body?.company_id === 'string' ? body.company_id : null, { write: true })
   if (g.error) return g.error
   if (g.access.previewBy ?? g.access.user.previewBy) return jsonError(403, AT.preview)
   const companyId = String(body!.company_id)
@@ -56,6 +57,11 @@ export async function POST(request: NextRequest) {
       userId = g.access.user.id
       personName = g.access.user.name || (await userName(db, userId))
     }
+    // „Tylko podgląd” planuje tylko swoją nieobecność; wpis za inną osobę wymaga prawa edycji (przegląd 15.12, B-10)
+    const roles = g.access.roles ?? (g.access.role ? [g.access.role] : [])
+    const onlyViewer = !g.access.isSuperAdmin && roles.length > 0 && roles.every(r => r === 'viewer')
+    if (userId !== g.access.user.id && onlyViewer)
+      return jsonError(403, 'Z dostępem „Tylko podgląd” dodasz tylko swoją nieobecność')
     const c = cleanAbsenceInput({ personName, from: body?.from, to: body?.to, note: body?.note })
     if (!c.ok)
       return jsonError(
@@ -80,13 +86,13 @@ export async function POST(request: NextRequest) {
     })
     return NextResponse.json({ ok: true, ...r })
   } catch (e) {
-    return NextResponse.json({ error: safeErrorText(e) }, { status: 500 })
+    return NextResponse.json({ error: safeErrorText(e) }, { status: safeErrorStatus(e) })
   }
 }
 
 export async function DELETE(request: NextRequest) {
   const sp = request.nextUrl.searchParams
-  const g = await requireCompanyAccess(sp.get('company_id'))
+  const g = await requireCompanyAccess(sp.get('company_id'), { write: true })
   if (g.error) return g.error
   if (g.access.previewBy ?? g.access.user.previewBy) return jsonError(403, AT.preview)
   const id = sp.get('id') ?? ''
@@ -100,6 +106,6 @@ export async function DELETE(request: NextRequest) {
     if (r === 'forbidden') return jsonError(403, AT.noAccess)
     return NextResponse.json({ ok: true, absence: r })
   } catch (e) {
-    return NextResponse.json({ error: safeErrorText(e) }, { status: 500 })
+    return NextResponse.json({ error: safeErrorText(e) }, { status: safeErrorStatus(e) })
   }
 }

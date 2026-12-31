@@ -29,7 +29,11 @@ export function createEditGuard(table: string, id: string, loadedAt?: string): E
   let since = loadedAt ?? serverNowIso()
   let force = false
   return {
-    headers: () => ({ 'x-misk-edit': `${table}:${id}`, 'x-misk-since': since, ...(force ? { 'x-misk-force': '1' } : {}) }),
+    headers: () => ({
+      'x-misk-edit': `${table}:${id}`,
+      'x-misk-since': since,
+      ...(force ? { 'x-misk-force': '1' } : {}),
+    }),
     reset: () => {
       since = serverNowIso()
       force = false
@@ -40,7 +44,11 @@ export function createEditGuard(table: string, id: string, loadedAt?: string): E
 export function conflictText(message: string | null | undefined): string | null {
   const c = parseConflict(message)
   if (!c) return null
-  const when = new Date(c.at).toLocaleTimeString(AL_T.dateLocale, { timeZone: AL_T.timeZone, hour: '2-digit', minute: '2-digit' })
+  const when = new Date(c.at).toLocaleTimeString(AL_T.dateLocale, {
+    timeZone: AL_T.timeZone,
+    hour: '2-digit',
+    minute: '2-digit',
+  })
   return `${AL_T.conflictTitle(c.who, when)} ${AL_T.conflictBody}`
 }
 
@@ -48,7 +56,10 @@ export function conflictText(message: string | null | undefined): string | null 
  * Pokazuje ostrzeżenie, gdy błąd to konflikt. Zwraca true, gdy tak (wtedy nie pokazuj zwykłego błędu).
  * onForce: zapisz ponownie (po guard.reset()); onReload: wczytaj świeże dane (domyślnie odświeża stronę).
  */
-export function handleEditConflict(err: unknown, opts: { guard?: EditGuard; onForce: () => void; onReload?: () => void }): boolean {
+export function handleEditConflict(
+  err: unknown,
+  opts: { guard?: EditGuard; onForce: () => void; onReload?: () => void },
+): boolean {
   const text = conflictText(err instanceof Error ? err.message : String(err ?? ''))
   if (!text) return false
   toast.warning(text, {

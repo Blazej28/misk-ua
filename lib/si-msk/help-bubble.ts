@@ -1,9 +1,9 @@
 /**
- * Dymek „Czy mogę Ci w czymś pomóc?” przy ikonie MiSKI (components/si-msk/miska-help-bubble.tsx).
+ * Dymek „Czy mogę Ci w czymś pomóc?” przy ikonie MiSKi (components/si-msk/miska-help-bubble.tsx).
  *
  * Przypomina, że asystentka jest w rogu ekranu: przy 3 pierwszych logowaniach osoby (raz na logowanie),
  * a potem mniej więcej raz w miesiącu (30 dni od ostatniego pokazania). Gdy osoba odpowie
- * („Rozpocznij czat” albo „Nie, dziękuję”), już wie o MiSCE: kolejny dymek dopiero po 30 dniach.
+ * („Rozpocznij czat” albo „Nie, dziękuję”), już wie o MiSCe: kolejny dymek dopiero po 30 dniach.
  * Liczymy per osoba (tabela miska_help_bubble), nie per przeglądarka. Nigdy w „Widoku jako”.
  */
 
@@ -32,6 +32,13 @@ export function helpBubbleDue(row: HelpBubbleRow | null, loginKey: string, now =
 }
 
 /** Logowanie = jedna sesja: id z historii logowań, a dla starszych sesji jej czas wygaśnięcia (stały do wylogowania). */
+export type HelpBubbleVariant = 'ogolny' | 'przepisy'
+
+/** Na zmianę: pierwszy dymek ogólny, drugi o przepisach, trzeci ogólny… (liczone z pokazanych dymków osoby). */
+export function helpBubbleVariant(row: Pick<HelpBubbleRow, 'shown_count'> | null): HelpBubbleVariant {
+  return (row?.shown_count ?? 0) % 2 === 1 ? 'przepisy' : 'ogolny'
+}
+
 export function helpBubbleLoginKey(session: { sid?: string; exp: number }): string {
   return session.sid ? `sid:${session.sid}` : `exp:${session.exp}`
 }

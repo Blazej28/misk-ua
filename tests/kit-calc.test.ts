@@ -4,7 +4,19 @@ import { kitLaborProposal } from '@/lib/invoicing/kit-labor'
 import type { CostingMaterial } from '@/lib/invoicing/materials'
 
 const mat = (id: string, package_qty: number, price_net: number, unit = 'szt.'): CostingMaterial =>
-  ({ id, name: id, brand: null, package_qty, unit, price_net, category: null, source: 'user', proposal: false, note: null, sort: 0 }) as CostingMaterial
+  ({
+    id,
+    name: id,
+    brand: null,
+    package_qty,
+    unit,
+    price_net,
+    category: null,
+    source: 'user',
+    proposal: false,
+    note: null,
+    sort: 0,
+  }) as CostingMaterial
 
 describe('kitCalc', () => {
   it('liczy ilości z zapasem, pełne opakowania i koszt', () => {
@@ -14,8 +26,24 @@ describe('kitCalc', () => {
     ])
     const kit = {
       items: [
-        { material_id: 'plyta', consumption: 2, reserve_pct: 10, role: 'base' as const, source: 'user' as const, proposal: false, note: null },
-        { material_id: 'wkret', consumption: 30, reserve_pct: 0, role: 'aux' as const, source: 'user' as const, proposal: true, note: null },
+        {
+          material_id: 'plyta',
+          consumption: 2,
+          reserve_pct: 10,
+          role: 'base' as const,
+          source: 'user' as const,
+          proposal: false,
+          note: null,
+        },
+        {
+          material_id: 'wkret',
+          consumption: 30,
+          reserve_pct: 0,
+          role: 'aux' as const,
+          source: 'user' as const,
+          proposal: true,
+          note: null,
+        },
       ],
     }
     const r = kitCalc(kit, mats, 10)
@@ -34,8 +62,12 @@ describe('kitCalc', () => {
 
 describe('kitLaborProposal', () => {
   it('rozpoznaje systemy Rigips', () => {
-    expect(kitLaborProposal('Ściana działowa Rigips 3.40.01: CW 50, 1 × 12,5 mm obustronnie, wełna 50 mm')?.labor).toBe(60)
-    expect(kitLaborProposal('Ściana działowa Rigips 3.40.05: CW 75, 2 × 12,5 mm obustronnie, wełna 50 mm')?.labor).toBe(80)
+    expect(kitLaborProposal('Ściana działowa Rigips 3.40.01: CW 50, 1 × 12,5 mm obustronnie, wełna 50 mm')?.labor).toBe(
+      60,
+    )
+    expect(kitLaborProposal('Ściana działowa Rigips 3.40.05: CW 75, 2 × 12,5 mm obustronnie, wełna 50 mm')?.labor).toBe(
+      80,
+    )
     expect(kitLaborProposal('Sufit podwieszany Rigips 4.05.24: ruszt dwupoziomowy CD 60, 2 × 12,5 mm')?.labor).toBe(90)
     expect(kitLaborProposal('Płytki 60x60', 'Płytki')).toBeNull()
   })

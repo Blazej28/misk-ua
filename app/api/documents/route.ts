@@ -1,3 +1,4 @@
+import { apiError } from '@/lib/http/api-errors'
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { DocumentStatus } from '@/lib/types'
@@ -13,7 +14,7 @@ export async function GET(request: NextRequest) {
   const __u = await requireUser()
   if (__u.error) return __u.error
   const supabase = createServiceRoleClient()
-  
+
   try {
     const { searchParams } = new URL(request.url)
     const companyId = searchParams.get('companyId')
@@ -23,7 +24,7 @@ export async function GET(request: NextRequest) {
     const allCompanies = searchParams.get('allCompanies') === 'true'
 
     // Pobierz dokumenty z tabeli whatsapp_messages
-    // Filtruj tylko przychodzące wiadomości z plikiem. Zwykłe rozmowy z MiSKĄ
+    // Filtruj tylko przychodzące wiadomości z plikiem. Zwykłe rozmowy z MiSKą
     // (sam tekst) są w zakładce WhatsApp, nie w dokumentach.
     let query = supabase
       .from('whatsapp_messages')
@@ -45,7 +46,10 @@ export async function GET(request: NextRequest) {
       const memberIds = myCompanyIds ?? (await companyIdsWithView(__u.user, 'documents', { membersOnly: true })) ?? []
       query = query.in('company_id', memberIds)
     } else if (companyIds) {
-      const requested = companyIds.split(',').map(id => id.trim()).filter(Boolean)
+      const requested = companyIds
+        .split(',')
+        .map(id => id.trim())
+        .filter(Boolean)
       const ids = myCompanyIds ? requested.filter(id => myCompanyIds.includes(id)) : requested
       query = query.in('company_id', ids)
     } else if (companyId) {
@@ -53,19 +57,21 @@ export async function GET(request: NextRequest) {
       if (g.error) return g.error
       query = query.eq('company_id', companyId)
     } else if (companyName) {
-      query = query.ilike('company_name', `%${companyName.replace(/[\\%_]/g, c => '\\' + c)}%`)
+      query = query.ilike('company_name', `%${companyName.replace(/[\\%_*]/g, c => '\\' + c)}%`)
       if (myCompanyIds) query = query.in('company_id', myCompanyIds)
     } else {
       return NextResponse.json(
         { success: false, error: 'Wymagany jest companyId, companyIds, companyName lub allCompanies=true' },
-        { status: 400 }
+        { status: 400 },
       )
     }
 
-    // Prywatność rozmów z MiSKĄ: plik z cudzej rozmowy WhatsApp (np. pracownika) i tak się nie otworzy
+    // Prywatność rozmów z MiSKą: plik z cudzej rozmowy WhatsApp (np. pracownika) i tak się nie otworzy
     // (/api/files), więc na liście są tylko wiadomości z własnego numeru – chyba że superadmin poza firmą.
     // Pliki z WhatsApp zapisane w Dokumentach firmy (tabela documents) widzi każdy z dostępem do dokumentów.
-    const seeOthers = companyId ? await canSeeOthersWhatsApp(__u.user.id, __u.user.role === 'super_admin', companyId) : false
+    const seeOthers = companyId
+      ? await canSeeOthersWhatsApp(__u.user.id, __u.user.role === 'super_admin', companyId)
+      : false
     if (!seeOthers) {
       const phones = await ownWhatsAppPhones(__u.user.id)
       query = phones.length ? query.in('user_phone', phones) : query.eq('user_phone', '__brak__')
@@ -75,30 +81,27 @@ export async function GET(request: NextRequest) {
 
     if (whatsappError) {
       console.error('Error fetching whatsapp documents:', whatsappError)
-      return NextResponse.json(
-        { success: false, error: 'Błąd pobierania dokumentów' },
-        { status: 500 }
-      )
+      return NextResponse.json({ success: false, error: 'Błąd pobierania dokumentów' }, { status: 500 })
     }
 
     // Przekształć wiadomości WhatsApp na format dokumentów
     const documents = (whatsappDocs || []).map(msg => {
       // Plik z prywatnego magazynu (stored_file_url), a gdy go brak – media_url
       const fileUrl = msg.stored_file_url || msg.media_url || ''
-      
+
       // Determine file type from content type
       const isImage = msg.media_content_type?.startsWith('image/')
       const isPdf = msg.media_content_type === 'application/pdf'
-      
+
       // Map to valid DocumentStatus - use 'received' for WhatsApp documents
       const status: DocumentStatus = msg.num_media > 0 ? 'received' : 'received'
-      
+
       return {
         id: msg.id,
         company_id: msg.company_id || companyId,
         file_name: whatsappDisplayFileName(msg) || msg.body?.substring(0, 50) || 'Wiadomość WhatsApp',
         file_url: fileUrl,
-        file_type: isImage ? 'image' : (isPdf ? 'pdf' : 'other'),
+        file_type: isImage ? 'image' : isPdf ? 'pdf' : 'other',
         media_content_type: msg.media_content_type,
         category: msg.document_type || 'other',
         status,
@@ -113,17 +116,12 @@ export async function GET(request: NextRequest) {
       }
     })
 
-
     return NextResponse.json({
       success: true,
       documents,
     })
-
   } catch (error) {
     console.error('Documents API error:', error)
-    return NextResponse.json(
-      { success: false, error: 'Wewnętrzny błąd serwera' },
-      { status: 500 }
-    )
+    return apiError(500, 'server')
   }
 }

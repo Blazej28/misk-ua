@@ -26,7 +26,12 @@ function colIndex(ref: string): number {
 export function xlsxText(bytes: Uint8Array): string | null {
   let files: Record<string, Uint8Array>
   try {
-    files = unzipSync(bytes, { filter: f => f.name === 'xl/sharedStrings.xml' || f.name === 'xl/workbook.xml' || /^xl\/worksheets\/sheet\d+\.xml$/.test(f.name) })
+    files = unzipSync(bytes, {
+      filter: f =>
+        f.name === 'xl/sharedStrings.xml' ||
+        f.name === 'xl/workbook.xml' ||
+        /^xl\/worksheets\/sheet\d+\.xml$/.test(f.name),
+    })
   } catch {
     return null
   }
@@ -60,7 +65,8 @@ export function xlsxText(bytes: Uint8Array): string | null {
         const v = /<v>([\s\S]*?)<\/v>/.exec(inner)?.[1]
         let val = ''
         if (type === 's' && v !== undefined) val = shared[Number(v)] ?? ''
-        else if (type === 'inlineStr') val = decodeXml([...inner.matchAll(/<t[^>]*>([\s\S]*?)<\/t>/g)].map(m => m[1]).join(''))
+        else if (type === 'inlineStr')
+          val = decodeXml([...inner.matchAll(/<t[^>]*>([\s\S]*?)<\/t>/g)].map(m => m[1]).join(''))
         else if (v !== undefined) val = decodeXml(v)
         const idx = ref ? colIndex(ref) : cells.length
         while (cells.length < idx) cells.push('')

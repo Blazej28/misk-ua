@@ -3,6 +3,7 @@ import { purchaseInvoiceHref } from '@/lib/documents/flow-texts'
 import { monthsIn, type LinkedRecord, type SourceKey, type SourceResult } from './core'
 import { OBLIGATION_LABEL } from '@/lib/office/core'
 import { SOCIAL_TAX_TYPES, SRC } from './texts'
+import { allRows } from '@/lib/supabase/fetch-all'
 
 /**
  * Kontrola z urzędu – zbieranie dokumentów z programu za okres kontroli. Nic nie kopiujemy: każdy rekord to link
@@ -30,6 +31,8 @@ export interface CollectOptions {
   sources: readonly SourceKey[]
   /** Paczka ZIP: wszystkie rekordy (do LIMIT_ALL), nie tylko pierwsze na ekran */
   all?: boolean
+  /** Źródła, które ta osoba może widzieć (brak = wszystkie); pozostałe zwracają pustą listę. */
+  allowed?: (k: SourceKey) => boolean
 }
 
 export type Collected = Partial<Record<SourceKey, SourceResult>>
@@ -327,12 +330,13 @@ const LOADERS: Record<SourceKey, Loader> = {
     return result(recs, recs.length + Math.max(0, docs.count - docs.rows.length), '/client/taxes')
   },
   contracts: async (db, o, limit) => {
-    const { data } = await db
-      .from('company_contracts')
-      .select('id, title, counterparty_name, contract_number, contract_date, valid_from, valid_to, amount')
-      .eq('company_id', o.companyId)
-      .order('contract_date')
-      .limit(1000)
+    const { data } = await allRows(
+      db
+        .from('company_contracts')
+        .select('id, title, counterparty_name, contract_number, contract_date, valid_from, valid_to, amount')
+        .eq('company_id', o.companyId)
+        .order('contract_date'),
+    )
     const recs: ExportRecord[] = ((data ?? []) as Row[])
       .filter(r => {
         const start = str(r.valid_from) ?? str(r.contract_date)
@@ -351,13 +355,14 @@ const LOADERS: Record<SourceKey, Loader> = {
     return result(recs, recs.length, '/client/contracts')
   },
   assets: async (db, o, limit) => {
-    const { data } = await db
-      .from('fixed_assets')
-      .select('id, name, inventory_number, acquisition_date, liquidation_date, initial_value')
-      .eq('company_id', o.companyId)
-      .lte('acquisition_date', o.to)
-      .order('acquisition_date')
-      .limit(1000)
+    const { data } = await allRows(
+      db
+        .from('fixed_assets')
+        .select('id, name, inventory_number, acquisition_date, liquidation_date, initial_value')
+        .eq('company_id', o.companyId)
+        .lte('acquisition_date', o.to)
+        .order('acquisition_date'),
+    )
     const recs: ExportRecord[] = ((data ?? []) as Row[])
       .filter(r => !str(r.liquidation_date) || String(r.liquidation_date) >= o.from)
       .slice(0, limit)
@@ -484,6 +489,10 @@ export async function collectSources(db: Supa, o: CollectOptions): Promise<Colle
   const out: Collected = {}
   await Promise.all(
     keys.map(async k => {
+      if (o.allowed && !o.allowed(k)) {
+        out[k] = { count: 0, records: [], listHref: '/client/documents' }
+        return
+      }
       try {
         out[k] = await LOADERS[k](db, o, limit)
       } catch (e) {

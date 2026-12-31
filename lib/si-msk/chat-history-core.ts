@@ -1,7 +1,7 @@
 /**
- * Historia rozmowy z MiSKĄ w aplikacji (tabela miska_chat_history, migracja 131).
+ * Historia rozmowy z MiSKą w aplikacji (tabela miska_chat_history, migracja 131).
  * Trzymana 24 godziny dla osoby i firmy: po zamknięciu okna, przeładowaniu czy przejściu na inny ekran
- * rozmowa wraca, a MiSKA dostaje ją jako kontekst. Starsze wiadomości wygasają.
+ * rozmowa wraca, a MiSKa dostaje ją jako kontekst. Starsze wiadomości wygasają.
  */
 
 export const HISTORY_TTL_MS = 24 * 60 * 60 * 1000
@@ -35,7 +35,11 @@ export function cleanHistory(raw: unknown, now = Date.now()): StoredChatMessage[
     const t = typeof r.at === 'string' ? Date.parse(r.at) : NaN
     const at = Number.isFinite(t) && t <= now ? t : now
     if (now - at > HISTORY_TTL_MS) continue
-    const msg: StoredChatMessage = { role: r.role, content: r.content.slice(0, MAX_CONTENT_CHARS), at: new Date(at).toISOString() }
+    const msg: StoredChatMessage = {
+      role: r.role,
+      content: r.content.slice(0, MAX_CONTENT_CHARS),
+      at: new Date(at).toISOString(),
+    }
     if (typeof r.answerId === 'string' && ID_RE.test(r.answerId)) msg.answerId = r.answerId
     if (typeof r.offerId === 'string' && ID_RE.test(r.offerId)) msg.offerId = r.offerId
     out.push(msg)

@@ -10,5 +10,10 @@ export async function loadCostingSettings(companyId: string): Promise<OfferCosti
     .eq('company_id', companyId)
     .maybeSingle()
   if (error || !data || !data.enabled) return null
-  return { waste_pct: Number(data.waste_pct), overhead_pct: Number(data.overhead_pct), profit_pct: Number(data.profit_pct), mode: 'cost' }
+  return {
+    waste_pct: Number(data.waste_pct),
+    overhead_pct: Number(data.overhead_pct),
+    profit_pct: Number(data.profit_pct),
+    mode: 'cost',
+  }
 }

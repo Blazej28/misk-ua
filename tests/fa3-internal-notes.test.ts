@@ -20,7 +20,9 @@ const inv: Fa3Invoice = {
   gross_total: 123,
   vat_breakdown: [{ rate: '23', net: 100, vat: 23, gross: 123 }],
 }
-const items: Fa3Item[] = [{ name: 'Usługa', quantity: 1, unit_price: 100, vat_rate: '23', net: 100, vat: 23, gross: 123 }]
+const items: Fa3Item[] = [
+  { name: 'Usługa', quantity: 1, unit_price: 100, vat_rate: '23', net: 100, vat: 23, gross: 123 },
+]
 
 describe('Wewnętrzne notatki nie idą do KSeF', () => {
   it('notatka „przepisana ze zdjęcia” nie trafia do stopki FA(3)', () => {

@@ -1,15 +1,31 @@
 'use client'
 
+import { APP_LOCALE } from '@/lib/country'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Loader2, Plus, Sparkles, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
 import { SearchableSelect } from '@/components/ui/searchable-select'
 import { calcCosting, type ItemCosting, type OfferCosting } from '@/lib/invoicing/costing'
-import { MATERIAL_UNITS, kitCost, kitItemCost, materialUnitPrice, type CostingKit, type CostingMaterial, type KitItemRole } from '@/lib/invoicing/materials'
+import {
+  MATERIAL_UNITS,
+  kitCost,
+  kitItemCost,
+  materialUnitPrice,
+  type CostingKit,
+  type CostingMaterial,
+  type KitItemRole,
+} from '@/lib/invoicing/materials'
 import type { ProductDepartment } from '@/lib/invoicing/product-departments'
 import type { CatalogProduct } from '@/lib/invoicing/offers'
 import { cn } from '@/lib/utils'
@@ -61,10 +77,14 @@ export interface BuilderResult {
 
 const n = (v: string | number | null | undefined) => {
   if (typeof v === 'number') return Number.isFinite(v) ? v : 0
-  const x = Number(String(v ?? '').replace(/\s/g, '').replace(',', '.'))
+  const x = Number(
+    String(v ?? '')
+      .replace(/\s/g, '')
+      .replace(',', '.'),
+  )
   return Number.isFinite(x) ? x : 0
 }
-const fmt = (v: number) => v.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+const fmt = (v: number) => v.toLocaleString(APP_LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 const s4 = (v: number) => String(Math.round(v * 10000) / 10000)
 
 export function PriceItemBuilder({
@@ -100,12 +120,21 @@ export function PriceItemBuilder({
   const [laborNote, setLaborNote] = useState<string | null>(null)
   const [laborAi, setLaborAi] = useState(false)
   const [hints, setHints] = useState<{ missing: string[]; base_note: string | null }>({ missing: [], base_note: null })
-  const [newMat, setNewMat] = useState<{ name: string; package_qty: string; unit: string; price_net: string } | null>(null)
+  const [newMat, setNewMat] = useState<{ name: string; package_qty: string; unit: string; price_net: string } | null>(
+    null,
+  )
   const started = useRef(false)
 
   const matById = useMemo(() => new Map(materials.map(m => [m.id, m])), [materials])
   const kitRows = (k: CostingKit): Row[] =>
-    k.items.map(i => ({ material_id: i.material_id, consumption: String(i.consumption), reserve_pct: String(i.reserve_pct), role: i.role, note: i.note, ai: false }))
+    k.items.map(i => ({
+      material_id: i.material_id,
+      consumption: String(i.consumption),
+      reserve_pct: String(i.reserve_pct),
+      role: i.role,
+      note: i.note,
+      ai: false,
+    }))
 
   // Otwarcie: materiały i zestawy, start od kalkulacji wpisanej w pozycji; bez niej od razu propozycja AI
   useEffect(() => {
@@ -128,7 +157,9 @@ export function PriceItemBuilder({
     setHints({ missing: [], base_note: null })
     setNewMat(null)
     setLoading(true)
-    api<{ materials: CostingMaterial[]; kits: CostingKit[] }>(`/api/invoicing/costing/materials?company_id=${companyId}`)
+    api<{ materials: CostingMaterial[]; kits: CostingKit[] }>(
+      `/api/invoicing/costing/materials?company_id=${companyId}`,
+    )
       .then(r => {
         setMaterials(r.materials ?? [])
         setKits(r.kits ?? [])
@@ -151,7 +182,12 @@ export function PriceItemBuilder({
     try {
       const r = await api<{ draft: Draft }>('/api/invoicing/costing/draft', {
         method: 'POST',
-        body: JSON.stringify({ company_id: companyId, name: line.phrase || line.name, unit: line.unit, description: line.description }),
+        body: JSON.stringify({
+          company_id: companyId,
+          name: line.phrase || line.name,
+          unit: line.unit,
+          description: line.description,
+        }),
       })
       const d = r.draft
       if (d.catalog_name) setName(d.catalog_name)
@@ -168,7 +204,14 @@ export function PriceItemBuilder({
         setRows(
           d.materials
             .filter(m => known.has(m.material_id))
-            .map(m => ({ material_id: m.material_id, consumption: String(m.consumption), reserve_pct: String(m.reserve_pct), role: m.role, note: m.note, ai: true })),
+            .map(m => ({
+              material_id: m.material_id,
+              consumption: String(m.consumption),
+              reserve_pct: String(m.reserve_pct),
+              role: m.role,
+              note: m.note,
+              ai: true,
+            })),
         )
         setKitId(null)
       }
@@ -199,7 +242,20 @@ export function PriceItemBuilder({
   }
 
   const itemsForKit = rows.filter(r => r.material_id && n(r.consumption) > 0)
-  const cost = kitCost({ items: itemsForKit.map(r => ({ material_id: r.material_id, consumption: n(r.consumption), reserve_pct: n(r.reserve_pct), role: r.role, source: 'user', proposal: false, note: null })) }, matById)
+  const cost = kitCost(
+    {
+      items: itemsForKit.map(r => ({
+        material_id: r.material_id,
+        consumption: n(r.consumption),
+        reserve_pct: n(r.reserve_pct),
+        role: r.role,
+        source: 'user',
+        proposal: false,
+        note: null,
+      })),
+    },
+    matById,
+  )
   const hasBaseRows = itemsForKit.some(r => r.role === 'base')
   const base = hasBaseRows ? cost.base : n(baseManual)
   const costing: ItemCosting = {
@@ -247,35 +303,38 @@ export function PriceItemBuilder({
     setSaving(true)
     try {
       const usesKitAsIs = !!kitId
-      const r = await api<{ product: CatalogProduct; kit_id: string | null; remembered: boolean }>('/api/invoicing/costing/new-item', {
-        method: 'POST',
-        body: JSON.stringify({
-          company_id: companyId,
-          name: name.trim(),
-          unit: unit.trim() || line.unit,
-          vat_rate: line.vat_rate,
-          department_id: deptId || null,
-          department_ai: deptAi,
-          department_name: departments.find(d => d.id === deptId)?.name ?? null,
-          base_manual: hasBaseRows ? null : baseManual,
-          labor,
-          labor_note: laborAi ? laborNote : null,
-          ...(usesKitAsIs
-            ? { kit_id: kitId }
-            : {
-                items: itemsForKit.map(r => ({
-                  material_id: r.material_id,
-                  consumption: r.consumption,
-                  reserve_pct: r.reserve_pct,
-                  role: r.role,
-                  source: r.ai ? 'ai' : 'user',
-                  proposal: false,
-                  note: r.note,
-                })),
-              }),
-          phrase: line.phrase || line.name,
-        }),
-      })
+      const r = await api<{ product: CatalogProduct; kit_id: string | null; remembered: boolean }>(
+        '/api/invoicing/costing/new-item',
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            company_id: companyId,
+            name: name.trim(),
+            unit: unit.trim() || line.unit,
+            vat_rate: line.vat_rate,
+            department_id: deptId || null,
+            department_ai: deptAi,
+            department_name: departments.find(d => d.id === deptId)?.name ?? null,
+            base_manual: hasBaseRows ? null : baseManual,
+            labor,
+            labor_note: laborAi ? laborNote : null,
+            ...(usesKitAsIs
+              ? { kit_id: kitId }
+              : {
+                  items: itemsForKit.map(r => ({
+                    material_id: r.material_id,
+                    consumption: r.consumption,
+                    reserve_pct: r.reserve_pct,
+                    role: r.role,
+                    source: r.ai ? 'ai' : 'user',
+                    proposal: false,
+                    note: r.note,
+                  })),
+                }),
+            phrase: line.phrase || line.name,
+          }),
+        },
+      )
       onApply({ product: r.product, remembered: r.remembered, costing: { ...costing, kit_id: r.kit_id } })
       toast.success(`Dodano do cennika: ${r.product.name}`)
       onOpenChange(false)
@@ -304,30 +363,50 @@ export function PriceItemBuilder({
               <Sparkles className="h-3.5 w-3.5 text-primary" />
               {aiBusy ? (
                 <span className="flex items-center gap-1.5">
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" /> AI dobiera materiały z Twojej bazy, zużycie i robociznę…
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" /> AI dobiera materiały z Twojej bazy, zużycie i
+                  robociznę…
                 </span>
               ) : (
-                <span className="text-muted-foreground">Propozycja AI jest oznaczona na czerwono. Sprawdź zużycie i robociznę, zanim zapiszesz.</span>
+                <span className="text-muted-foreground">
+                  Propozycja AI jest oznaczona na czerwono. Sprawdź zużycie i robociznę, zanim zapiszesz.
+                </span>
               )}
-              <Button size="sm" variant="outline" className="ml-auto h-7 text-xs" disabled={aiBusy} onClick={() => runAi()}>
-                {aiBusy ? <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" /> : <Sparkles className="mr-1 h-3.5 w-3.5" />} Zaproponuj wycenę (AI)
+              <Button
+                size="sm"
+                variant="outline"
+                className="ml-auto h-7 text-xs"
+                disabled={aiBusy}
+                onClick={() => runAi()}
+              >
+                {aiBusy ? (
+                  <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Sparkles className="mr-1 h-3.5 w-3.5" />
+                )}{' '}
+                Zaproponuj wycenę (AI)
               </Button>
             </div>
 
             <div className="grid gap-3 sm:grid-cols-6">
               <div className="space-y-1 sm:col-span-4">
                 <Label className="text-xs">Nazwa w cenniku</Label>
-                <Input value={name} onChange={e => setName(e.target.value)} />
+                <Input aria-label="Nazwa w cenniku" value={name} onChange={e => setName(e.target.value)} />
               </div>
               <div className="space-y-1 sm:col-span-2">
                 <Label className="text-xs">J.m.</Label>
-                <Input list="offer-units" value={unit} onChange={e => setUnit(e.target.value)} />
+                <Input aria-label="J.m." list="offer-units" value={unit} onChange={e => setUnit(e.target.value)} />
               </div>
               {departments.length > 0 && (
                 <div className="space-y-1 sm:col-span-6">
-                  <Label className={cn('text-xs', deptAi && 'text-red-600 dark:text-red-400')}>Dział cennika{deptAi ? ' (propozycja AI)' : ''}</Label>
+                  <Label className={cn('text-xs', deptAi && 'text-red-600 dark:text-red-400')}>
+                    Dział cennika{deptAi ? ' (propozycja AI)' : ''}
+                  </Label>
                   <select
-                    className={cn('h-9 w-full rounded-md border bg-background px-2 text-sm', deptAi && 'border-red-400')}
+                    aria-label={`Dział cennika${deptAi ? ' (propozycja AI)' : ''}`}
+                    className={cn(
+                      'h-9 w-full rounded-md border bg-background px-2 text-sm',
+                      deptAi && 'border-red-400',
+                    )}
                     value={deptId}
                     onChange={e => {
                       setDeptId(e.target.value)
@@ -370,7 +449,12 @@ export function PriceItemBuilder({
                   </select>
                 )}
               </div>
-              {kitId && <p className="text-[11px] text-muted-foreground">Skład z zestawu „{kits.find(k => k.id === kitId)?.name}”. Zmiana składu zapisze nowy zestaw dla tej pozycji.</p>}
+              {kitId && (
+                <p className="text-[11px] text-muted-foreground">
+                  Skład z zestawu „{kits.find(k => k.id === kitId)?.name}”. Zmiana składu zapisze nowy zestaw dla tej
+                  pozycji.
+                </p>
+              )}
               {rows.length > 0 && (
                 <div className="overflow-x-auto rounded-md border">
                   <table className="w-full text-xs">
@@ -401,14 +485,21 @@ export function PriceItemBuilder({
                                 onCreate={q => setNewMat({ name: q, package_qty: '1', unit: 'szt.', price_net: '' })}
                                 createLabel="Nowy materiał"
                               />
-                              {r.ai && r.note && <p className="mt-0.5 text-[10px] text-red-600 dark:text-red-400">AI: {r.note}</p>}
-                              {m?.source === 'faktura' && <p className="mt-0.5 text-[10px] text-muted-foreground">cena z faktury zakupu</p>}
+                              {r.ai && r.note && (
+                                <p className="mt-0.5 text-[10px] text-red-600 dark:text-red-400">AI: {r.note}</p>
+                              )}
+                              {m?.source === 'faktura' && (
+                                <p className="mt-0.5 text-[10px] text-muted-foreground">cena z faktury zakupu</p>
+                              )}
                             </td>
                             <td className="px-2 py-1">
                               <div className="flex items-center justify-end gap-1">
                                 <Input
                                   inputMode="decimal"
-                                  className={cn('h-8 w-20 text-right text-xs', r.ai && 'border-red-400 text-red-600 dark:text-red-400')}
+                                  className={cn(
+                                    'h-8 w-20 text-right text-xs',
+                                    r.ai && 'border-red-400 text-red-600 dark:text-red-400',
+                                  )}
                                   value={r.consumption}
                                   onChange={e => setRow(i, { consumption: e.target.value })}
                                 />
@@ -416,17 +507,32 @@ export function PriceItemBuilder({
                               </div>
                             </td>
                             <td className="px-2 py-1">
-                              <Input inputMode="decimal" className="ml-auto h-8 w-16 text-right text-xs" value={r.reserve_pct} onChange={e => setRow(i, { reserve_pct: e.target.value })} />
+                              <Input
+                                inputMode="decimal"
+                                className="ml-auto h-8 w-16 text-right text-xs"
+                                value={r.reserve_pct}
+                                onChange={e => setRow(i, { reserve_pct: e.target.value })}
+                              />
                             </td>
                             <td className="px-2 py-1">
-                              <select className="h-8 rounded-md border bg-background px-1 text-xs" value={r.role} onChange={e => setRow(i, { role: e.target.value as KitItemRole })}>
+                              <select
+                                className="h-8 rounded-md border bg-background px-1 text-xs"
+                                value={r.role}
+                                onChange={e => setRow(i, { role: e.target.value as KitItemRole })}
+                              >
                                 <option value="aux">pomocniczy</option>
                                 <option value="base">podstawowy</option>
                               </select>
                             </td>
                             <td className="px-2 py-1 text-right tabular-nums">{fmt(c)}</td>
                             <td className="px-1 py-1">
-                              <Button size="sm" variant="ghost" className="h-7 w-7 p-0" aria-label="Usuń materiał" onClick={() => removeRow(i)}>
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                className="h-7 w-7 p-0"
+                                aria-label="Usuń materiał"
+                                onClick={() => removeRow(i)}
+                              >
                                 <Trash2 className="h-3.5 w-3.5" />
                               </Button>
                             </td>
@@ -441,26 +547,47 @@ export function PriceItemBuilder({
                 <Button size="sm" variant="outline" className="h-7 text-xs" onClick={() => addRow()}>
                   <Plus className="mr-1 h-3.5 w-3.5" /> Dodaj materiał
                 </Button>
-                {materials.length === 0 && <span className="text-xs text-muted-foreground">Baza materiałów jest pusta. Dodaj materiał albo wpisz same kwoty poniżej.</span>}
+                {materials.length === 0 && (
+                  <span className="text-xs text-muted-foreground">
+                    Baza materiałów jest pusta. Dodaj materiał albo wpisz same kwoty poniżej.
+                  </span>
+                )}
               </div>
               {hints.missing.length > 0 && (
                 <p className="text-xs text-amber-700 dark:text-amber-400">
-                  AI: w bazie brakuje {hints.missing.join(', ')}. Dodaj je przyciskiem „Nowy materiał” w liście wyboru, jeśli są potrzebne.
+                  AI: w bazie brakuje {hints.missing.join(', ')}. Dodaj je przyciskiem „Nowy materiał” w liście wyboru,
+                  jeśli są potrzebne.
                 </p>
               )}
               {newMat && (
                 <div className="grid gap-2 rounded-md border bg-muted/30 p-2 sm:grid-cols-12">
                   <div className="space-y-1 sm:col-span-5">
                     <Label className="text-[11px]">Nowy materiał</Label>
-                    <Input className="h-8 text-xs" value={newMat.name} onChange={e => setNewMat({ ...newMat, name: e.target.value })} />
+                    <Input
+                      aria-label="Nowy materiał"
+                      className="h-8 text-xs"
+                      value={newMat.name}
+                      onChange={e => setNewMat({ ...newMat, name: e.target.value })}
+                    />
                   </div>
                   <div className="space-y-1 sm:col-span-2">
                     <Label className="text-[11px]">W opakowaniu</Label>
-                    <Input inputMode="decimal" className="h-8 text-xs" value={newMat.package_qty} onChange={e => setNewMat({ ...newMat, package_qty: e.target.value })} />
+                    <Input
+                      aria-label="W opakowaniu"
+                      inputMode="decimal"
+                      className="h-8 text-xs"
+                      value={newMat.package_qty}
+                      onChange={e => setNewMat({ ...newMat, package_qty: e.target.value })}
+                    />
                   </div>
                   <div className="space-y-1 sm:col-span-2">
                     <Label className="text-[11px]">Jednostka</Label>
-                    <select className="h-8 w-full rounded-md border bg-background px-1 text-xs" value={newMat.unit} onChange={e => setNewMat({ ...newMat, unit: e.target.value })}>
+                    <select
+                      aria-label="Jednostka"
+                      className="h-8 w-full rounded-md border bg-background px-1 text-xs"
+                      value={newMat.unit}
+                      onChange={e => setNewMat({ ...newMat, unit: e.target.value })}
+                    >
                       {MATERIAL_UNITS.map(u => (
                         <option key={u}>{u}</option>
                       ))}
@@ -468,7 +595,13 @@ export function PriceItemBuilder({
                   </div>
                   <div className="space-y-1 sm:col-span-3">
                     <Label className="text-[11px]">Cena netto opakowania</Label>
-                    <Input inputMode="decimal" className="h-8 text-xs" value={newMat.price_net} onChange={e => setNewMat({ ...newMat, price_net: e.target.value })} />
+                    <Input
+                      aria-label="Cena netto opakowania"
+                      inputMode="decimal"
+                      className="h-8 text-xs"
+                      value={newMat.price_net}
+                      onChange={e => setNewMat({ ...newMat, price_net: e.target.value })}
+                    />
                   </div>
                   <div className="flex justify-end gap-2 sm:col-span-12">
                     <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={() => setNewMat(null)}>
@@ -486,13 +619,25 @@ export function PriceItemBuilder({
               {!hasBaseRows && (
                 <div className="space-y-1">
                   <Label className="text-xs">Materiał podstawowy / {unit || 'j.m.'} (wpisany ręcznie)</Label>
-                  <Input inputMode="decimal" placeholder="0" value={baseManual} onChange={e => setBaseManual(e.target.value)} />
-                  <p className="text-[11px] leading-tight text-muted-foreground">{hints.base_note ?? 'Np. płytki wybrane przez klienta. Zostaw puste, jeśli wpisujesz je w każdej ofercie.'}</p>
+                  <Input
+                    aria-label={`Materiał podstawowy / ${unit || 'j.m.'} (wpisany ręcznie)`}
+                    inputMode="decimal"
+                    placeholder="0"
+                    value={baseManual}
+                    onChange={e => setBaseManual(e.target.value)}
+                  />
+                  <p className="text-[11px] leading-tight text-muted-foreground">
+                    {hints.base_note ??
+                      'Np. płytki wybrane przez klienta. Zostaw puste, jeśli wpisujesz je w każdej ofercie.'}
+                  </p>
                 </div>
               )}
               <div className="space-y-1">
-                <Label className={cn('text-xs', laborAi && 'text-red-600 dark:text-red-400')}>Robocizna (wypłata) / {unit || 'j.m.'}</Label>
+                <Label className={cn('text-xs', laborAi && 'text-red-600 dark:text-red-400')}>
+                  Robocizna (wypłata) / {unit || 'j.m.'}
+                </Label>
                 <Input
+                  aria-label={`Robocizna (wypłata) / ${unit || 'j.m.'}`}
                   inputMode="decimal"
                   placeholder="0"
                   className={cn(laborAi && 'border-red-400 text-red-600 dark:text-red-400')}
@@ -502,7 +647,9 @@ export function PriceItemBuilder({
                     setLaborAi(false)
                   }}
                 />
-                {laborAi && laborNote && <p className="text-[11px] leading-tight text-red-600 dark:text-red-400">AI: {laborNote}</p>}
+                {laborAi && laborNote && (
+                  <p className="text-[11px] leading-tight text-red-600 dark:text-red-400">AI: {laborNote}</p>
+                )}
               </div>
             </div>
 
@@ -517,8 +664,9 @@ export function PriceItemBuilder({
               <Res label={`Cena / ${unit || 'j.m.'}`} v={res.price} strong />
             </div>
             <p className="text-right text-xs text-muted-foreground">
-              W tej ofercie: {line.quantity.toLocaleString('pl-PL')} {unit} × {fmt(res.price)} = <strong className="text-foreground">{fmt(res.price * line.quantity)} грн netto</strong>. Narzut, koszty stałe i
-              zysk są z karty kalkulacji oferty.
+              W tej ofercie: {line.quantity.toLocaleString('uk-UA')} {unit} × {fmt(res.price)} ={' '}
+              <strong className="text-foreground">{fmt(res.price * line.quantity)} грн netto</strong>. Narzut, koszty
+              stałe i zysk są z karty kalkulacji oferty.
             </p>
           </div>
         )}

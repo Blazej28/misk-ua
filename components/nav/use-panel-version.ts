@@ -3,11 +3,11 @@
 import { useCallback, useEffect, useState } from 'react'
 
 /**
- * Wersja panelu księgowej: '2' = Panel 2.0 (beta, 5 zakładek w firmie), '1' = dotychczasowe menu.
+ * Wersja panelu księgowej: '2' = Panel 2.0 (beta, 7 zakładek w firmie), '1' = dotychczasowe menu.
  * Wybór zapamiętany w przeglądarce; domyślnie 2.0. Panel 1.0 zostaje dostępny jednym kliknięciem.
  */
 export type PanelVersion = '1' | '2'
-/** Panel 1.0 tymczasowo schowany (decyzja z 2.12.2026): bez przycisku powrotu, każdy ma 2.0. Kod 1.0 zostaje – true przywraca wybór. */
+/** Panel 1.0 schowany: każdy ma 2.0, bez przycisku powrotu. true przywraca wybór wersji. */
 export const PANEL_V1_AVAILABLE = false
 const KEY = 'accountant_panel_version'
 const EVENT = 'panel-version-change'

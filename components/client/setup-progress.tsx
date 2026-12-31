@@ -43,11 +43,11 @@ export function SetupProgress({ companyId }: { companyId: string }) {
   }
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-3" data-tour="setup-progress">
       {ksef && !ksef.done && (
         <div className="flex flex-col gap-3 rounded-2xl border border-amber-500/40 bg-amber-500/10 p-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-start gap-3">
-            <PlugZap className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />
+            <PlugZap className="mt-0.5 h-5 w-5 shrink-0 text-amber-700 dark:text-amber-400" />
             <div>
               <p className="font-semibold text-foreground">Dokończ połączenie z KSeF</p>
               <p className="text-sm text-muted-foreground">{ksef.hint}</p>
@@ -84,32 +84,46 @@ export function SetupProgress({ companyId }: { companyId: string }) {
             </div>
             <div className="mt-3 flex items-center gap-3">
               <div className="h-2 flex-1 overflow-hidden rounded-full bg-muted">
-                <div className="h-full rounded-full bg-primary transition-[width] duration-700" style={{ width: `${status.percent}%` }} />
+                <div
+                  className="h-full rounded-full bg-primary transition-[width] duration-700"
+                  style={{ width: `${status.percent}%` }}
+                />
               </div>
               <span className="text-sm font-semibold tabular-nums">{status.percent}%</span>
             </div>
             <ul className="mt-4 divide-y">
               {/* KSeF ma własny pasek wyżej: bez powtarzania tego samego wiersza na liście */}
-              {status.steps.filter(s => !(s.id === 'ksef' && !s.done)).map(s => (
-                <li key={s.id} className="flex items-center justify-between gap-3 py-2.5">
-                  <div className="flex min-w-0 items-start gap-2.5">
-                    {s.done ? (
-                      <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
-                    ) : (
-                      <Circle className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
-                    )}
-                    <div className="min-w-0">
-                      <p className={`text-sm font-medium ${s.done ? 'text-muted-foreground line-through' : ''}`}>{s.label}</p>
-                      {!s.done && <p className="text-xs text-muted-foreground">{s.hint}</p>}
+              {status.steps
+                .filter(s => !(s.id === 'ksef' && !s.done))
+                .map(s => (
+                  <li key={s.id} className="flex items-center justify-between gap-3 py-2.5">
+                    <div className="flex min-w-0 items-start gap-2.5">
+                      {s.done ? (
+                        <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700 dark:text-emerald-400" />
+                      ) : (
+                        <Circle className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
+                      )}
+                      <div className="min-w-0">
+                        <p className={`text-sm font-medium ${s.done ? 'text-muted-foreground line-through' : ''}`}>
+                          {s.label}
+                        </p>
+                        {!s.done && <p className="text-xs text-muted-foreground">{s.hint}</p>}
+                      </div>
                     </div>
-                  </div>
-                  {!s.done && (
-                    <Button asChild variant="outline" size="sm" className="shrink-0">
-                      <Link href={s.href}>{s.action}</Link>
-                    </Button>
-                  )}
-                </li>
-              ))}
+                    {!s.done && (
+                      <div className="flex shrink-0 flex-wrap justify-end gap-2">
+                        {s.alt && (
+                          <Button asChild size="sm">
+                            <Link href={s.alt.href}>{s.alt.action}</Link>
+                          </Button>
+                        )}
+                        <Button asChild variant="outline" size="sm">
+                          <Link href={s.href}>{s.action}</Link>
+                        </Button>
+                      </div>
+                    )}
+                  </li>
+                ))}
             </ul>
           </CardContent>
         </Card>

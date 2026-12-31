@@ -27,8 +27,24 @@ export interface ArtPerson {
 }
 
 export type ArtProp =
-  | 'invoices' | 'laptop' | 'car' | 'cart' | 'tires' | 'drill' | 'qr' | 'paper' | 'mail' | 'calendar'
-  | 'chart' | 'boxes' | 'scaffold' | 'chair' | 'bank' | 'clock' | 'helmet-rack' | 'receipt'
+  | 'invoices'
+  | 'laptop'
+  | 'car'
+  | 'cart'
+  | 'tires'
+  | 'drill'
+  | 'qr'
+  | 'paper'
+  | 'mail'
+  | 'calendar'
+  | 'chart'
+  | 'boxes'
+  | 'scaffold'
+  | 'chair'
+  | 'bank'
+  | 'clock'
+  | 'helmet-rack'
+  | 'receipt'
 
 export interface ArtBubble {
   text: string
@@ -141,5 +157,5 @@ export interface TutorialsContent {
 /** Szacowany czas trwania samouczka w minutach (tempo lektora ok. 14 znaków na sekundę + przerwy). */
 export function tutorialMinutes(t: Tutorial): number {
   const chars = t.scenes.reduce((n, s) => n + s.say.length, 0)
-  return Math.max(1, Math.round((chars / 14 + t.scenes.length * 1.5) / 60 * 2) / 2)
+  return Math.max(1, Math.round(((chars / 14 + t.scenes.length * 1.5) / 60) * 2) / 2)
 }

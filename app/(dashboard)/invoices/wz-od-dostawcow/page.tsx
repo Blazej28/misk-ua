@@ -11,12 +11,17 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { api } from '@/components/invoicing/api'
+import { api } from '@/lib/http/client'
 import { WzEditor } from '@/components/purchases/wz-editor'
 import { WzReport } from '@/components/purchases/wz-report'
+import { WzApproveList } from '@/components/purchases/wz-approve-list'
 import { useApp } from '@/lib/context'
 import { useFileDrop } from '@/lib/files/use-file-drop'
-import { WZ_T as T } from '@/lib/purchases/wz-texts'
+import { WZ_LOCALE, WZ_T as T } from '@/lib/purchases/wz-texts'
+import { todayInCountry } from '@/lib/today'
+
+const STATE_VARIANT = { open: 'outline', to_approve: 'default', settled: 'secondary' } as const
+const money = (n: number) => n.toLocaleString(WZ_LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
 interface NoteRow {
   id: string
@@ -24,13 +29,15 @@ interface NoteRow {
   issue_date: string | null
   supplier_name: string | null
   invoice_id: string | null
-  invoice: { id: string; invoice_number: string; wz_applied_at: string | null } | null
+  invoice: { id: string; invoice_number: string; wz_applied_at: string | null; wz_status: string | null } | null
+  state: 'open' | 'to_approve' | 'settled'
+  net_value: number | null
   lines_total: number
   lines_assigned: number
   created_by_name: string | null
 }
 
-const thisMonth = () => new Date().toISOString().slice(0, 7)
+const thisMonth = () => todayInCountry().slice(0, 7)
 const lastMonths = (n: number) => {
   const out: string[] = []
   const d = new Date()
@@ -56,6 +63,15 @@ export default function WzFromSuppliersPage() {
   const [openId, setOpenId] = useState<string | null>(null)
   const [reportKey, setReportKey] = useState(0)
   const fileRef = useRef<HTMLInputElement>(null)
+
+  // Link z powiadomienia „WZ bez faktury” (?status=open) albo do zakładki (?tab=approve)
+  useEffect(() => {
+    const sp = new URLSearchParams(window.location.search)
+    const st = sp.get('status')
+    if (st && ['open', 'to_approve', 'settled', 'unassigned'].includes(st)) setStatus(st)
+    const t = sp.get('tab')
+    if (t && ['list', 'approve', 'report'].includes(t)) setTab(t)
+  }, [])
 
   const load = useCallback(() => {
     if (!companyId) return
@@ -111,7 +127,10 @@ export default function WzFromSuppliersPage() {
       return
     }
     try {
-      const r = await api<{ id: string }>('/api/purchases/wz', { method: 'POST', body: JSON.stringify({ companyId, number: manualNo, lines: [] }) })
+      const r = await api<{ id: string }>('/api/purchases/wz', {
+        method: 'POST',
+        body: JSON.stringify({ companyId, number: manualNo, lines: [] }),
+      })
       setManualNo('')
       setOpenId(r.id)
       load()
@@ -135,13 +154,27 @@ export default function WzFromSuppliersPage() {
 
       <Card className={drop.dragging ? 'border-primary ring-2 ring-primary/40' : ''}>
         <CardContent className="flex flex-wrap items-center gap-3 pt-6">
-          <input ref={fileRef} type="file" accept="application/pdf,image/jpeg,image/png,image/webp" multiple className="hidden" onChange={e => void upload([...(e.target.files ?? [])])} />
+          <input
+            ref={fileRef}
+            type="file"
+            accept="application/pdf,image/jpeg,image/png,image/webp"
+            multiple
+            className="hidden"
+            onChange={e => void upload([...(e.target.files ?? [])])}
+          />
           <Button disabled={uploading} onClick={() => fileRef.current?.click()}>
             {uploading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Upload className="mr-2 h-4 w-4" />}
             {uploading ? T.reading : T.addPhoto}
           </Button>
           <div className="flex items-center gap-2">
-            <Input className="w-48" placeholder={T.fNumber} value={manualNo} maxLength={80} onChange={e => setManualNo(e.target.value)} onKeyDown={e => e.key === 'Enter' && void addManual()} />
+            <Input
+              className="w-48"
+              placeholder={T.fNumber}
+              value={manualNo}
+              maxLength={80}
+              onChange={e => setManualNo(e.target.value)}
+              onKeyDown={e => e.key === 'Enter' && void addManual()}
+            />
             <Button variant="outline" onClick={() => void addManual()}>
               <PenLine className="mr-2 h-4 w-4" /> {T.addManual}
             </Button>
@@ -153,6 +186,7 @@ export default function WzFromSuppliersPage() {
       <Tabs value={tab} onValueChange={setTab}>
         <TabsList>
           <TabsTrigger value="list">{T.tabList}</TabsTrigger>
+          {!ownOnly && <TabsTrigger value="approve">{T.tabApprove}</TabsTrigger>}
           {!ownOnly && <TabsTrigger value="report">{T.tabReport}</TabsTrigger>}
         </TabsList>
 
@@ -178,6 +212,8 @@ export default function WzFromSuppliersPage() {
               <SelectContent>
                 <SelectItem value="all">{T.filterAll}</SelectItem>
                 <SelectItem value="open">{T.filterOpen}</SelectItem>
+                <SelectItem value="to_approve">{T.filterToApprove}</SelectItem>
+                <SelectItem value="settled">{T.filterSettled}</SelectItem>
                 <SelectItem value="unassigned">{T.filterUnassigned}</SelectItem>
               </SelectContent>
             </Select>
@@ -198,7 +234,9 @@ export default function WzFromSuppliersPage() {
                     <TableHead>{T.colDate}</TableHead>
                     <TableHead>{T.colSupplier}</TableHead>
                     <TableHead>{T.colLines}</TableHead>
+                    <TableHead className="text-right">{T.colValue}</TableHead>
                     <TableHead>{T.colInvoice}</TableHead>
+                    <TableHead>{T.colState}</TableHead>
                     <TableHead>{T.colAddedBy}</TableHead>
                   </TableRow>
                 </TableHeader>
@@ -215,6 +253,9 @@ export default function WzFromSuppliersPage() {
                             {r.lines_assigned} / {r.lines_total}
                           </Badge>
                         </TableCell>
+                        <TableCell className="whitespace-nowrap text-right tabular-nums">
+                          {r.net_value != null ? money(r.net_value) : ''}
+                        </TableCell>
                         <TableCell onClick={e => e.stopPropagation()}>
                           {r.invoice ? (
                             <Link href={`/ksef/${r.invoice.id}`} className="text-primary hover:underline">
@@ -223,6 +264,11 @@ export default function WzFromSuppliersPage() {
                           ) : (
                             <span className="text-xs text-muted-foreground">{T.waitingInvoice}</span>
                           )}
+                        </TableCell>
+                        <TableCell>
+                          <Badge variant={STATE_VARIANT[r.state] ?? 'outline'} className="whitespace-nowrap">
+                            {T.state[r.state] ?? r.state}
+                          </Badge>
                         </TableCell>
                         <TableCell className="text-xs text-muted-foreground">{r.created_by_name ?? ''}</TableCell>
                       </TableRow>
@@ -233,6 +279,12 @@ export default function WzFromSuppliersPage() {
             </div>
           )}
         </TabsContent>
+
+        {!ownOnly && (
+          <TabsContent value="approve" className="space-y-3">
+            {tab === 'approve' && <WzApproveList companyId={companyId} />}
+          </TabsContent>
+        )}
 
         {!ownOnly && (
           <TabsContent value="report" className="space-y-3">
@@ -256,7 +308,9 @@ export default function WzFromSuppliersPage() {
                 </CardDescription>
               </CardHeader>
               <CardContent>
-                {tab === 'report' && <WzReport key={reportKey} companyId={companyId} month={reportMonth} onOpenNote={setOpenId} />}
+                {tab === 'report' && (
+                  <WzReport key={reportKey} companyId={companyId} month={reportMonth} onOpenNote={setOpenId} />
+                )}
               </CardContent>
             </Card>
           </TabsContent>

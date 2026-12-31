@@ -19,7 +19,9 @@ const inv: Fa3Invoice = {
   gross_total: 123,
   vat_breakdown: [{ rate: '23', net: 100, vat: 23, gross: 123 }],
 }
-const items: Fa3Item[] = [{ name: 'Usługa', quantity: 1, unit_price: 100, vat_rate: '23', net: 100, vat: 23, gross: 123 }]
+const items: Fa3Item[] = [
+  { name: 'Usługa', quantity: 1, unit_price: 100, vat_rate: '23', net: 100, vat: 23, gross: 123 },
+]
 
 describe('FA(3): podmiot trzeci (Podmiot3)', () => {
   it('bez podmiotów: brak Podmiot3, JST i GV = 2', () => {
@@ -30,10 +32,21 @@ describe('FA(3): podmiot trzeci (Podmiot3)', () => {
 
   it('JST – odbiorca: Podmiot3 po Podmiot2, JST = 1', () => {
     const third_parties = cleanThirdParties([
-      { role: '8', id_type: 'NIP', nip: '771-292-85-29', name: 'Szkoła Podstawowa nr 1', address: 'Szkolna 2', postal_code: '00-002', city: 'Łódź', email: 'sp1@gmina.pl' },
+      {
+        role: '8',
+        id_type: 'NIP',
+        nip: '771-292-85-29',
+        name: 'Szkoła Podstawowa nr 1',
+        address: 'Szkolna 2',
+        postal_code: '00-002',
+        city: 'Łódź',
+        email: 'sp1@gmina.pl',
+      },
     ])
     const x = buildFa3Xml({ ...inv, third_parties }, items)
-    expect(x).toContain('<JST>1</JST><GV>2</GV></Podmiot2><Podmiot3><DaneIdentyfikacyjne><NIP>7712928529</NIP><Nazwa>Szkoła Podstawowa nr 1</Nazwa></DaneIdentyfikacyjne>')
+    expect(x).toContain(
+      '<JST>1</JST><GV>2</GV></Podmiot2><Podmiot3><DaneIdentyfikacyjne><NIP>7712928529</NIP><Nazwa>Szkoła Podstawowa nr 1</Nazwa></DaneIdentyfikacyjne>',
+    )
     expect(x).toContain('<DaneKontaktowe><Email>sp1@gmina.pl</Email></DaneKontaktowe><Rola>8</Rola></Podmiot3><Fa>')
   })
 
@@ -47,7 +60,9 @@ describe('FA(3): podmiot trzeci (Podmiot3)', () => {
     const x = buildFa3Xml({ ...inv, third_parties }, items)
     expect(x).toContain('<GV>1</GV>')
     expect(x).toContain('<IDWew>7712928529-00001</IDWew>')
-    expect(x).toContain('<BrakID>1</BrakID><Nazwa>Zarządca</Nazwa></DaneIdentyfikacyjne><RolaInna>1</RolaInna><OpisRoli>Zarządca nieruchomości</OpisRoli>')
+    expect(x).toContain(
+      '<BrakID>1</BrakID><Nazwa>Zarządca</Nazwa></DaneIdentyfikacyjne><RolaInna>1</RolaInna><OpisRoli>Zarządca nieruchomości</OpisRoli>',
+    )
     expect(x).toContain('<KodUE>DE</KodUE><NrVatUE>123456789</NrVatUE>')
     expect(x).toContain('<Rola>4</Rola><Udzial>50.5</Udzial>')
     expect(checkFa3Invoice({ ...inv, third_parties }, items)).toEqual([])

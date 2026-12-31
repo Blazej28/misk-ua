@@ -1,18 +1,18 @@
 'use client'
 
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Loader2 } from 'lucide-react'
-import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { RecordLoading } from '@/components/ui/record-loading'
 import { PrintPdfButtons } from '@/components/invoicing/print-pdf-buttons'
-import { api } from '@/components/invoicing/api'
+import { api } from '@/lib/http/client'
 import { useApp } from '@/lib/context'
 import { GROUP_LABEL, REENROL, noticeText, type ReenrolGroup } from '@/lib/hr/ppk-reenrol'
+import { todayInCountry } from '@/lib/today'
 
 interface Row {
   id: string
@@ -22,15 +22,21 @@ interface Row {
 }
 
 const fmt = (d: string) => `${d.slice(8, 10)}.${d.slice(5, 7)}.${d.slice(0, 4)}`
-const TONE: Record<ReenrolGroup, 'default' | 'secondary' | 'outline' | 'destructive'> = { auto: 'default', on_request: 'secondary', excluded: 'outline', unknown: 'destructive' }
+const TONE: Record<ReenrolGroup, 'default' | 'secondary' | 'outline' | 'destructive'> = {
+  auto: 'default',
+  on_request: 'secondary',
+  excluded: 'outline',
+  unknown: 'destructive',
+}
 
 export default function PpkReenrolPage() {
   const { activeCompany } = useApp()
   const companyId = activeCompany?.id
   const [data, setData] = useState<{ rows: Row[]; saving: number } | null>(null)
+  const [loadError, setLoadError] = useState<string | null>(null)
   const [picked, setPicked] = useState<Set<string>>(new Set())
   const [place, setPlace] = useState('')
-  const [date, setDate] = useState(new Date().toISOString().slice(0, 10))
+  const [date, setDate] = useState(todayInCountry())
   const sheet = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -40,12 +46,15 @@ export default function PpkReenrolPage() {
         setData(d)
         setPicked(new Set(d.rows.filter(r => r.group === 'auto' || r.group === 'on_request').map(r => r.id)))
       })
-      .catch(e => toast.error((e as Error).message))
+      .catch(e => setLoadError((e as Error).message))
   }, [companyId])
 
-  const letters = useMemo(() => (data?.rows ?? []).filter(r => picked.has(r.id) && (r.group === 'auto' || r.group === 'on_request')), [data, picked])
+  const letters = useMemo(
+    () => (data?.rows ?? []).filter(r => picked.has(r.id) && (r.group === 'auto' || r.group === 'on_request')),
+    [data, picked],
+  )
   if (!companyId) return <p className="p-6 text-sm text-muted-foreground">Wybierz firmę.</p>
-  if (!data) return <Loader2 className="m-6 h-5 w-5 animate-spin" />
+  if (!data) return <RecordLoading error={loadError} />
   const company = activeCompany?.name ?? 'Pracodawca'
 
   return (
@@ -53,7 +62,8 @@ export default function PpkReenrolPage() {
       <div>
         <h1 className="text-2xl font-semibold">Autozapis do PPK 2027</h1>
         <p className="text-sm text-muted-foreground">
-          Co 4 lata pracodawca wznawia wpłaty do PPK osobom, które z nich zrezygnowały. Teraz to 1 kwietnia 2027 r. (kolejny raz w {REENROL.next} r.).
+          Co 4 lata pracodawca wznawia wpłaty do PPK osobom, które z nich zrezygnowały. Teraz to 1 kwietnia 2027 r.
+          (kolejny raz w {REENROL.next} r.).
         </p>
       </div>
       <Card>
@@ -62,25 +72,32 @@ export default function PpkReenrolPage() {
         </CardHeader>
         <CardContent className="space-y-1 text-sm">
           <p>
-            <b>do {fmt(REENROL.infoBy)}</b> (ustawowo do {fmt(REENROL.infoLegalBy)}, to niedziela) – pisemna informacja dla każdej osoby, która zrezygnowała z wpłat,
+            <b>do {fmt(REENROL.infoBy)}</b> (ustawowo do {fmt(REENROL.infoLegalBy)}, to niedziela) – pisemna informacja
+            dla każdej osoby, która zrezygnowała z wpłat,
           </p>
           <p>
-            <b>od {fmt(REENROL.newResignFrom)}</b> – stare deklaracje rezygnacji tracą moc; nowe można składać dopiero od tego dnia,
+            <b>od {fmt(REENROL.newResignFrom)}</b> – stare deklaracje rezygnacji tracą moc; nowe można składać dopiero
+            od tego dnia,
           </p>
           <p>
-            <b>od {fmt(REENROL.restartFrom)}</b> – wpłaty od wynagrodzeń wypłacanych od tego dnia (w kartotece pracownika zaznacz „Uczestniczy w PPK” u osób, które nie złożyły nowej rezygnacji),
+            <b>od {fmt(REENROL.restartFrom)}</b> – wpłaty od wynagrodzeń wypłacanych od tego dnia (w kartotece
+            pracownika zaznacz „Uczestniczy w PPK” u osób, które nie złożyły nowej rezygnacji),
           </p>
           <p>
             <b>do {fmt(REENROL.transferBy)}</b> – przekazanie wpłat do instytucji finansowej.
           </p>
-          <p className="text-xs text-muted-foreground">Za brak wpłat grozi grzywna od 1 000 zł, za namawianie do rezygnacji – do 1,5% funduszu wynagrodzeń.</p>
+          <p className="text-xs text-muted-foreground">
+            Za brak wpłat grozi grzywna od 1 000 грн, za namawianie do rezygnacji – do 1,5% funduszu wynagrodzeń.
+          </p>
         </CardContent>
       </Card>
       <Card>
         <CardHeader>
           <CardTitle>Osoby bez wpłat do PPK ({data.rows.length})</CardTitle>
           <CardDescription>
-            Pracownicy, którzy w kartotece nie mają zaznaczonego „Uczestniczy w PPK” ({data.saving} os. oszczędza). Odznacz osoby, które nigdy nie złożyły rezygnacji (np. zatrudnione krócej niż 3 miesiące) – ich autozapis nie dotyczy.
+            Pracownicy, którzy w kartotece nie mają zaznaczonego „Uczestniczy w PPK” ({data.saving} os. oszczędza).
+            Odznacz osoby, które nigdy nie złożyły rezygnacji (np. zatrudnione krócej niż 3 miesiące) – ich autozapis
+            nie dotyczy.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -97,6 +114,7 @@ export default function PpkReenrolPage() {
                 <TableRow key={r.id}>
                   <TableCell>
                     <Checkbox
+                      aria-label={`Zaznacz: ${r.name}`}
                       disabled={r.group === 'excluded' || r.group === 'unknown'}
                       checked={picked.has(r.id)}
                       onCheckedChange={v => {
@@ -134,23 +152,29 @@ export default function PpkReenrolPage() {
             <div className="grid max-w-md grid-cols-2 gap-2">
               <div className="space-y-1">
                 <Label>Miejscowość</Label>
-                <Input value={place} onChange={e => setPlace(e.target.value)} />
+                <Input aria-label="Miejscowość" value={place} onChange={e => setPlace(e.target.value)} />
               </div>
               <div className="space-y-1">
                 <Label>Data</Label>
-                <Input type="date" value={date} onChange={e => setDate(e.target.value)} />
+                <Input aria-label="Data" type="date" value={date} onChange={e => setDate(e.target.value)} />
               </div>
             </div>
             <PrintPdfButtons target={sheet} fileName="informacja-autozapis-PPK-2027" />
             <div ref={sheet}>
               {letters.map(r => (
-                <div key={r.id} className="invoice-sheet mx-auto mb-6 max-w-[210mm] whitespace-pre-line bg-white p-10 text-sm text-black" style={{ breakAfter: 'page' }}>
+                <div
+                  key={r.id}
+                  className="invoice-sheet mx-auto mb-6 max-w-[210mm] whitespace-pre-line bg-white p-10 text-sm text-black"
+                  style={{ breakAfter: 'page' }}
+                >
                   <p className="text-right">
                     {place ? `${place}, ` : ''}
                     {fmt(date)}
                   </p>
                   <p className="mt-2 font-semibold">{company}</p>
-                  <h2 className="my-6 text-center text-base font-bold">Informacja o ponownym dokonywaniu wpłat do PPK</h2>
+                  <h2 className="my-6 text-center text-base font-bold">
+                    Informacja o ponownym dokonywaniu wpłat do PPK
+                  </h2>
                   <p>{noticeText({ company, employee: r.name, group: r.group })}</p>
                   <p className="mt-10">Z poważaniem</p>
                   <div className="mt-16 flex justify-between text-xs">

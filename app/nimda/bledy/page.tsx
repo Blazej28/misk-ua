@@ -1,5 +1,6 @@
 'use client'
 
+import { APP_LOCALE } from '@/lib/country'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { AlertTriangle, ArrowLeft, Loader2, RefreshCw } from 'lucide-react'
@@ -10,6 +11,7 @@ import { Badge } from '@/components/ui/badge'
 import { ERROR_SOURCE_LABEL, type ErrorSource } from '@/lib/errors/report-core'
 import { activityPathLabel } from '@/lib/activity/labels'
 import { normalizeActivityPath } from '@/lib/activity/path'
+import { CronStatusCard } from '@/components/nimda/cron-status-card'
 
 interface Row {
   id: string
@@ -25,7 +27,13 @@ interface Row {
 }
 
 const fmt = (s: string) =>
-  new Date(s).toLocaleString('pl-PL', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' })
+  new Date(s).toLocaleString(APP_LOCALE, {
+    day: '2-digit',
+    month: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  })
 
 /** Superadmin: błędy, które zobaczyli użytkownicy (czerwone komunikaty, błędy w przeglądarce) – kto, kiedy, firma, ekran. */
 export default function UserErrorsPage() {
@@ -55,7 +63,9 @@ export default function UserErrorsPage() {
   const filtered = useMemo(() => {
     const t = q.trim().toLowerCase()
     if (!rows || !t) return rows ?? []
-    return rows.filter(r => [r.user_name, r.company_name, r.path, r.message].some(v => (v ?? '').toLowerCase().includes(t)))
+    return rows.filter(r =>
+      [r.user_name, r.company_name, r.path, r.message].some(v => (v ?? '').toLowerCase().includes(t)),
+    )
   }, [rows, q])
 
   /** Najczęstsze komunikaty w wybranym okresie. */
@@ -80,9 +90,12 @@ export default function UserErrorsPage() {
           <h1 className="flex items-center gap-2 text-2xl font-bold text-white">
             <AlertTriangle className="h-6 w-6 text-red-400" /> Błędy użytkowników
           </h1>
-          <p className="text-sm text-zinc-400">Czerwone komunikaty i błędy strony, które zobaczyli użytkownicy: kto, kiedy, w jakiej firmie i na jakim ekranie.</p>
+          <p className="text-sm text-zinc-400">
+            Czerwone komunikaty i błędy strony, które zobaczyli użytkownicy: kto, kiedy, w jakiej firmie i na jakim
+            ekranie.
+          </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {[1, 7, 30].map(d => (
             <Button key={d} size="sm" variant={days === d ? 'default' : 'outline'} onClick={() => setDays(d)}>
               {d === 1 ? 'Dziś i wczoraj' : `${d} dni`}
@@ -93,6 +106,8 @@ export default function UserErrorsPage() {
           </Button>
         </div>
       </div>
+
+      <CronStatusCard />
 
       <Input
         placeholder="Szukaj: osoba, firma, ekran, treść"
@@ -119,7 +134,7 @@ export default function UserErrorsPage() {
       )}
 
       {!rows ? (
-        <Loader2 className="h-5 w-5 animate-spin text-zinc-500" />
+        <Loader2 className="h-5 w-5 animate-spin text-zinc-400" />
       ) : filtered.length === 0 ? (
         <p className="text-sm text-zinc-400">Brak błędów w tym okresie.</p>
       ) : (
@@ -150,7 +165,7 @@ export default function UserErrorsPage() {
                 <p className="text-red-300">{r.message}</p>
                 {r.detail &&
                   Object.entries(r.detail).map(([k, v]) => (
-                    <p key={k} className="break-all text-xs text-zinc-500">
+                    <p key={k} className="break-all text-xs text-zinc-400">
                       {k}: {v}
                     </p>
                   ))}

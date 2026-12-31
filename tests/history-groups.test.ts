@@ -15,11 +15,17 @@ const tx = (id: string, amount: number, extra: Partial<HistoryTx> = {}): History
 
 describe('merchantKey', () => {
   it('bierze sprzedawcę sprzed gwiazdki w płatności kartą', () => {
-    expect(merchantKey({ title: 'DublinFACEBK *WBQ6YEE974IE CARD-PAYMENT', counterparty_name: null })).toBe('DUBLINFACEBK')
-    expect(merchantKey({ title: 'cc@google.comGOOGLE *ADS5357686047IE CARD-PAYMENT', counterparty_name: null })).toBe('CC@GOOGLE.COMGOOGLE')
+    expect(merchantKey({ title: 'DublinFACEBK *WBQ6YEE974IE CARD-PAYMENT', counterparty_name: null })).toBe(
+      'DUBLINFACEBK',
+    )
+    expect(merchantKey({ title: 'cc@google.comGOOGLE *ADS5357686047IE CARD-PAYMENT', counterparty_name: null })).toBe(
+      'CC@GOOGLE.COMGOOGLE',
+    )
   })
   it('bez gwiazdki – kontrahent', () => {
-    expect(merchantKey({ title: 'UDZIAŁ W TARGACH', counterparty_name: 'Hotele i Gastronomia' })).toBe('HOTELE I GASTRONOMIA')
+    expect(merchantKey({ title: 'UDZIAŁ W TARGACH', counterparty_name: 'Hotele i Gastronomia' })).toBe(
+      'HOTELE I GASTRONOMIA',
+    )
   })
 })
 
@@ -43,7 +49,11 @@ describe('findGroups', () => {
     expect(idx.get('t4')?.txs).toHaveLength(3)
   })
   it('nie grupuje dwóch płatności ani operacji z dokumentem', () => {
-    const fb = (id: string, docs = false) => tx(id, -20, { title: 'DublinFACEBK *A CARD', docs: docs ? [{ id: 'd', document_type: 'receipt', name: null, counterparty: null, amount: 20 }] : [] })
+    const fb = (id: string, docs = false) =>
+      tx(id, -20, {
+        title: 'DublinFACEBK *A CARD',
+        docs: docs ? [{ id: 'd', document_type: 'receipt', name: null, counterparty: null, amount: 20 }] : [],
+      })
     expect(findGroups([fb('t1'), fb('t2'), fb('t3', true)])).toHaveLength(0)
   })
 })

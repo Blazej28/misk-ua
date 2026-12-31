@@ -14,7 +14,11 @@ export async function GET(request: NextRequest) {
   const g = await guardCompany(companyId)
   if (g.error) return g.error
   const supabase = createServiceRoleClient()
-  const { data, error } = await supabase.from('invoice_settings').select('logo_data').eq('company_id', companyId!).maybeSingle()
+  const { data, error } = await supabase
+    .from('invoice_settings')
+    .select('logo_data')
+    .eq('company_id', companyId!)
+    .maybeSingle()
   if (error) return NextResponse.json({ logo: null })
   return NextResponse.json({ logo: (data?.logo_data as string | null) ?? null })
 }
@@ -22,7 +26,7 @@ export async function GET(request: NextRequest) {
 /** PUT /api/invoicing/settings/logo — body { company_id, logo: data URL | null } */
 export async function PUT(request: NextRequest) {
   const body = (await request.json().catch(() => ({}))) as { company_id?: string; logo?: string | null }
-  const g = await guardCompany(body.company_id, 'invoices')
+  const g = await guardCompany(body.company_id, 'invoices', undefined, undefined, true)
   if (g.error) return g.error
   const logo = body.logo ?? null
   if (logo !== null && (typeof logo !== 'string' || logo.length > MAX || !OK.test(logo))) {
@@ -37,7 +41,10 @@ export async function PUT(request: NextRequest) {
   const now = new Date().toISOString()
   let error
   if (existing) {
-    ;({ error } = await supabase.from('invoice_settings').update({ logo_data: logo, updated_at: now }).eq('company_id', body.company_id!))
+    ;({ error } = await supabase
+      .from('invoice_settings')
+      .update({ logo_data: logo, updated_at: now })
+      .eq('company_id', body.company_id!))
   } else {
     // Nowy wiersz ustawień: zachowujemy numerację wykrytą z KSeF (inaczej wpadłby wzór domyślny)
     const detected = await detectFromKsef(supabase, body.company_id!)

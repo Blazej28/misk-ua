@@ -18,7 +18,8 @@ interface View {
 }
 
 const btn = 'rounded-md border px-3 py-2 text-sm hover:bg-slate-100 disabled:opacity-50'
-const primary = 'rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-700 disabled:opacity-50'
+const primary =
+  'rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-700 disabled:opacity-50'
 
 /** Strona klienta (link z SMS/WhatsAppa/e-maila, bez logowania): wybór terminu, zmiana, odwołanie wizyty. */
 export default function ClientVisitPage({ params }: { params: Promise<{ token: string }> }) {
@@ -44,7 +45,11 @@ export default function ClientVisitPage({ params }: { params: Promise<{ token: s
   const act = async (body: Record<string, unknown>, okText: string) => {
     setBusy(true)
     setErr('')
-    const r = await fetch(`/api/public/wizyty/${token}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+    const r = await fetch(`/api/public/wizyty/${token}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    })
     const j = (await r.json().catch(() => ({}))) as { error?: string; starts_at?: string }
     setBusy(false)
     if (!r.ok) {
@@ -66,7 +71,8 @@ export default function ClientVisitPage({ params }: { params: Promise<{ token: s
     )
   if (v === false) return <p className="p-8 text-center text-slate-600">{T.public.notFound}</p>
 
-  const book = (start: string) => act(v.appointment ? { action: 'move', start } : { action: 'book', start }, T.public.booked)
+  const book = (start: string) =>
+    act(v.appointment ? { action: 'move', start } : { action: 'book', start }, T.public.booked)
   const showPicker = (!v.appointment && v.offer?.status === 'open' && !v.offer.expired) || changing
 
   return (
@@ -99,7 +105,13 @@ export default function ClientVisitPage({ params }: { params: Promise<{ token: s
                 <button className={btn} disabled={busy} onClick={() => setChanging(c => !c)}>
                   {T.public.change}
                 </button>
-                <button className={btn} disabled={busy} onClick={() => window.confirm(T.public.cancelConfirm) && act({ action: 'cancel' }, T.public.cancelled)}>
+                <button
+                  className={btn}
+                  disabled={busy}
+                  onClick={() =>
+                    window.confirm(T.public.cancelConfirm) && act({ action: 'cancel' }, T.public.cancelled)
+                  }
+                >
                   {T.public.cancelVisit}
                 </button>
               </div>
@@ -109,14 +121,21 @@ export default function ClientVisitPage({ params }: { params: Promise<{ token: s
         </section>
       )}
 
-      {!v.appointment && v.offer && (v.offer.status !== 'open' || v.offer.expired) && <p className="text-sm text-slate-600">{T.public.closed}</p>}
+      {!v.appointment && v.offer && (v.offer.status !== 'open' || v.offer.expired) && (
+        <p className="text-sm text-slate-600">{T.public.closed}</p>
+      )}
 
       {showPicker && (
         <section className="space-y-4">
           {!v.appointment && v.offer && v.offer.slots.length > 0 && (
             <div className="space-y-2">
               {v.offer.slots.map(s => (
-                <button key={s.start} className={`${btn} block w-full text-left`} disabled={busy} onClick={() => book(s.start)}>
+                <button
+                  key={s.start}
+                  className={`${btn} block w-full text-left`}
+                  disabled={busy}
+                  onClick={() => book(s.start)}
+                >
                   <span className="font-medium">{fmtSlot(s.start)}</span> — {T.public.choose}
                 </button>
               ))}
@@ -153,7 +172,11 @@ export default function ClientVisitPage({ params }: { params: Promise<{ token: s
             )}
           </div>
           {!v.appointment && (
-            <button className="text-sm text-slate-600 underline" disabled={busy} onClick={() => act({ action: 'decline' }, T.public.declined)}>
+            <button
+              className="text-sm text-slate-600 underline"
+              disabled={busy}
+              onClick={() => act({ action: 'decline' }, T.public.declined)}
+            >
               {T.public.decline}
             </button>
           )}

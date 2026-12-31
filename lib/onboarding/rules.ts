@@ -27,7 +27,7 @@ export function isIndustry(v: unknown): v is IndustryKey {
 }
 
 /**
- * Moduły, które onboarding włącza albo wyłącza. Pozostałe (MiSKA, WhatsApp, Zestawienia, Polisy,
+ * Moduły, które onboarding włącza albo wyłącza. Pozostałe (MiSKa, WhatsApp, Zestawienia, Polisy,
  * dopisek na dokumentach) zostają bez zmian. 'marketplace' (Allegro i inne platformy) i 'kurierzy'
  * (przesyłki) działają, gdy moduł jest w MODULES – do tego czasu są pomijane.
  */
@@ -40,14 +40,26 @@ export const ONBOARDING_MODULES = [
   'wz',
   'wz_received',
   'warehouse',
-  'marketplace',
-  'kurierzy',
+  'product_cards',
+  'purchase_orders',
+  'nonconformities',
+  'tire_storage',
+  'vehicle_history',
+  'service_orders',
+  'passes',
+  'work_agency',
+  'recipes',
+  'rentals',
+  'equipment_rental',
+  'fuel_cards',
+  'job_time',
+  'complaints',
+  'bookings',
   'cash_register',
   'recurring',
   'hr',
+  'legalization',
   'vehicles',
-  'tire_storage',
-  'bookings',
   'leases',
   'contracts',
   'insurance',
@@ -63,14 +75,43 @@ export function onboardingModuleKeys(): ModuleKey[] {
   return (ONBOARDING_MODULES as readonly string[]).filter(isModuleKey) as ModuleKey[]
 }
 
-const INDUSTRY_MODULES: Record<IndustryKey, string[]> = {
-  budownictwo: ['projects', 'site_workers', 'wz', 'wz_received', 'offers', 'retention', 'site_protocols', 'hr', 'vehicles'],
-  handel: ['warehouse', 'wz', 'wz_received', 'marketplace', 'kurierzy', 'offers'],
+export const INDUSTRY_MODULES: Record<IndustryKey, string[]> = {
+  budownictwo: [
+    'projects',
+    'site_workers',
+    'wz',
+    'wz_received',
+    'offers',
+    'retention',
+    'site_protocols',
+    'hr',
+    'vehicles',
+  ],
+  handel: ['warehouse', 'wz', 'wz_received', 'offers'],
   transport: ['vehicles', 'hr', 'recurring', 'leases'],
   it: ['projects', 'recurring', 'offers'],
   gastronomia: ['warehouse', 'hr', 'cash_register'],
-  produkcja: ['warehouse', 'wz', 'wz_received', 'offers', 'hr', 'projects'],
-  motoryzacja: ['tire_storage', 'bookings', 'warehouse', 'offers', 'cash_register', 'hr'],
+  produkcja: [
+    'warehouse',
+    'wz',
+    'wz_received',
+    'offers',
+    'hr',
+    'projects',
+    'product_cards',
+    'purchase_orders',
+    'nonconformities',
+  ],
+  motoryzacja: [
+    'service_orders',
+    'tire_storage',
+    'vehicle_history',
+    'bookings',
+    'warehouse',
+    'offers',
+    'cash_register',
+    'hr',
+  ],
   uroda: ['bookings', 'cash_register', 'recurring'],
   uslugi: ['offers', 'recurring'],
 }
@@ -160,7 +201,7 @@ const INDUSTRY_SHORTCUTS: Record<IndustryKey, { href: string; title: string }[]>
   ],
 }
 
-/** Галузь з коду КВЕД (розділ, перші дві цифри; збігаються з NACE Rev. 2). */
+/** Branża z kodu КВЕД: dział, a dla urody także klasa. */
 export function industryFromPkd(code: string | null | undefined): IndustryKey | null {
   const d = Number(
     String(code ?? '')
@@ -168,12 +209,13 @@ export function industryFromPkd(code: string | null | undefined): IndustryKey | 
       .slice(0, 2),
   )
   if (!d) return null
+  // КВЕД-2010: автомобілі = розділ 45, краса = 96.02, 96.04, 93.13 і розділ 86
   const d4 = String(code ?? '')
     .replace(/\D/g, '')
     .slice(0, 4)
   if (d >= 41 && d <= 43) return 'budownictwo'
   if (d === 45) return 'motoryzacja'
-  if (d4 === '9602' || d4 === '9604' || d === 86 || d4 === '9313') return 'uroda'
+  if (/^(9602|9604|9313)/.test(d4) || d === 86) return 'uroda'
   if (d >= 46 && d <= 47) return 'handel'
   if (d >= 49 && d <= 53) return 'transport'
   if (d === 62 || d === 63 || d === 58) return 'it'
@@ -187,7 +229,10 @@ const norm = (s: string) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,
 /** Branża z opisu słowami (ważniejsza niż PKD). */
 const INDUSTRY_WORDS: [IndustryKey, RegExp][] = [
   // Без \b: межа слова в JS не працює з кирилицею; „й” і „ї” після norm() стають „и” та „і”
-  ['motoryzacja', /(шиномонтаж|шин[иа]|вулканіз|сто(?![а-яіїєґ])|автосервіс|автомеханік|детейлінг|автомиик|миика авто|фарбування авто|рихтуван)/],
+  [
+    'motoryzacja',
+    /(шиномонтаж|шин[иа]|вулканіз|сто(?![а-яіїєґ])|автосервіс|автомеханік|детеилінг|автомиик|миика авто|фарбування авто|рихтуван)/,
+  ],
   ['uroda', /(перукар|барбер|косметол|салон краси|манікюр|нігт|фізіотерап|масаж|спортзал|фітнес|стоматолог)/],
   [
     'budownictwo',
@@ -214,9 +259,32 @@ const MODULE_WORDS: [string, RegExp][] = [
   ['wz_received', /(накладн[іа]? від постачальн|прихідн[аі] накладн|прийом товар|отриман[іа] накладн)/],
   ['wz', /(видатков[аі] накладн|накладн|відвантаж)/],
   ['site_protocols', /(акт приймання|акт виконаних робіт)/],
-  ['tire_storage', /(шиномонтаж|шин(?![а-яіїєґ])|шини|шинн|вулканіз|перевзуван|детейлінг|сто(?![а-яіїєґ])|автосервіс|механік)/],
+  [
+    'tire_storage',
+    /(шиномонтаж|шин(?![а-яіїєґ])|шини|шинн|вулканіз|перевзуван|детеилінг|сто(?![а-яіїєґ])|автосервіс|механік)/,
+  ],
+  // „й” і „ї” після norm() – це „и” та „і”
+  [
+    'service_orders',
+    /(сто(?![а-яіїєґ])|автосервіс|маистерн|механік|сервісн|ремонт технік|ремонт авто|ремонт телефон|несправн|діагностик)/,
+  ],
+  ['complaints', /(рекламац|гаранті[иія]н\S* (ремонт|обслугов)|повернення товар|скарг)/],
+  [
+    'job_time',
+    /(облік часу|робочии час|погодинн|годин\S* на (замовлен|об['’]?єкт|проєкт)|software|програміст|агентств|архітект|адвокат)/,
+  ],
+  ['fuel_cards', /(паливн[аіу]\S* карт|заправк|перевезен|експедиц|автопарк)/],
+  ['equipment_rental', /(прокат|оренда технік|оренда обладнан|риштуван)/],
+  ['rentals', /(здаю|здаємо|орендар|комунальн|оренда приміщ|в оренду)/],
+  ['recipes', /(рецепт|техкарт|food cost|інгредієнт|порці|страв|ресторан|кафе|кав['’]?ярн|пекарн|кондитер)/],
+  ['work_agency', /(агентств\S* (праці|з праце|заинят|персонал)|тимчасов\S* працівник|лізинг персонал|аутстаф)/],
+  ['passes', /(абонемент|пакет\S* (послуг|процедур|занят)|спортзал|фітнес|школ\S* (танц|мов)|иога|басеин)/],
+  [
+    'vehicle_history',
+    /(детеилінг|автомиик|миика авто|миємо авто|обклеюван|плівк\S* ppf|ppf|кераміч\S* покрит|полірув\S* (авто|кузов|лак)|антикор|шумоізоляц|хімчистк\S* салон)/,
+  ],
   ['bookings', /(запис|бронюван|візит|графік|перукар|барбер|косметол|салон|автомиик|миика|детеилінг)/],
-  ['leases', /(лізинг|leasing)/],
+  ['leases', /(лізинг(?! персонал)|leasing)/],
   ['contracts', /(договір з клієнт|договори з клієнт|договір з постачальн|контракт)/],
   ['insurance', /(страхов|поліс)/],
 ]
@@ -228,11 +296,11 @@ const MISSING_WORDS: [string, RegExp][] = [
 ]
 
 /** Firma jednoosobowa: bez ludzi nie potrzeba Kadr, pracowników na budowach, przetargów ani kaucji (chyba że opis o nich mówi). */
-const SOLO_WORDS = /(працюю сам|працюю сама|роблю сам|роблю сама|роблю все сам|я сам(?![а-яіїєґ])|я сама(?![а-яіїєґ])|без працівник|без найманих|не маю працівник|не наимаю|одноосіб)/g
+const SOLO_WORDS =
+  /(працюю сам|працюю сама|роблю сам|роблю сама|роблю все сам|я сам(?![а-яіїєґ])|я сама(?![а-яіїєґ])|без працівник|без найманих|не маю працівник|не наимаю|одноосіб)/g
 const SOLO_OFF: Record<string, string> = {
   hr: 'Ви працюєте самі – увімкніть, коли наймете людей або залучите субпідрядників.',
   site_workers: 'Ви працюєте самі – увімкніть, коли наймете людей або залучите субпідрядників.',
-  tenders: 'Увімкніть, коли почнете брати участь у тендерах.',
   retention: 'Увімкніть, коли замовник почне утримувати гарантійну суму з ваших рахунків.',
 }
 
@@ -244,11 +312,8 @@ export function isSoloCompany(description: string): boolean {
   return !MODULE_WORDS.some(([k, re]) => (k === 'hr' || k === 'site_workers') && re.test(rest))
 }
 
-/**
- * Moduły „wkrótce”, które już działają w ramach włączonego modułu: nie podpowiadamy ich jako nowości
- * (np. godziny na budowach zbierają Pracownicy na budowach).
- */
-const UPCOMING_COVERED_BY: Record<string, string> = { job_time: 'site_workers' }
+/** Moduły „wkrótce”, które już działają w ramach włączonego modułu (wkrótce → moduł): nie podpowiadamy ich. */
+const UPCOMING_COVERED_BY: Record<string, string> = {}
 export function withoutCovered(upcoming: UpcomingProposal[], modules: ModuleProposal[]): UpcomingProposal[] {
   const on = new Set(modules.filter(m => m.on).map(m => m.key))
   return upcoming.filter(u => !(UPCOMING_COVERED_BY[u.key] && on.has(UPCOMING_COVERED_BY[u.key])))
@@ -312,7 +377,8 @@ export function proposeModules(
     // legalizacja i podwykonawcy tylko, gdy opis o nich mówi (nie każda firma budowlana ich ma)
     if (key === 'legalization') return { key, on: false, reason: 'Увімкніть, коли наймете іноземців.' }
     if (base.has(key)) return { key, on: true, reason: `Типово для галузі: ${INDUSTRIES[industry]}.` }
-    if (DEFAULT_ON.has(key)) return { key, on: true, reason: 'Корисно більшості компаній. Якщо не користуєтеся, можна вимкнути.' }
+    if (DEFAULT_ON.has(key))
+      return { key, on: true, reason: 'Корисно більшості компаній. Якщо не користуєтеся, можна вимкнути.' }
     return { key, on: false, reason: 'Поки не потрібно. Увімкнути можна будь-коли.' }
   })
 }
@@ -347,7 +413,7 @@ export function industryShortcuts(industry: IndustryKey, modules: ModuleProposal
   return list.slice(0, 4)
 }
 
-/** Галузь: опис словами важливіший за КВЕД; без сигналів в описі – основний КВЕД, потім інші. */
+/** Branża: opis słowami wygrywa z PKD; bez sygnałów w opisie – główny PKD, potem pozostałe. */
 export function detectIndustry(description: string, pkdMain: string | null, pkdCodes: string[] = []): IndustryKey {
   const text = norm(description)
   let best: { key: IndustryKey; hits: number } | null = null
@@ -386,7 +452,11 @@ export function ruleProposal(description: string, pkdMain: string | null, pkdCod
       hasLeasing: /(лізинг|leasing)/.test(text),
       foreignSubscriptions: /(закордон|іноземн|підписк|google|microsoft|adobe|aws)/.test(text),
       businessType:
-        industry === 'handel' ? 'trade' : industry === 'produkcja' || industry === 'gastronomia' || industry === 'motoryzacja' ? 'mixed' : 'services',
+        industry === 'handel'
+          ? 'trade'
+          : industry === 'produkcja' || industry === 'gastronomia' || industry === 'motoryzacja'
+            ? 'mixed'
+            : 'services',
       source: 'rules',
     },
     modules,

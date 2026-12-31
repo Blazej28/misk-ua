@@ -6,7 +6,7 @@ import { templateCreatePayload, WA_TEMPLATES, type WaTemplateDef } from '@/lib/w
 export const dynamic = 'force-dynamic'
 
 /**
- * Szablony WhatsApp MiSKI (tylko superadmin).
+ * Szablony WhatsApp MiSKi (tylko superadmin).
  * GET – status naszych szablonów w Meta (APPROVED / PENDING / REJECTED / brak).
  * POST – zgłasza do Meta te szablony, których jeszcze nie ma.
  */
@@ -18,7 +18,13 @@ async function ourStatus() {
     ok: true as const,
     templates: Object.entries(WA_TEMPLATES).map(([key, def]) => {
       const t = byName.get(def.name)
-      return { key, name: def.name, status: t?.status ?? 'MISSING', category: t?.category ?? def.category, rejected_reason: t?.rejected_reason ?? null }
+      return {
+        key,
+        name: def.name,
+        status: t?.status ?? 'MISSING',
+        category: t?.category ?? def.category,
+        rejected_reason: t?.rejected_reason ?? null,
+      }
     }),
   }
 }

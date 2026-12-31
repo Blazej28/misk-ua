@@ -86,9 +86,7 @@ describe('uprawnienia operatorów', () => {
     const udt = { title: 'Посвідчення оператора навантажувача' }
     expect(operatorMatches(udt, 'forklift', 'Навантажувач Toyota', W)).toBe(true)
     expect(operatorMatches(udt, 'platform', 'Підйомник JLG', W)).toBe(false)
-    expect(operatorMatches({ title: 'Наказ про допуск: Genie GS1930' }, 'crane', 'Genie GS1930', W)).toBe(
-      true,
-    )
+    expect(operatorMatches({ title: 'Наказ про допуск: Genie GS1930' }, 'crane', 'Genie GS1930', W)).toBe(true)
     expect(operatorMatches({ title: null }, null, 'Cokolwiek', W)).toBe(true)
   })
 

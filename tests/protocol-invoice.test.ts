@@ -55,7 +55,15 @@ describe('odczyt protokołu', () => {
         protocol_date: '2026-11-19',
         period_from: '2026-10-02',
         period_to: '2026-11-19',
-        items: [{ name: 'Wykonanie prac wykończeniowych na kond. -1, -2', unit: 'kpl', quantity: null, unit_price: null, net: 42650 }],
+        items: [
+          {
+            name: 'Wykonanie prac wykończeniowych na kond. -1, -2',
+            unit: 'kpl',
+            quantity: null,
+            unit_price: null,
+            net: 42650,
+          },
+        ],
         net_total: 42650,
         vat_rate: null,
         confidence: 0.9,
@@ -64,7 +72,15 @@ describe('odczyt protokołu', () => {
       '7712600740',
     )
     expect(r.buyer_nip).toBeNull()
-    expect(r.items).toEqual([{ name: 'Wykonanie prac wykończeniowych na kond. -1, -2', unit: 'kpl', quantity: 1, unit_price: 42650, net: 42650 }])
+    expect(r.items).toEqual([
+      {
+        name: 'Wykonanie prac wykończeniowych na kond. -1, -2',
+        unit: 'kpl',
+        quantity: 1,
+        unit_price: 42650,
+        net: 42650,
+      },
+    ])
     expect(r.net_total).toBe(42650)
   })
   it('liczy cenę jednostkową z ilości i wartości', () => {
@@ -164,18 +180,33 @@ describe('podsumowanie szkicu', () => {
     expect(t).toContain('*НІ*')
     expect(t).toContain('не розпізнала – ваші проєкти: Leśna')
     expect(t).toContain('*ПРОЄКТ НОВИЙ назва*')
-    expect(formatDraftForWhatsApp({ ...s, projectName: 'Central Park', projectHow: 'за номером договору 07/12/2025' })).toContain(
-      'Проєкт: *Central Park* (розпізнано за номером договору 07/12/2025)',
-    )
+    expect(
+      formatDraftForWhatsApp({ ...s, projectName: 'Central Park', projectHow: 'за номером договору 07/12/2025' }),
+    ).toContain('Проєкт: *Central Park* (розпізнано за номером договору 07/12/2025)')
   })
   it('proponuje założenie projektu z budowy z protokołu', () => {
     const s: DraftSummary = {
-      invoiceId: 'x', companyName: 'F', buyerName: 'B', buyerNip: null,
+      invoiceId: 'x',
+      companyName: 'F',
+      buyerName: 'B',
+      buyerNip: null,
       items: [{ name: 'Tynki', unit: 'm2', quantity: 10, unit_price: 50, net: 500, vat_rate: '7' }],
-      net: 500, vat: 40, gross: 540, currency: 'PLN', saleDate: null, dueDate: null, dueDays: null, splitPayment: false,
-      projectName: null, projectHow: null, projectOptions: ['Leśna'], projectSuggestion: 'Osiedle Zielone Wzgórze',
+      net: 500,
+      vat: 40,
+      gross: 540,
+      currency: 'PLN',
+      saleDate: null,
+      dueDate: null,
+      dueDays: null,
+      splitPayment: false,
+      projectName: null,
+      projectHow: null,
+      projectOptions: ['Leśna'],
+      projectSuggestion: 'Osiedle Zielone Wzgórze',
       nextNumber: null,
-      warnings: ['Не знайшла проєкт «Osiedle Zielone Wzgórze» у списку проєктів – можна створити його одним кліком і призначити йому цей рахунок.'],
+      warnings: [
+        'Не знайшла проєкт «Osiedle Zielone Wzgórze» у списку проєктів – можна створити його одним кліком і призначити йому цей рахунок.',
+      ],
       link: 'https://example.test/x',
     }
     const t = formatDraftForWhatsApp(s)
@@ -183,13 +214,19 @@ describe('podsumowanie szkicu', () => {
     expect(t).not.toContain('⚠️ Не знайшла проєкт')
   })
   it('nazwa nowego projektu: budowa, potem adres, potem umowa', () => {
-    expect(projectNameFromProtocol({ site: 'Budowa: „Central Park”', site_address: 'ul. Prosta 1' })).toBe('Central Park')
+    expect(projectNameFromProtocol({ site: 'Budowa: „Central Park”', site_address: 'ul. Prosta 1' })).toBe(
+      'Central Park',
+    )
     expect(projectNameFromProtocol({ site: null, site_address: 'ul. Leśna 5, Gdańsk' })).toBe('ul. Leśna 5, Gdańsk')
     expect(projectNameFromProtocol({ site: ' ', contract_number: '07/12/2025' })).toBe('Договір 07/12/2025')
     expect(projectNameFromProtocol({})).toBeNull()
   })
   it('rozbija adres z Białej Listy', () => {
-    expect(splitAddress('UL. PROSTA 1, 00-001 WARSZAWA')).toEqual({ address: 'UL. PROSTA 1', postal_code: '00-001', city: 'WARSZAWA' })
+    expect(splitAddress('UL. PROSTA 1, 00-001 WARSZAWA')).toEqual({
+      address: 'UL. PROSTA 1',
+      postal_code: '00-001',
+      city: 'WARSZAWA',
+    })
   })
 })
 
@@ -221,12 +258,16 @@ describe('sprawdzanie daty protokołu', () => {
     expect(protocolDateIssue({ protocol_date: '2026-09-28' }, today)).toContain('приблизно 2 місяці тому')
   })
   it('bez daty protokołu sprawdza koniec okresu prac', () => {
-    expect(protocolDateIssue({ period_to: '2026-10-31' }, today)).toContain('Період робіт в акті закінчується 31.10.2026')
+    expect(protocolDateIssue({ period_to: '2026-10-31' }, today)).toContain(
+      'Період робіт в акті закінчується 31.10.2026',
+    )
   })
   it('pyta o datę z przyszłości i o okres kończący się po dacie protokołu', () => {
     expect(protocolDateIssue({ protocol_date: '2026-12-28' }, today)).toContain('в майбутньому')
     expect(protocolDateIssue({ protocol_date: '2026-12-02' }, today)).toBeNull()
-    expect(protocolDateIssue({ protocol_date: '2026-11-25', period_to: '2026-11-30' }, today)).toContain('закінчується пізніше')
+    expect(protocolDateIssue({ protocol_date: '2026-11-25', period_to: '2026-11-30' }, today)).toContain(
+      'закінчується пізніше',
+    )
   })
   it('odpowiedź DATA poprawia datę', () => {
     const p = (t: string) => parseProtocolReply(normalizeText(t), today)
@@ -243,10 +284,23 @@ describe('sprawdzanie daty protokołu', () => {
   it('na WhatsAppie pytanie o datę jest na górze szkicu', () => {
     const w = protocolDateIssue({ protocol_date: '2026-10-28' }, today)!
     const s: DraftSummary = {
-      invoiceId: 'x', companyName: 'F', buyerName: 'B', buyerNip: null,
+      invoiceId: 'x',
+      companyName: 'F',
+      buyerName: 'B',
+      buyerNip: null,
       items: [{ name: 'Tynki', unit: 'm2', quantity: 10, unit_price: 50, net: 500, vat_rate: '7' }],
-      net: 500, vat: 40, gross: 540, currency: 'PLN', saleDate: '2026-10-28', dueDate: null, dueDays: null, splitPayment: false,
-      projectName: 'Leśna', projectHow: null, projectOptions: [], nextNumber: null,
+      net: 500,
+      vat: 40,
+      gross: 540,
+      currency: 'PLN',
+      saleDate: '2026-10-28',
+      dueDate: null,
+      dueDays: null,
+      splitPayment: false,
+      projectName: 'Leśna',
+      projectHow: null,
+      projectOptions: [],
+      nextNumber: null,
       warnings: [w, 'Stawka VAT 7% jak na poprzednich fakturach dla tego nabywcy.'],
       link: 'https://example.test/x',
     }

@@ -1,8 +1,11 @@
+import { insertDocuments } from '@/lib/documents/store'
 import crypto from 'crypto'
+import { requireCompanyAccess } from '@/lib/auth/company-access'
 import { NextRequest, NextResponse } from 'next/server'
 import { headers } from 'next/headers'
 import { jsonError } from '@/lib/auth/company-access'
 import { createServiceRoleClient } from '@/lib/supabase/server'
+import { requireHrAccess } from '@/lib/hr/access'
 import { countSignatures, safeStorageName } from '@/lib/hr/contracts/esign'
 import { putPrivateFile } from '@/lib/storage/private-blob'
 import { formFile, StagedFileError } from '@/lib/storage/upload-staging'
@@ -22,6 +25,7 @@ import {
   type StampRow,
   STAMP_COLUMNS,
 } from '@/lib/stamps/server'
+import { safeErrorText } from '@/lib/security/safe-error'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
@@ -53,7 +57,7 @@ export async function POST(request: NextRequest) {
     try {
       file = await formFile(fd, companyId)
     } catch (e) {
-      return jsonError(400, e instanceof StagedFileError ? e.message : ST.errNoFile)
+      return jsonError(400, e instanceof StagedFileError ? safeErrorText(e.message) : ST.errNoFile)
     }
     if (!file) return jsonError(400, ST.errNoFile)
     if (file.size > 20 * 1024 * 1024) return jsonError(400, 'Max 20 MB')
@@ -66,7 +70,10 @@ export async function POST(request: NextRequest) {
       return jsonError(400, ST.errPlacements)
     }
   } else {
-    const body = (await request.json().catch(() => ({}))) as { source?: { kind?: string; id?: string }; placements?: unknown }
+    const body = (await request.json().catch(() => ({}))) as {
+      source?: { kind?: string; id?: string }
+      placements?: unknown
+    }
     const loaded = await loadSource(String(body.source?.kind ?? ''), String(body.source?.id ?? ''))
     if ('error' in loaded) return loaded.error
     src = loaded.source
@@ -81,6 +88,15 @@ export async function POST(request: NextRequest) {
   const g = await stampAccess(companyId)
   if (g.error) return g.error
   if (g.access.preview) return jsonError(403, ST.errPreview)
+  // Wynik trafia do „Moje dokumenty”: potrzebne prawo dodawania dokumentów, nie tylko pieczątka (przegląd 15.12, C-8)
+  if (isForm || src?.kind === 'document') {
+    const w = await requireCompanyAccess(companyId, { permission: 'documents', write: true, ownOnly: true })
+    if (w.error) return w.error
+  }
+  if (src?.kind === 'hr_document') {
+    const w = await requireHrAccess(companyId, { write: true })
+    if (w.error) return w.error
+  }
   const db = g.access.db
   if (!isPdf(bytes)) return jsonError(400, ST.errNotPdf)
   if (countSignatures(bytes).count > 0) return jsonError(400, ST.errSignedPdf)
@@ -93,7 +109,7 @@ export async function POST(request: NextRequest) {
     .in('id', ids)
     .eq('company_id', companyId)
     .is('deleted_at', null)
-  if (sErr) return jsonError(500, missingTable(sErr) ? ST.errMissingTable : sErr.message)
+  if (sErr) return jsonError(500, missingTable(sErr) ? ST.errMissingTable : safeErrorText(sErr.message))
   const stamps = (rows ?? []) as StampRow[]
   if (stamps.length !== ids.length || stamps.some(s => !canUseStamp(s, userId))) return jsonError(403, ST.errNoAccess)
   const images = new Map<string, Uint8Array>()
@@ -160,36 +176,37 @@ export async function POST(request: NextRequest) {
       return jsonError(500, ST.errSave)
     }
     const type = srcRow && KEEP_TYPES.includes(String(srcRow.document_type)) ? String(srcRow.document_type) : 'other'
-    const { data, error } = await db
-      .from('documents')
-      .insert({
-        company_id: companyId,
-        file_sha256: hash,
-        file_name: fileName,
-        original_file_name: fileName,
-        document_type: type,
-        description: [note, srcRow?.description ? String(srcRow.description) : null].filter(Boolean).join('\n').slice(0, 2000),
-        file_path: blob.pathname,
-        file_url: blob.url,
-        mime_type: 'application/pdf',
-        file_size: out.length,
-        status: srcRow?.status === 'rejected' ? 'received' : (srcRow?.status as string) || 'received',
-        uploaded_by: userId,
-        month: (srcRow?.month as string) || `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`,
-        project_id: (srcRow?.project_id as string) ?? null,
-        doc_date: (srcRow?.doc_date as string) ?? null,
-        counterparty: (srcRow?.counterparty as string) ?? null,
-        is_test_data: false,
-        created_at: now.toISOString(),
-        updated_at: now.toISOString(),
-      })
+    const { data, error } = await insertDocuments(db, {
+      company_id: companyId,
+      file_sha256: hash,
+      file_name: fileName,
+      original_file_name: fileName,
+      document_type: type,
+      description: [note, srcRow?.description ? String(srcRow.description) : null]
+        .filter(Boolean)
+        .join('\n')
+        .slice(0, 2000),
+      file_path: blob.pathname,
+      file_url: blob.url,
+      mime_type: 'application/pdf',
+      file_size: out.length,
+      status: srcRow?.status === 'rejected' ? 'received' : (srcRow?.status as string) || 'received',
+      uploaded_by: userId,
+      month: (srcRow?.month as string) || `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`,
+      project_id: (srcRow?.project_id as string) ?? null,
+      doc_date: (srcRow?.doc_date as string) ?? null,
+      counterparty: (srcRow?.counterparty as string) ?? null,
+      is_test_data: false,
+      created_at: now.toISOString(),
+      updated_at: now.toISOString(),
+    })
       .select('id, file_url')
       .single()
     if (error || !data) {
       console.error('[stamps] document insert', error?.message)
       try {
-        const { del } = await import('@vercel/blob')
-        await del(blob.blobUrl)
+        const { deletePrivateFiles } = await import('@/lib/storage/private-blob')
+        await deletePrivateFiles([blob.pathname])
       } catch {}
       return jsonError(500, ST.errSave)
     }

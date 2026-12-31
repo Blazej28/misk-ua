@@ -1,0 +1,39 @@
+# Zakładka „Do zapłacenia” (27.12.2026). Polski	English	Deutsch	Русский	Українська
+Do zapłacenia	To pay	Zu bezahlen	К оплате	До сплати
+Zapłacono	Paid	Bezahlt	Оплачено	Сплачено
+Dodaj faktury	Add invoices	Rechnungen hinzufügen	Добавить счета	Додати рахунки
+Dodaj faktury do zapłacenia	Add invoices to pay	Rechnungen zum Bezahlen hinzufügen	Добавить счета к оплате	Додати рахунки до сплати
+Niezapłacone faktury zakupowe, od najbliższego terminu.	Unpaid purchase invoices, nearest due date first.	Unbezahlte Eingangsrechnungen, nächster Termin zuerst.	Неоплаченные счета на покупку, начиная с ближайшего срока.	Несплачені рахунки на купівлю, починаючи з найближчого терміну.
+Szukaj: sprzedawca albo numer	Search: seller or number	Suchen: Verkäufer oder Nummer	Поиск: продавец или номер	Пошук: продавець або номер
+Nie ma innych niezapłaconych faktur.	There are no other unpaid invoices.	Es gibt keine weiteren unbezahlten Rechnungen.	Других неоплаченных счетов нет.	Інших несплачених рахунків немає.
+Dane do przelewu	Transfer details	Überweisungsdaten	Данные для перевода	Дані для переказу
+Usuń z listy	Remove from list	Von der Liste entfernen	Убрать из списка	Прибрати зі списку
+termin	due	fällig	срок	термін
+bez terminu	no due date	ohne Termin	без срока	без терміну
+Nic nie czeka na zapłatę	Nothing is waiting to be paid	Nichts zu bezahlen	Нет счетов, ожидающих оплаты	Немає рахунків, що очікують сплати
+Zeskanuj kod aplikacją banku i odhacz „Zapłacono”.	Scan the code with your banking app and tick “Paid”.	Scannen Sie den Code mit Ihrer Banking-App und klicken Sie auf „Bezahlt“.	Отсканируйте код банковским приложением и нажмите «Оплачено».	Відскануйте код банківським застосунком і натисніть «Сплачено».
+Na fakturze nie ma numeru konta	The invoice has no account number	Auf der Rechnung fehlt die Kontonummer	В счёте нет номера банковского счёта	У рахунку немає номера банківського рахунку
+Bez numeru konta nie da się zrobić kodu QR. Sprawdź konto na dokumencie albo zapytaj sprzedawcę.	A QR code cannot be made without an account number. Check the document or ask the seller.	Ohne Kontonummer ist kein QR-Code möglich. Prüfen Sie das Dokument oder fragen Sie den Verkäufer.	Без номера счёта нельзя создать QR-код. Проверьте документ или спросите продавца.	Без номера рахунку неможливо створити QR-код. Перевірте документ або запитайте продавця.
+Podzielona płatność (MPP)	Split payment (MPP)	Geteilte Zahlung (MPP)	Раздельный платёж (MPP)	Розділений платіж (MPP)
+Faktura w obcej walucie	Invoice in a foreign currency	Rechnung in Fremdwährung	Счёт в иностранной валюте	Рахунок в іноземній валюті
+Zagraniczny numer konta	Foreign account number	Ausländische Kontonummer	Иностранный номер счёта	Іноземний номер рахунку
+Zapłata do firmy faktoringowej	Payment to a factoring company	Zahlung an eine Factoringgesellschaft	Оплата факторинговой компании	Сплата факторинговій компанії
+Pobieram fakturę z KSeF…	Downloading the invoice from KSeF…	Rechnung wird aus KSeF geladen…	Загружаю счёт из KSeF…	Завантажую рахунок із KSeF…
+Kod pojawi się, gdy program odczyta numer konta. Jeśli to trwa długo, odśwież stronę.	The code will appear once the account number is read. If it takes long, refresh the page.	Der Code erscheint, sobald die Kontonummer gelesen wurde. Dauert es lange, laden Sie die Seite neu.	Код появится, когда программа прочитает номер счёта. Если это долго, обновите страницу.	Код з’явиться, коли програма прочитає номер рахунку. Якщо це довго, оновіть сторінку.
+Inny numer konta niż dotychczas	Different account number than before	Andere Kontonummer als bisher	Другой номер счёта, чем раньше	Інший номер рахунку, ніж раніше
+Konto potwierdzone, pokaż kod	Account confirmed, show the code	Konto bestätigt, Code anzeigen	Счёт подтверждён, показать код	Рахунок підтверджено, показати код
+Ta faktura czeka jeszcze na akceptację w firmie.	This invoice is still waiting for approval in the company.	Diese Rechnung wartet noch auf die Freigabe in der Firma.	Этот счёт ещё ожидает согласования в компании.	Цей рахунок ще очікує погодження в компанії.
+Ta faktura ma status „Do wyjaśnienia”. Sprawdź ją przed zapłatą.	This invoice is marked “To clarify”. Check it before paying.	Diese Rechnung hat den Status „Zu klären“. Prüfen Sie sie vor der Zahlung.	Этот счёт имеет статус «Требует уточнения». Проверьте его перед оплатой.	Цей рахунок має статус «Потребує уточнення». Перевірте його перед сплатою.
+Reszta: część faktury jest już zapłacona	Remainder: part of the invoice is already paid	Rest: Ein Teil der Rechnung ist schon bezahlt	Остаток: часть счёта уже оплачена	Залишок: частину рахунку вже сплачено
+Kod QR robi zwykły przelew, a tę fakturę trzeba zapłacić podzielonym. W banku wybierz przelew podzielony i skopiuj dane poniżej.	The QR code makes an ordinary transfer, but this invoice needs split payment. Choose split payment in your bank and copy the details below.	Der QR-Code erstellt eine normale Überweisung, diese Rechnung braucht aber die geteilte Zahlung. Wählen Sie bei der Bank die geteilte Zahlung und kopieren Sie die Daten unten.	QR-код создаёт обычный перевод, а этот счёт нужно оплатить раздельным. Выберите в банке раздельный платёж и скопируйте данные ниже.	QR-код створює звичайний переказ, а цей рахунок треба сплатити розділеним. Виберіть у банку розділений платіж і скопіюйте дані нижче.
+Kod QR banków działa tylko dla złotówek. Skopiuj dane poniżej.	Bank QR codes work only for złoty. Copy the details below.	Bank-QR-Codes funktionieren nur für Złoty. Kopieren Sie die Daten unten.	Банковские QR-коды работают только для злотых. Скопируйте данные ниже.	Банківські QR-коди працюють лише для злотих. Скопіюйте дані нижче.
+Kod QR banków działa tylko dla polskich kont. Skopiuj dane poniżej.	Bank QR codes work only for Polish accounts. Copy the details below.	Bank-QR-Codes funktionieren nur für polnische Konten. Kopieren Sie die Daten unten.	Банковские QR-коды работают только для польских счетов. Скопируйте данные ниже.	Банківські QR-коди працюють лише для польських рахунків. Скопіюйте дані нижче.
+Faktura wskazuje konto faktora, a nie sprzedawcy. Sprawdź dane na fakturze i zrób przelew na konto poniżej.	The invoice gives the factor's account, not the seller's. Check the invoice and transfer to the account below.	Die Rechnung nennt das Konto des Factors, nicht des Verkäufers. Prüfen Sie die Rechnung und überweisen Sie auf das Konto unten.	В счёте указан счёт фактора, а не продавца. Проверьте данные и сделайте перевод на счёт ниже.	У рахунку вказано рахунок фактора, а не продавця. Перевірте дані та зробіть переказ на рахунок нижче.
+Konto potwierdzone, pokaż numer	Account confirmed, show the number	Konto bestätigt, Nummer anzeigen	Счёт подтверждён, показать номер	Рахунок підтверджено, показати номер
+Ukryj dane	Hide details	Daten ausblenden	Скрыть данные	Сховати дані
+Kopiuj	Copy	Kopieren	Копировать	Копіювати
+Skopiowano	Copied	Kopiert	Скопировано	Скопійовано
+Kwota brutto	Gross amount	Bruttobetrag	Сумма брутто	Сума брутто
+NIP sprzedawcy	Seller’s tax ID (NIP)	NIP des Verkäufers	NIP продавца	NIP продавця
+Numer faktury (numer KSeF)	Invoice number (KSeF number)	Rechnungsnummer (KSeF-Nummer)	Номер счёта (номер KSeF)	Номер рахунку (номер KSeF)
+Tytuł (numer faktury)	Title (invoice number)	Verwendungszweck (Rechnungsnummer)	Назначение (номер счёта)	Призначення (номер рахунку)

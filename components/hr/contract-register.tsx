@@ -1,9 +1,23 @@
 'use client'
 
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowRightCircle, BadgeCheck, CornerDownRight, Eye, FileCheck2, FilePlus2, Loader2, MoreHorizontal, PenLine, Scale, Trash2, Upload, XCircle } from 'lucide-react'
+import {
+  ArrowRightCircle,
+  BadgeCheck,
+  CornerDownRight,
+  Eye,
+  FileCheck2,
+  FilePlus2,
+  Loader2,
+  MoreHorizontal,
+  PenLine,
+  Scale,
+  Trash2,
+  Upload,
+  XCircle,
+} from 'lucide-react'
 import { toast } from 'sonner'
-import { api } from '@/components/invoicing/api'
+import { api } from '@/lib/http/client'
 import { openWorkerFile, uploadWorkerFile } from '@/components/hr/worker-documents'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
@@ -11,8 +25,21 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Checkbox } from '@/components/ui/checkbox'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { KT, RT } from '@/lib/hr/contracts/register-texts'
@@ -28,6 +55,7 @@ import {
   type EmploymentKind,
   type ShownStatus,
 } from '@/lib/hr/contracts/register'
+import { todayInCountry } from '@/lib/today'
 
 interface Row {
   id: string
@@ -79,7 +107,15 @@ const isDate = (k: string) => k === 'start' || k === 'end'
  * Rejestr umów i aneksów (Kadry → Umowy): projekt → do podpisania → podpisana → obowiązująca / wygasająca / zakończona.
  * Aneksy są pod swoją umową. Wygenerowana umowa nie staje się podpisana sama – dopiero skan albo ręczne oznaczenie.
  */
-export function ContractRegister({ companyId, reloadKey, onChanged }: { companyId: string; reloadKey: number; onChanged: () => void }) {
+export function ContractRegister({
+  companyId,
+  reloadKey,
+  onChanged,
+}: {
+  companyId: string
+  reloadKey: number
+  onChanged: () => void
+}) {
   const [rows, setRows] = useState<Row[]>([])
   const [loading, setLoading] = useState(true)
   const [missingTable, setMissingTable] = useState(false)
@@ -88,13 +124,15 @@ export function ContractRegister({ companyId, reloadKey, onChanged }: { companyI
   const [fill, setFill] = useState<{ row: Row; annex?: boolean } | null>(null)
   const [confirm, setConfirm] = useState<{ row: Row; action: 'approve' | 'sign' | 'terminate' } | null>(null)
   const [highlight, setHighlight] = useState<string | null>(null)
-  const [today, setToday] = useState(() => new Date().toISOString().slice(0, 10))
+  const [today, setToday] = useState(() => todayInCountry())
   const fileInput = useRef<HTMLInputElement>(null)
   const scanFor = useRef<Row | null>(null)
 
   const load = useCallback(async () => {
     try {
-      const r = await api<{ rows: Row[]; missingTable?: boolean; today?: string }>(`/api/hr/contracts/register?companyId=${encodeURIComponent(companyId)}`)
+      const r = await api<{ rows: Row[]; missingTable?: boolean; today?: string }>(
+        `/api/hr/contracts/register?companyId=${encodeURIComponent(companyId)}`,
+      )
       setRows(r.rows)
       if (r.today) setToday(r.today)
       setMissingTable(!!r.missingTable)
@@ -109,13 +147,14 @@ export function ContractRegister({ companyId, reloadKey, onChanged }: { companyI
     load()
   }, [load, reloadKey])
 
-  // link z MiSKI / WhatsApp: /hr/contracts?draft=<id>
+  // link z MiSKi / WhatsApp: /hr/contracts?draft=<id>
   useEffect(() => {
     const id = new URLSearchParams(window.location.search).get('draft')
     if (id) setHighlight(id)
   }, [])
   useEffect(() => {
-    if (highlight && rows.some(r => r.id === highlight)) document.getElementById(`reg-${highlight}`)?.scrollIntoView({ block: 'center' })
+    if (highlight && rows.some(r => r.id === highlight))
+      document.getElementById(`reg-${highlight}`)?.scrollIntoView({ block: 'center' })
   }, [highlight, rows])
 
   const counts = useMemo(() => {
@@ -129,8 +168,14 @@ export function ContractRegister({ companyId, reloadKey, onChanged }: { companyI
     const annexes = new Map<string, Row[]>()
     for (const r of rows) if (r.parent_id) annexes.set(r.parent_id, [...(annexes.get(r.parent_id) ?? []), r])
     const top = rows.filter(r => !r.parent_id || !rows.some(x => x.id === r.parent_id))
-    const shown = filter === 'all' ? top : top.filter(r => r.shown === filter || (annexes.get(r.id) ?? []).some(a => a.shown === filter))
-    return shown.map(r => ({ row: r, annexes: (annexes.get(r.id) ?? []).sort((a, b) => a.created_at.localeCompare(b.created_at)) }))
+    const shown =
+      filter === 'all'
+        ? top
+        : top.filter(r => r.shown === filter || (annexes.get(r.id) ?? []).some(a => a.shown === filter))
+    return shown.map(r => ({
+      row: r,
+      annexes: (annexes.get(r.id) ?? []).sort((a, b) => a.created_at.localeCompare(b.created_at)),
+    }))
   }, [rows, filter])
 
   const act = async (row: Row, action: 'approve' | 'sign' | 'terminate', extra: Record<string, unknown> = {}) => {
@@ -228,124 +273,167 @@ export function ContractRegister({ companyId, reloadKey, onChanged }: { companyI
 
   const line = (r: Row, annex: boolean) => {
     const ek = annex ? null : rowEmploymentKind(r)
-    const usage = ek === 'fixed' || (ek === 'trial' && KT.limit.countTrial) ? fixedTermUsage(rows, { ...r, kind: ek }) : null
+    const usage =
+      ek === 'fixed' || (ek === 'trial' && KT.limit.countTrial) ? fixedTermUsage(rows, { ...r, kind: ek }) : null
     const over = usage && (usage.overCount || usage.overMonths)
     const next = annex ? null : nextContractSuggestion(r, rows, today)
     return (
-    <TableRow key={r.id} id={`reg-${r.id}`} className={highlight === r.id ? 'bg-primary/5' : ''}>
-      <TableCell className="font-medium">{annex ? <span className="flex items-center gap-1 pl-3 text-muted-foreground"><CornerDownRight className="h-3.5 w-3.5" /> {who(r)}</span> : who(r)}</TableCell>
-      <TableCell className="whitespace-nowrap">
-        <div>
-          {annex ? RT.docType.annex : RT.kind[r.kind]} {r.number ?? ''}
-        </div>
-        {ek && <div className="text-xs text-muted-foreground">{KT.kindShort[ek]}</div>}
-        {over && (
-          <span className="flex max-w-[16rem] items-start gap-1 whitespace-normal text-[11px] text-red-700 dark:text-red-400">
-            <Scale className="mt-0.5 h-3 w-3 shrink-0" /> {KT.overLimit(usage)}
-          </span>
-        )}
-        {r.legal_review && (
-          <span className="flex items-center gap-1 text-[11px] text-amber-700 dark:text-amber-400" title={RT.legalReview}>
-            <Scale className="h-3 w-3" /> {RT.legalReviewShort}
-          </span>
-        )}
-      </TableCell>
-      <TableCell className="whitespace-nowrap">{period(r)}</TableCell>
-      <TableCell>
-        <Badge variant="outline" className={TONE[r.shown]} title={RT.statusHint[r.shown]}>
-          {RT.status[r.shown]}
-        </Badge>
-        {r.status === 'draft' && r.missing?.length > 0 && <div className="mt-1 text-[11px] text-amber-700 dark:text-amber-400">{RT.missingBadge(r.missing.length)}</div>}
-        {next && (
-          <div className="mt-1.5 max-w-[18rem] space-y-1 text-[11px] text-sky-800 dark:text-sky-300">
-            <p>{next.reason === 'fixed_left' ? KT.next.fixed_left(next.usage) : KT.next[next.reason]}</p>
-            <div className="flex flex-wrap gap-1">
-              {next.options.map((k, i) => (
-                <Button key={k} size="sm" variant={i === 0 ? 'default' : 'outline'} className="h-6 px-2 text-[11px]" disabled={busy === r.id} onClick={() => prepareNext(r, k)}>
-                  <ArrowRightCircle className="mr-1 h-3 w-3" /> {KT.next.prepare(KT.kindShort[k])}
-                </Button>
-              ))}
-            </div>
+      <TableRow key={r.id} id={`reg-${r.id}`} className={highlight === r.id ? 'bg-primary/5' : ''}>
+        <TableCell className="font-medium">
+          {annex ? (
+            <span className="flex items-center gap-1 pl-3 text-muted-foreground">
+              <CornerDownRight className="h-3.5 w-3.5" /> {who(r)}
+            </span>
+          ) : (
+            who(r)
+          )}
+        </TableCell>
+        <TableCell className="whitespace-nowrap">
+          <div>
+            {annex ? RT.docType.annex : RT.kind[r.kind]} {r.number ?? ''}
           </div>
-        )}
-      </TableCell>
-      <TableCell className="whitespace-nowrap text-xs text-muted-foreground">{RT.source[r.source]}</TableCell>
-      <TableCell className="text-right">
-        <div className="flex justify-end gap-1">
-          {r.status === 'draft' && (
-            <Button size="sm" variant={r.missing?.length ? 'outline' : 'default'} disabled={busy === r.id} onClick={() => (r.missing?.length ? setFill({ row: r }) : setConfirm({ row: r, action: 'approve' }))}>
-              {busy === r.id ? <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" /> : r.missing?.length ? <PenLine className="mr-1 h-3.5 w-3.5" /> : <BadgeCheck className="mr-1 h-3.5 w-3.5" />}
-              {r.missing?.length ? RT.fill : RT.approve}
-            </Button>
+          {ek && <div className="text-xs text-muted-foreground">{KT.kindShort[ek]}</div>}
+          {over && (
+            <span className="flex max-w-[16rem] items-start gap-1 whitespace-normal text-[11px] text-red-700 dark:text-red-400">
+              <Scale className="mt-0.5 h-3 w-3 shrink-0" /> {KT.overLimit(usage)}
+            </span>
           )}
-          {r.status === 'to_sign' && (
-            <Button size="sm" variant="outline" disabled={busy === r.id} onClick={() => pickScan(r)}>
-              {busy === r.id ? <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" /> : <Upload className="mr-1 h-3.5 w-3.5" />} {RT.uploadScan}
-            </Button>
+          {r.legal_review && (
+            <span
+              className="flex items-center gap-1 text-[11px] text-amber-700 dark:text-amber-400"
+              title={RT.legalReview}
+            >
+              <Scale className="h-3 w-3" /> {RT.legalReviewShort}
+            </span>
           )}
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button size="sm" variant="ghost" aria-label={RT.colActions}>
-                <MoreHorizontal className="h-4 w-4" />
+        </TableCell>
+        <TableCell className="whitespace-nowrap">{period(r)}</TableCell>
+        <TableCell>
+          <Badge variant="outline" className={TONE[r.shown]} title={RT.statusHint[r.shown]}>
+            {RT.status[r.shown]}
+          </Badge>
+          {r.status === 'draft' && r.missing?.length > 0 && (
+            <div className="mt-1 text-[11px] text-amber-700 dark:text-amber-400">
+              {RT.missingBadge(r.missing.length)}
+            </div>
+          )}
+          {next && (
+            <div className="mt-1.5 max-w-[18rem] space-y-1 text-[11px] text-sky-800 dark:text-sky-300">
+              <p>{next.reason === 'fixed_left' ? KT.next.fixed_left(next.usage) : KT.next[next.reason]}</p>
+              <div className="flex flex-wrap gap-1">
+                {next.options.map((k, i) => (
+                  <Button
+                    key={k}
+                    size="sm"
+                    variant={i === 0 ? 'default' : 'outline'}
+                    className="h-6 px-2 text-[11px]"
+                    disabled={busy === r.id}
+                    onClick={() => prepareNext(r, k)}
+                  >
+                    <ArrowRightCircle className="mr-1 h-3 w-3" /> {KT.next.prepare(KT.kindShort[k])}
+                  </Button>
+                ))}
+              </div>
+            </div>
+          )}
+        </TableCell>
+        <TableCell className="whitespace-nowrap text-xs text-muted-foreground">{RT.source[r.source]}</TableCell>
+        <TableCell className="text-right">
+          <div className="flex justify-end gap-1">
+            {r.status === 'draft' && (
+              <Button
+                size="sm"
+                variant={r.missing?.length ? 'outline' : 'default'}
+                disabled={busy === r.id}
+                onClick={() => (r.missing?.length ? setFill({ row: r }) : setConfirm({ row: r, action: 'approve' }))}
+              >
+                {busy === r.id ? (
+                  <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" />
+                ) : r.missing?.length ? (
+                  <PenLine className="mr-1 h-3.5 w-3.5" />
+                ) : (
+                  <BadgeCheck className="mr-1 h-3.5 w-3.5" />
+                )}
+                {r.missing?.length ? RT.fill : RT.approve}
               </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              <DropdownMenuItem onClick={() => preview(r)}>
-                <Eye className="mr-2 h-4 w-4" /> {RT.preview}
-              </DropdownMenuItem>
-              {r.pdf_document_id && (
-                <DropdownMenuItem onClick={() => openWorkerFile(r.pdf_document_id!).catch(e => toast.error((e as Error).message))}>
-                  <FileCheck2 className="mr-2 h-4 w-4" /> {RT.openFile}
+            )}
+            {r.status === 'to_sign' && (
+              <Button size="sm" variant="outline" disabled={busy === r.id} onClick={() => pickScan(r)}>
+                {busy === r.id ? (
+                  <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Upload className="mr-1 h-3.5 w-3.5" />
+                )}{' '}
+                {RT.uploadScan}
+              </Button>
+            )}
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button size="sm" variant="ghost" aria-label={RT.colActions}>
+                  <MoreHorizontal className="h-4 w-4" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem onClick={() => preview(r)}>
+                  <Eye className="mr-2 h-4 w-4" /> {RT.preview}
                 </DropdownMenuItem>
-              )}
-              {r.scan_document_id && (
-                <DropdownMenuItem onClick={() => openWorkerFile(r.scan_document_id!).catch(e => toast.error((e as Error).message))}>
-                  <FileCheck2 className="mr-2 h-4 w-4" /> {RT.openScan}
-                </DropdownMenuItem>
-              )}
-              {r.status === 'draft' && (
-                <>
-                  <DropdownMenuItem onClick={() => setFill({ row: r })}>
-                    <PenLine className="mr-2 h-4 w-4" /> {RT.fill}
+                {r.pdf_document_id && (
+                  <DropdownMenuItem
+                    onClick={() => openWorkerFile(r.pdf_document_id!).catch(e => toast.error((e as Error).message))}
+                  >
+                    <FileCheck2 className="mr-2 h-4 w-4" /> {RT.openFile}
                   </DropdownMenuItem>
-                  <DropdownMenuItem onClick={() => setConfirm({ row: r, action: 'approve' })}>
-                    <BadgeCheck className="mr-2 h-4 w-4" /> {RT.approve}
+                )}
+                {r.scan_document_id && (
+                  <DropdownMenuItem
+                    onClick={() => openWorkerFile(r.scan_document_id!).catch(e => toast.error((e as Error).message))}
+                  >
+                    <FileCheck2 className="mr-2 h-4 w-4" /> {RT.openScan}
                   </DropdownMenuItem>
-                </>
-              )}
-              {r.status === 'to_sign' && (
-                <>
-                  <DropdownMenuItem onClick={() => pickScan(r)}>
-                    <Upload className="mr-2 h-4 w-4" /> {RT.uploadScan}
+                )}
+                {r.status === 'draft' && (
+                  <>
+                    <DropdownMenuItem onClick={() => setFill({ row: r })}>
+                      <PenLine className="mr-2 h-4 w-4" /> {RT.fill}
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => setConfirm({ row: r, action: 'approve' })}>
+                      <BadgeCheck className="mr-2 h-4 w-4" /> {RT.approve}
+                    </DropdownMenuItem>
+                  </>
+                )}
+                {r.status === 'to_sign' && (
+                  <>
+                    <DropdownMenuItem onClick={() => pickScan(r)}>
+                      <Upload className="mr-2 h-4 w-4" /> {RT.uploadScan}
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => setConfirm({ row: r, action: 'sign' })}>
+                      <PenLine className="mr-2 h-4 w-4" /> {RT.markSigned}
+                    </DropdownMenuItem>
+                  </>
+                )}
+                {!annex && r.status === 'signed' && r.shown !== 'ended' && (
+                  <DropdownMenuItem onClick={() => setFill({ row: r, annex: true })}>
+                    <FilePlus2 className="mr-2 h-4 w-4" /> {RT.addAnnex}
                   </DropdownMenuItem>
-                  <DropdownMenuItem onClick={() => setConfirm({ row: r, action: 'sign' })}>
-                    <PenLine className="mr-2 h-4 w-4" /> {RT.markSigned}
+                )}
+                {!annex && (r.status === 'signed' || r.status === 'to_sign') && r.shown !== 'ended' && (
+                  <DropdownMenuItem onClick={() => setConfirm({ row: r, action: 'terminate' })}>
+                    <XCircle className="mr-2 h-4 w-4" /> {RT.terminate}
                   </DropdownMenuItem>
-                </>
-              )}
-              {!annex && r.status === 'signed' && r.shown !== 'ended' && (
-                <DropdownMenuItem onClick={() => setFill({ row: r, annex: true })}>
-                  <FilePlus2 className="mr-2 h-4 w-4" /> {RT.addAnnex}
-                </DropdownMenuItem>
-              )}
-              {!annex && (r.status === 'signed' || r.status === 'to_sign') && r.shown !== 'ended' && (
-                <DropdownMenuItem onClick={() => setConfirm({ row: r, action: 'terminate' })}>
-                  <XCircle className="mr-2 h-4 w-4" /> {RT.terminate}
-                </DropdownMenuItem>
-              )}
-              {r.status === 'draft' && (
-                <>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem className="text-red-600" onClick={() => remove(r)}>
-                    <Trash2 className="mr-2 h-4 w-4" /> {RT.deleteDraft}
-                  </DropdownMenuItem>
-                </>
-              )}
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </div>
-      </TableCell>
-    </TableRow>
+                )}
+                {r.status === 'draft' && (
+                  <>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem className="text-red-600" onClick={() => remove(r)}>
+                      <Trash2 className="mr-2 h-4 w-4" /> {RT.deleteDraft}
+                    </DropdownMenuItem>
+                  </>
+                )}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
+        </TableCell>
+      </TableRow>
     )
   }
 
@@ -363,14 +451,26 @@ export function ContractRegister({ companyId, reloadKey, onChanged }: { companyI
             {RT.filterAll} ({rows.length})
           </Button>
           {SHOWN_STATUSES.map(s => (
-            <Button key={s} size="sm" variant={filter === s ? 'default' : 'outline'} onClick={() => setFilter(s)} disabled={!counts[s]}>
+            <Button
+              key={s}
+              size="sm"
+              variant={filter === s ? 'default' : 'outline'}
+              onClick={() => setFilter(s)}
+              disabled={!counts[s]}
+            >
               {RT.status[s]} ({counts[s]})
             </Button>
           ))}
         </div>
       </CardHeader>
       <CardContent>
-        <input ref={fileInput} type="file" accept=".pdf,.jpg,.jpeg,.png,.webp" className="hidden" onChange={e => onScan(e.target.files?.[0])} />
+        <input
+          ref={fileInput}
+          type="file"
+          accept=".pdf,.jpg,.jpeg,.png,.webp"
+          className="hidden"
+          onChange={e => onScan(e.target.files?.[0])}
+        />
         {loading ? (
           <Loader2 className="h-5 w-5 animate-spin" />
         ) : !rows.length ? (
@@ -431,8 +531,18 @@ export function ContractRegister({ companyId, reloadKey, onChanged }: { companyI
   )
 }
 
-function ConfirmDialog({ action, row, onClose, onConfirm }: { action: 'approve' | 'sign' | 'terminate'; row: Row; onClose: () => void; onConfirm: (date: string) => void }) {
-  const [date, setDate] = useState(new Date().toISOString().slice(0, 10))
+function ConfirmDialog({
+  action,
+  row,
+  onClose,
+  onConfirm,
+}: {
+  action: 'approve' | 'sign' | 'terminate'
+  row: Row
+  onClose: () => void
+  onConfirm: (date: string) => void
+}) {
+  const [date, setDate] = useState(todayInCountry())
   const title = action === 'approve' ? RT.approve : action === 'sign' ? RT.markSigned : RT.terminate
   return (
     <Dialog open onOpenChange={o => !o && onClose()}>
@@ -457,7 +567,7 @@ function ConfirmDialog({ action, row, onClose, onConfirm }: { action: 'approve' 
         {action === 'terminate' && (
           <div className="space-y-1.5">
             <Label>{RT.terminateDate}</Label>
-            <Input type="date" value={date} onChange={e => setDate(e.target.value)} />
+            <Input aria-label={RT.terminateDate} type="date" value={date} onChange={e => setDate(e.target.value)} />
           </div>
         )}
         <DialogFooter className="gap-2">
@@ -474,7 +584,21 @@ function ConfirmDialog({ action, row, onClose, onConfirm }: { action: 'approve' 
 }
 
 /** Uzupełnienie projektu albo nowy aneks (tylko zmieniane pola). */
-function FillDialog({ companyId, row, rows, annex, onClose, onSaved }: { companyId: string; row: Row; rows: Row[]; annex: boolean; onClose: () => void; onSaved: () => void }) {
+function FillDialog({
+  companyId,
+  row,
+  rows,
+  annex,
+  onClose,
+  onSaved,
+}: {
+  companyId: string
+  row: Row
+  rows: Row[]
+  annex: boolean
+  onClose: () => void
+  onSaved: () => void
+}) {
   const fields = FILL_FIELDS[annex || row.doc_type === 'annex' ? 'annex' : 'contract'][row.kind]
   const p = annex ? ({} as ContractParams) : row.params
   const [v, setV] = useState<Record<string, string>>(() =>
@@ -493,7 +617,10 @@ function FillDialog({ companyId, row, rows, annex, onClose, onSaved }: { company
     setIndefinite(k === 'indefinite')
   }
   const trialLong = withKind && kind === 'trial' && !!v.start && !!v.end && trialTooLong(v.start, v.end)
-  const usage = withKind && (kind === 'fixed' || (kind === 'trial' && KT.limit.countTrial)) && v.start && v.end ? fixedTermUsage(rows, { ...row, start_date: v.start, end_date: v.end, terminated_at: null, kind }) : null
+  const usage =
+    withKind && (kind === 'fixed' || (kind === 'trial' && KT.limit.countTrial)) && v.start && v.end
+      ? fixedTermUsage(rows, { ...row, start_date: v.start, end_date: v.end, terminated_at: null, kind })
+      : null
   const over = usage && (usage.overCount || usage.overMonths)
 
   const num = (s: string) => {
@@ -524,10 +651,16 @@ function FillDialog({ companyId, row, rows, annex, onClose, onSaved }: { company
     try {
       if (annex) {
         if (!effective) throw new Error(RT.errors.annexEmpty)
-        await api('/api/hr/contracts/register', { method: 'POST', body: JSON.stringify({ company_id: companyId, action: 'annex', contract_id: row.id, params }) })
+        await api('/api/hr/contracts/register', {
+          method: 'POST',
+          body: JSON.stringify({ company_id: companyId, action: 'annex', contract_id: row.id, params }),
+        })
         toast.success(RT.annexCreated)
       } else {
-        await api(`/api/hr/contracts/register/${row.id}`, { method: 'PATCH', body: JSON.stringify({ company_id: companyId, action: 'fill', params }) })
+        await api(`/api/hr/contracts/register/${row.id}`, {
+          method: 'PATCH',
+          body: JSON.stringify({ company_id: companyId, action: 'fill', params }),
+        })
         toast.success(RT.filled)
       }
       onSaved()
@@ -549,14 +682,16 @@ function FillDialog({ companyId, row, rows, annex, onClose, onSaved }: { company
           </DialogDescription>
         </DialogHeader>
         {!annex && row.missing?.length > 0 && (
-          <p className="text-sm text-amber-700 dark:text-amber-400">{RT.errors.stillMissing(row.missing.map(m => RT.fields[m] ?? m).join(', '))}</p>
+          <p className="text-sm text-amber-700 dark:text-amber-400">
+            {RT.errors.stillMissing(row.missing.map(m => RT.fields[m] ?? m).join(', '))}
+          </p>
         )}
         <div className="grid gap-3 sm:grid-cols-2">
           {withKind && (
             <div className="space-y-1.5 sm:col-span-2">
               <Label>{KT.kindLabel}</Label>
               <Select value={kind} onValueChange={x => pickKind(x as EmploymentKind)}>
-                <SelectTrigger>
+                <SelectTrigger aria-label={KT.kindLabel}>
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -567,31 +702,54 @@ function FillDialog({ companyId, row, rows, annex, onClose, onSaved }: { company
                   ))}
                 </SelectContent>
               </Select>
-              <p className="text-xs text-muted-foreground">{kind === 'trial' ? KT.trialHint : kind === 'fixed' ? KT.fixedHint : KT.indefiniteHint}</p>
+              <p className="text-xs text-muted-foreground">
+                {kind === 'trial' ? KT.trialHint : kind === 'fixed' ? KT.fixedHint : KT.indefiniteHint}
+              </p>
               {trialLong && <p className="text-xs text-red-700 dark:text-red-400">{KT.trialTooLong}</p>}
-              {usage && <p className={`text-xs ${over ? 'text-red-700 dark:text-red-400' : 'text-muted-foreground'}`}>{over ? KT.overLimit(usage) : KT.usage(usage)}</p>}
+              {usage && (
+                <p className={`text-xs ${over ? 'text-red-700 dark:text-red-400' : 'text-muted-foreground'}`}>
+                  {over ? KT.overLimit(usage) : KT.usage(usage)}
+                </p>
+              )}
             </div>
           )}
           {isAnnexForm && (
             <div className="space-y-1.5">
               <Label>{RT.annexEffective}</Label>
-              <Input type="date" value={effective} onChange={e => setEffective(e.target.value)} />
+              <Input
+                aria-label={RT.annexEffective}
+                type="date"
+                value={effective}
+                onChange={e => setEffective(e.target.value)}
+              />
             </div>
           )}
           {fields
             .filter(k => !(isAnnexForm && isDate(k)))
             .map(k => (
-              <div key={k} className={k === 'workplace' || k === 'address' ? 'space-y-1.5 sm:col-span-2' : 'space-y-1.5'}>
+              <div
+                key={k}
+                className={k === 'workplace' || k === 'address' ? 'space-y-1.5 sm:col-span-2' : 'space-y-1.5'}
+              >
                 <Label>{RT.labels[k]}</Label>
                 {k === 'end' ? (
-                  <Input type="date" value={v.end} disabled={indefinite} onChange={e => setV(x => ({ ...x, end: e.target.value }))} />
+                  <Input
+                    type="date"
+                    value={v.end}
+                    disabled={indefinite}
+                    onChange={e => setV(x => ({ ...x, end: e.target.value }))}
+                  />
                 ) : (
                   <Input
                     type={isDate(k) ? 'date' : 'text'}
                     inputMode={isMoney(k) ? 'decimal' : undefined}
                     value={v[k]}
                     onChange={e => setV(x => ({ ...x, [k]: e.target.value }))}
-                    placeholder={isMoney(k) && Number((row.params as Record<string, unknown>)[k]) > 0 ? money(Number((row.params as Record<string, unknown>)[k])) : undefined}
+                    placeholder={
+                      isMoney(k) && Number((row.params as Record<string, unknown>)[k]) > 0
+                        ? money(Number((row.params as Record<string, unknown>)[k]))
+                        : undefined
+                    }
                   />
                 )}
               </div>
@@ -599,7 +757,13 @@ function FillDialog({ companyId, row, rows, annex, onClose, onSaved }: { company
           {isAnnexForm && (
             <div className="space-y-1.5">
               <Label>{RT.annexEnd}</Label>
-              <Input type="date" value={end} disabled={indefinite} onChange={e => setEnd(e.target.value)} />
+              <Input
+                aria-label={RT.annexEnd}
+                type="date"
+                value={end}
+                disabled={indefinite}
+                onChange={e => setEnd(e.target.value)}
+              />
             </div>
           )}
           {!withKind && (

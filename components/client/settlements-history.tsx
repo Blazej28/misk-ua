@@ -1,5 +1,7 @@
 'use client'
 
+import { APP_LOCALE, HOME_CURRENCY } from '@/lib/country'
+import { scrollPageToTop } from '@/lib/page-scroll'
 import { useEffect, useState } from 'react'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
@@ -21,16 +23,19 @@ type Row = {
   sales_count: number
   purchases_count: number
 }
-
 const COLUMN = { vat: 'ПДВ', pit: 'Податок і ВЗ', cit: 'Прибуток', zus: 'ЄСВ' } as const
 
-const pln = (v: number) => new Intl.NumberFormat('pl-PL', { style: 'currency', currency: 'UAH' }).format(v || 0)
+const pln = (v: number) => new Intl.NumberFormat('uk-UA', { style: 'currency', currency: 'UAH' }).format(v || 0)
 
 function StatusBadge({ row }: { row: Row }) {
   if (row.taxes_overdue) return <Badge className="border-0 bg-red-100 text-red-700">Podatki po terminie</Badge>
   if (row.taxes_paid) return <Badge className="border-0 bg-emerald-100 text-emerald-700">Opłacone</Badge>
   if (row.month_status) {
-    return <Badge className="border-0 bg-sky-100 text-sky-700">{JDG_MONTH_STATUS_LABELS[row.month_status] ?? row.month_status}</Badge>
+    return (
+      <Badge className="border-0 bg-sky-100 text-sky-700">
+        {JDG_MONTH_STATUS_LABELS[row.month_status] ?? row.month_status}
+      </Badge>
+    )
   }
   return <Badge variant="outline">Brak danych</Badge>
 }
@@ -70,7 +75,7 @@ export function SettlementsHistory({
   const history = rows?.filter(r => r.month_status || r.taxes_count || r.sales_count || r.purchases_count) ?? []
 
   return (
-    <Card id="rozliczenia" className="scroll-mt-24">
+    <Card>
       <CardHeader>
         <CardTitle className="flex items-center gap-2 text-lg">
           <History className="h-5 w-5 text-primary" />
@@ -80,7 +85,9 @@ export function SettlementsHistory({
       </CardHeader>
       <CardContent className="space-y-2">
         {error && (
-          <div className="rounded-xl border border-destructive/40 bg-destructive/5 p-4 text-sm text-destructive">{error}</div>
+          <div className="rounded-xl border border-destructive/40 bg-destructive/5 p-4 text-sm text-destructive">
+            {error}
+          </div>
         )}
         {!rows && !error && (
           <div className="flex items-center gap-2 text-muted-foreground">
@@ -101,7 +108,7 @@ export function SettlementsHistory({
               type="button"
               onClick={() => {
                 onSelectMonth(r.month)
-                window.scrollTo({ top: 0, behavior: 'smooth' })
+                scrollPageToTop()
               }}
               className={`flex w-full flex-col justify-between gap-3 rounded-xl border p-4 text-left transition-colors hover:bg-muted/50 md:flex-row md:items-center ${
                 selected ? 'border-primary/40 bg-primary/[0.04]' : ''

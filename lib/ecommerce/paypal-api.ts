@@ -11,12 +11,16 @@ const base = (sandbox: boolean) => (sandbox ? 'https://api-m.sandbox.paypal.com'
 async function token(clientId: string, secret: string, sandbox: boolean): Promise<string> {
   const res = await fetch(`${base(sandbox)}/v1/oauth2/token`, {
     method: 'POST',
-    headers: { Authorization: `Basic ${Buffer.from(`${clientId}:${secret}`).toString('base64')}`, 'Content-Type': 'application/x-www-form-urlencoded' },
+    headers: {
+      Authorization: `Basic ${Buffer.from(`${clientId}:${secret}`).toString('base64')}`,
+      'Content-Type': 'application/x-www-form-urlencoded',
+    },
     body: 'grant_type=client_credentials',
     signal: AbortSignal.timeout(30_000),
   })
   const json = (await res.json().catch(() => ({}))) as Record<string, unknown>
-  if (!res.ok || typeof json.access_token !== 'string') throw new Error('PayPal відхилив дані застосунку (перевірте Client ID і Secret, застосунок «Live»)')
+  if (!res.ok || typeof json.access_token !== 'string')
+    throw new Error('PayPal відхилив дані застосунку (перевірте Client ID і Secret, застосунок «Live»)')
   return json.access_token
 }
 
@@ -63,10 +67,16 @@ export function mapPaypalTx(t: J): SettlementOpInput | null {
   }
 }
 
-export async function fetchPaypalOps(clientId: string, secret: string, from: Date, to: Date, sandbox = false): Promise<SettlementOpInput[]> {
+export async function fetchPaypalOps(
+  clientId: string,
+  secret: string,
+  from: Date,
+  to: Date,
+  sandbox = false,
+): Promise<SettlementOpInput[]> {
   const tok = await token(clientId, secret, sandbox)
   const out: SettlementOpInput[] = []
-  for (let start = new Date(from); start < to; ) {
+  for (let start = new Date(from); start < to;) {
     const end = new Date(Math.min(start.getTime() + 30 * 86_400_000, to.getTime()))
     for (let page = 1; page <= 50; page++) {
       const u = new URL(`${base(sandbox)}/v1/reporting/transactions`)

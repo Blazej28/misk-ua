@@ -11,6 +11,7 @@
  */
 import { calcCosting, cleanItemCosting, cleanOfferCosting, DEFAULT_COSTING } from './costing'
 import type { OfferItem } from './offers'
+import { todayInCountry } from '@/lib/today'
 
 export const BUDGET_SOURCES = ['category', 'scope', 'expenses', 'journal', 'labor', 'manual'] as const
 export type BudgetSource = (typeof BUDGET_SOURCES)[number]
@@ -107,7 +108,7 @@ export function computeBudget(
   lines: BudgetLine[],
   entries: CostEntry[],
   laborEstimate = 0,
-  today = new Date().toISOString().slice(0, 10),
+  today = todayInCountry(),
   assignments: Map<string, string> = new Map(),
 ): BudgetResult {
   const ordered = sortLines(lines)
@@ -131,13 +132,13 @@ export function computeBudget(
     const pinSum = pin.reduce((s, e) => s + e.net, 0)
     const actual = r2(
       pinSum +
-      (l.source === 'manual'
-        ? Number(l.actual_manual) || 0
-        : l.source === 'labor'
-          ? l.id === firstLabor
-            ? laborEstimate
-            : 0
-          : (byLine.get(l.id) ?? []).reduce((s, e) => s + e.net, 0)),
+        (l.source === 'manual'
+          ? Number(l.actual_manual) || 0
+          : l.source === 'labor'
+            ? l.id === firstLabor
+              ? laborEstimate
+              : 0
+            : (byLine.get(l.id) ?? []).reduce((s, e) => s + e.net, 0)),
     )
     const planned = r2(Number(l.planned_amount) || 0)
     return {
@@ -182,8 +183,13 @@ export const addDays = (d: string, n: number) => fromMs(toMs(d) + n * DAY)
 export const daysBetween = (a: string, b: string) => Math.round((toMs(b) - toMs(a)) / DAY)
 
 /** Zakres dat harmonogramu: od najwcześniejszego startu do najpóźniejszego końca (z datami projektu). */
-export function scheduleRange(lines: Pick<BudgetLine, 'start_date' | 'end_date'>[], project?: { start_date?: string | null; end_date?: string | null }) {
-  const ds = [...lines.flatMap(l => [l.start_date, l.end_date]), project?.start_date, project?.end_date].filter((d): d is string => !!d && /^\d{4}-\d{2}-\d{2}$/.test(d)).sort()
+export function scheduleRange(
+  lines: Pick<BudgetLine, 'start_date' | 'end_date'>[],
+  project?: { start_date?: string | null; end_date?: string | null },
+) {
+  const ds = [...lines.flatMap(l => [l.start_date, l.end_date]), project?.start_date, project?.end_date]
+    .filter((d): d is string => !!d && /^\d{4}-\d{2}-\d{2}$/.test(d))
+    .sort()
   if (!ds.length) return null
   return { from: ds[0], to: ds[ds.length - 1] }
 }
@@ -196,7 +202,7 @@ export function sCurve(
   rows: Pick<BudgetRow, 'planned_amount' | 'start_date' | 'end_date'>[],
   entries: Pick<CostEntry, 'net' | 'date'>[],
   project: { start_date?: string | null; end_date?: string | null },
-  today = new Date().toISOString().slice(0, 10),
+  today = todayInCountry(),
 ) {
   const entryDates = entries.map(e => e.date).filter((d): d is string => !!d)
   const range = scheduleRange([...rows, ...entryDates.map(d => ({ start_date: d, end_date: d }))], project)
@@ -222,10 +228,17 @@ export function sCurve(
 }
 
 /** Plik kalendarza (.ics) z etapami projektu (wydarzenia całodniowe od startu do końca). */
-export function budgetIcs(projectName: string, lines: Pick<BudgetLine, 'id' | 'name' | 'start_date' | 'end_date' | 'responsible' | 'notes'>[], stamp = new Date()) {
+export function budgetIcs(
+  projectName: string,
+  lines: Pick<BudgetLine, 'id' | 'name' | 'start_date' | 'end_date' | 'responsible' | 'notes'>[],
+  stamp = new Date(),
+) {
   const esc = (t: string) => t.replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n')
   const ymd = (d: string) => d.replace(/-/g, '')
-  const dtstamp = stamp.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '')
+  const dtstamp = stamp
+    .toISOString()
+    .replace(/[-:]/g, '')
+    .replace(/\.\d{3}/, '')
   const ev = lines
     .filter(l => l.start_date || l.end_date)
     .map(l => {
@@ -238,21 +251,29 @@ export function budgetIcs(projectName: string, lines: Pick<BudgetLine, 'id' | 'n
         `DTSTART;VALUE=DATE:${ymd(start)}`,
         `DTEND;VALUE=DATE:${ymd(addDays(end, 1))}`,
         `SUMMARY:${esc(`${projectName}: ${l.name}`)}`,
-        ...(l.responsible || l.notes ? [`DESCRIPTION:${esc([l.responsible, l.notes].filter(Boolean).join(' – '))}`] : []),
+        ...(l.responsible || l.notes
+          ? [`DESCRIPTION:${esc([l.responsible, l.notes].filter(Boolean).join(' – '))}`]
+          : []),
         'END:VEVENT',
       ].join('\r\n')
     })
-  return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//MiSK//Budzet projektu//PL', 'CALSCALE:GREGORIAN', ...ev, 'END:VCALENDAR'].join('\r\n') + '\r\n'
+  return (
+    [
+      'BEGIN:VCALENDAR',
+      'VERSION:2.0',
+      'PRODID:-//MiSK//Budzet projektu//PL',
+      'CALSCALE:GREGORIAN',
+      ...ev,
+      'END:VCALENDAR',
+    ].join('\r\n') + '\r\n'
+  )
 }
 
 /**
  * Pozycje do skopiowania z innego budżetu: plan × procent, daty przesunięte tak, by najwcześniejszy
  * start wypadł w startDate (gdy podany). Wykonanie i zaawansowanie zaczynają się od zera.
  */
-export function copyLines(
-  src: BudgetLine[],
-  opts: { scalePct?: number; startDate?: string | null } = {},
-) {
+export function copyLines(src: BudgetLine[], opts: { scalePct?: number; startDate?: string | null } = {}) {
   const k = (opts.scalePct ?? 100) / 100
   const first = scheduleRange(src)?.from ?? null
   const shift = opts.startDate && first ? daysBetween(first, opts.startDate) : 0
@@ -294,7 +315,9 @@ export function amountOrNull(v: unknown): number | null {
 export function cleanBudgetLine(body: Record<string, unknown>) {
   const name = textOrNull(body.name, 200)
   if (!name) return null
-  const source: BudgetSource = (BUDGET_SOURCES as readonly string[]).includes(String(body.source)) ? (body.source as BudgetSource) : 'manual'
+  const source: BudgetSource = (BUDGET_SOURCES as readonly string[]).includes(String(body.source))
+    ? (body.source as BudgetSource)
+    : 'manual'
   const planned = amountOrNull(body.planned_amount)
   const qty = amountOrNull(body.quantity)
   return {
@@ -315,10 +338,16 @@ const dateOrNull = (v: unknown) => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}
 
 /** Termin, zaawansowanie i osoba (migracja 253); tylko pola wysłane w żądaniu. */
 export function scheduleFields(body: Record<string, unknown>) {
-  const out: { start_date?: string | null; end_date?: string | null; progress_pct?: number; responsible?: string | null } = {}
+  const out: {
+    start_date?: string | null
+    end_date?: string | null
+    progress_pct?: number
+    responsible?: string | null
+  } = {}
   if ('start_date' in body) out.start_date = dateOrNull(body.start_date)
   if ('end_date' in body) out.end_date = dateOrNull(body.end_date)
-  if (out.start_date && out.end_date && out.end_date < out.start_date) [out.start_date, out.end_date] = [out.end_date, out.start_date]
+  if (out.start_date && out.end_date && out.end_date < out.start_date)
+    [out.start_date, out.end_date] = [out.end_date, out.start_date]
   if ('progress_pct' in body) {
     const p = amountOrNull(body.progress_pct)
     out.progress_pct = p === null ? 0 : Math.min(100, Math.max(0, p))

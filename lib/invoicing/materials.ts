@@ -73,7 +73,10 @@ export function materialUnitPrice(m: Pick<CostingMaterial, 'package_qty' | 'pric
 }
 
 /** Koszt składnika zestawu na j.m. pracy. */
-export function kitItemCost(it: Pick<CostingKitItem, 'consumption' | 'reserve_pct'>, m: Pick<CostingMaterial, 'package_qty' | 'price_net'> | undefined): number {
+export function kitItemCost(
+  it: Pick<CostingKitItem, 'consumption' | 'reserve_pct'>,
+  m: Pick<CostingMaterial, 'package_qty' | 'price_net'> | undefined,
+): number {
   if (!m) return 0
   return materialUnitPrice(m) * Number(it.consumption) * (1 + Number(it.reserve_pct) / 100)
 }
@@ -89,7 +92,10 @@ export interface KitCost {
   missing: number
 }
 
-export function kitCost(kit: Pick<CostingKit, 'items'>, materials: Map<string, CostingMaterial> | CostingMaterial[]): KitCost {
+export function kitCost(
+  kit: Pick<CostingKit, 'items'>,
+  materials: Map<string, CostingMaterial> | CostingMaterial[],
+): KitCost {
   const map = Array.isArray(materials) ? new Map(materials.map(m => [m.id, m])) : materials
   let aux = 0
   let base = 0
@@ -112,7 +118,8 @@ const n = (v: unknown): number => {
   return Number(v.replace(/\s/g, '').replace(',', '.'))
 }
 const str = (v: unknown, max = 300) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null)
-const src = (v: unknown): MaterialSource => (v === 'kalkulator' || v === 'producent' || v === 'ai' || v === 'faktura' ? v : 'user')
+const src = (v: unknown): MaterialSource =>
+  v === 'kalkulator' || v === 'producent' || v === 'ai' || v === 'faktura' ? v : 'user'
 
 /** Walidacja materiału z żądania. */
 export function cleanMaterial(body: Record<string, unknown>): { row: Record<string, unknown> } | { error: string } {
@@ -138,7 +145,10 @@ export function cleanMaterial(body: Record<string, unknown>): { row: Record<stri
 }
 
 /** Walidacja zestawu i jego składników z żądania. */
-export function cleanKit(body: Record<string, unknown>, materialIds: Set<string>): { row: Record<string, unknown>; items: CostingKitItem[] } | { error: string } {
+export function cleanKit(
+  body: Record<string, unknown>,
+  materialIds: Set<string>,
+): { row: Record<string, unknown>; items: CostingKitItem[] } | { error: string } {
   const name = str(body.name)
   if (!name) return { error: 'Podaj nazwę zestawu' }
   const items: CostingKitItem[] = []
@@ -166,8 +176,20 @@ export function cleanKit(body: Record<string, unknown>, materialIds: Set<string>
       unit: str(body.unit, 20) ?? 'm²',
       category: str(body.category, 100),
       note: str(body.note, 1000),
-      source_url: str(body.source_url, 500),
+      // Tylko adresy http(s): link „Źródło” nie może być javascript: ani data:
+      source_url: httpUrl(str(body.source_url, 500)),
     },
     items,
+  }
+}
+
+/** Adres http(s) albo null (inne schematy, np. javascript:, odrzucamy). */
+function httpUrl(v: string | null | undefined): string | null {
+  if (!v) return null
+  try {
+    const u = new URL(v)
+    return u.protocol === 'https:' || u.protocol === 'http:' ? u.toString() : null
+  } catch {
+    return null
   }
 }

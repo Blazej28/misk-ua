@@ -1,25 +1,16 @@
 'use client'
 
+import { APP_LOCALE } from '@/lib/country'
 import { useState } from 'react'
-import {
-  Sheet,
-  SheetContent,
-  SheetHeader,
-  SheetTitle,
-} from '@/components/ui/sheet'
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Badge } from '@/components/ui/badge'
 import { Copy, Download, Loader2 } from 'lucide-react'
 import { KsefImportedInvoice } from '@/lib/types'
 import { toast } from 'sonner'
+import { currencyLabel, isForeignCurrency, plnNote } from '@/lib/ksef/fx-display'
 
 interface InvoiceDetailPanelProps {
   invoice: KsefImportedInvoice | null
@@ -28,12 +19,7 @@ interface InvoiceDetailPanelProps {
   onUpdate: (id: string, updates: Partial<KsefImportedInvoice>) => Promise<void>
 }
 
-export function InvoiceDetailPanel({
-  invoice,
-  open,
-  onOpenChange,
-  onUpdate,
-}: InvoiceDetailPanelProps) {
+export function InvoiceDetailPanel({ invoice, open, onOpenChange, onUpdate }: InvoiceDetailPanelProps) {
   const [notes, setNotes] = useState(invoice?.notes || '')
   const [status, setStatus] = useState(invoice?.status || 'imported')
   const [saving, setSaving] = useState(false)
@@ -82,7 +68,7 @@ export function InvoiceDetailPanel({
   }
 
   const formatCurrency = (amount: number) => {
-    return Number(amount ?? 0).toLocaleString('pl-PL', {
+    return Number(amount ?? 0).toLocaleString(APP_LOCALE, {
       minimumFractionDigits: 2,
       maximumFractionDigits: 2,
     })
@@ -90,7 +76,7 @@ export function InvoiceDetailPanel({
 
   const formatDate = (date: string | undefined) => {
     if (!date) return '-'
-    return new Date(date).toLocaleDateString('pl-PL')
+    return new Date(date).toLocaleDateString(APP_LOCALE)
   }
 
   if (!invoice) return null
@@ -101,18 +87,11 @@ export function InvoiceDetailPanel({
         <SheetHeader>
           <SheetTitle className="flex items-center gap-2">
             <span>{invoice.invoice_number}</span>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={handleCopyKsefNumber}
-              title="Skopiuj numer KSeF"
-            >
+            <Button variant="ghost" size="sm" onClick={handleCopyKsefNumber} title="Skopiuj numer KSeF">
               <Copy className="h-4 w-4" />
             </Button>
           </SheetTitle>
-          <p className="text-sm text-muted-foreground">
-            KSeF: {invoice.ksef_number}
-          </p>
+          <p className="text-sm text-muted-foreground">KSeF: {invoice.ksef_number}</p>
         </SheetHeader>
 
         <div className="space-y-6 py-6">
@@ -123,20 +102,21 @@ export function InvoiceDetailPanel({
               <div className="rounded-lg border border-border p-3">
                 <p className="text-xs text-muted-foreground">Netto</p>
                 <p className="text-lg font-semibold">
-                  {formatCurrency(invoice.net_amount)} zł
+                  {formatCurrency(invoice.net_amount)} {currencyLabel(invoice.currency)}
                 </p>
               </div>
               <div className="rounded-lg border border-border p-3">
                 <p className="text-xs text-muted-foreground">VAT</p>
                 <p className="text-lg font-semibold">
-                  {formatCurrency(invoice.vat_amount)} zł
+                  {formatCurrency(invoice.vat_amount)} {currencyLabel(invoice.currency)}
                 </p>
               </div>
               <div className="rounded-lg border border-amber-200 bg-amber-50 p-3">
                 <p className="text-xs text-muted-foreground">Razem</p>
                 <p className="text-lg font-bold">
-                  {formatCurrency(invoice.gross_amount)} zł
+                  {formatCurrency(invoice.gross_amount)} {currencyLabel(invoice.currency)}
                 </p>
+                {isForeignCurrency(invoice) && <p className="text-xs text-muted-foreground">{plnNote(invoice)}</p>}
               </div>
             </div>
           </div>
@@ -213,7 +193,7 @@ export function InvoiceDetailPanel({
             <Textarea
               placeholder="Dodaj notatki do tej faktury..."
               value={notes}
-              onChange={(e) => setNotes(e.target.value)}
+              onChange={e => setNotes(e.target.value)}
               className="min-h-24 resize-none"
             />
             <Button

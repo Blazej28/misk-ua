@@ -1,3 +1,4 @@
+import { apiError } from '@/lib/http/api-errors'
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { dbError, guardCompany } from '@/lib/invoicing/api-guard'
@@ -13,13 +14,18 @@ export const dynamic = 'force-dynamic'
  */
 export async function POST(request: NextRequest, { params }: { params: Promise<{ reqId: string }> }) {
   const { reqId } = await params
-  if (!/^[0-9a-f-]{36}$/i.test(reqId)) return NextResponse.json({ error: 'Nie znaleziono prośby' }, { status: 404 })
+  if (!/^[0-9a-f-]{36}$/i.test(reqId)) return apiError(404, 'request_not_found')
   const supabase = createServiceRoleClient()
-  const { data: req } = await supabase.from('protocol_project_requests').select('id, company_id, writer_id, project_name, status').eq('id', reqId).maybeSingle()
-  if (!req) return NextResponse.json({ error: 'Nie znaleziono prośby' }, { status: 404 })
-  const g = await guardCompany(req.company_id as string, 'invoices', undefined, 'site_protocols')
+  const { data: req } = await supabase
+    .from('protocol_project_requests')
+    .select('id, company_id, writer_id, project_name, status')
+    .eq('id', reqId)
+    .maybeSingle()
+  if (!req) return apiError(404, 'request_not_found')
+  const g = await guardCompany(req.company_id as string, 'invoices', undefined, 'site_protocols', true)
   if (g.error) return g.error
-  if (req.status !== 'pending') return NextResponse.json({ error: 'Ta prośba została już rozpatrzona' }, { status: 409 })
+  if (req.status !== 'pending')
+    return NextResponse.json({ error: 'Ta prośba została już rozpatrzona' }, { status: 409 })
   const body = (await request.json().catch(() => ({}))) as Record<string, unknown>
   const now = new Date().toISOString()
 
@@ -34,8 +40,13 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   }
   if (body.decision !== 'approve') return NextResponse.json({ error: 'Nieznana decyzja' }, { status: 400 })
 
-  const { data: writer } = await supabase.from('protocol_writers').select('id, company_id, status, defaults').eq('id', req.writer_id).maybeSingle()
-  if (!writer || writer.status === 'revoked' || writer.company_id !== req.company_id) return NextResponse.json({ error: 'Ten protokolant nie ma już dostępu' }, { status: 409 })
+  const { data: writer } = await supabase
+    .from('protocol_writers')
+    .select('id, company_id, status, defaults')
+    .eq('id', req.writer_id)
+    .maybeSingle()
+  if (!writer || writer.status === 'revoked' || writer.company_id !== req.company_id)
+    return NextResponse.json({ error: 'Ten protokolant nie ma już dostępu' }, { status: 409 })
 
   let projectId: string | null = null
   if (body.create === true) {
@@ -44,7 +55,12 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       .from('projects')
       .insert({
         company_id: req.company_id,
-        ...projectFields({ name: req.project_name, buyer_name: d.client_name, buyer_nip: d.client_nip, contract_number: d.contract_number }),
+        ...projectFields({
+          name: req.project_name,
+          buyer_name: d.client_name,
+          buyer_nip: d.client_nip,
+          contract_number: d.contract_number,
+        }),
         created_by: g.user.id,
       })
       .select('id')
@@ -52,8 +68,13 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     if (error || !created) return dbError(error?.message ?? 'Nie udało się założyć projektu')
     projectId = created.id as string
   } else if (typeof body.project_id === 'string' && /^[0-9a-f-]{36}$/i.test(body.project_id)) {
-    const { data: p } = await supabase.from('projects').select('id').eq('id', body.project_id).eq('company_id', req.company_id).maybeSingle()
-    if (!p) return NextResponse.json({ error: 'Nie znaleziono projektu' }, { status: 404 })
+    const { data: p } = await supabase
+      .from('projects')
+      .select('id')
+      .eq('id', body.project_id)
+      .eq('company_id', req.company_id)
+      .maybeSingle()
+    if (!p) return apiError(404, 'project_not_found')
     projectId = p.id as string
   } else {
     return NextResponse.json({ error: 'Wybierz projekt albo załóż nowy' }, { status: 400 })
@@ -61,7 +82,10 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
 
   const { error: e1 } = await supabase
     .from('protocol_writer_projects')
-    .upsert({ writer_id: writer.id, project_id: projectId, company_id: req.company_id, created_by: g.user.id }, { onConflict: 'writer_id,project_id', ignoreDuplicates: true })
+    .upsert(
+      { writer_id: writer.id, project_id: projectId, company_id: req.company_id, created_by: g.user.id },
+      { onConflict: 'writer_id,project_id', ignoreDuplicates: true },
+    )
   if (e1) return dbError(e1.message)
   const { error: e2 } = await supabase
     .from('protocol_project_requests')

@@ -1,15 +1,25 @@
 import { generateText } from '@/lib/ai/private'
+import { assertAiBudget } from '@/lib/ai/budget'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { recordAiTokens } from '@/lib/billing/usage'
-import { buildDepartmentPrompt, parseDepartmentAnswer, sortDepartments, type ProductDepartment } from './product-departments'
+import {
+  buildDepartmentPrompt,
+  parseDepartmentAnswer,
+  sortDepartments,
+  type ProductDepartment,
+} from './product-departments'
+import { AI_MODELS } from '@/lib/ai/models'
 
-const MODEL = process.env.CATEGORY_AI_MODEL || process.env.DOCUMENT_AI_MODEL || 'anthropic/claude-haiku-5.5'
+const MODEL = process.env.CATEGORY_AI_MODEL || process.env.DOCUMENT_AI_MODEL || AI_MODELS.fast
 const BATCH = 40
 
 /** Działy firmy (pusta lista, gdy firma ich nie ma albo baza jest przed migracją 093). */
 export async function loadDepartments(companyId: string): Promise<ProductDepartment[]> {
   const supabase = createServiceRoleClient()
-  const { data, error } = await supabase.from('product_departments').select('id, name, sort, is_fallback').eq('company_id', companyId)
+  const { data, error } = await supabase
+    .from('product_departments')
+    .select('id, name, sort, is_fallback')
+    .eq('company_id', companyId)
   if (error) return []
   return sortDepartments((data ?? []) as ProductDepartment[])
 }
@@ -55,6 +65,7 @@ export async function classifyProductDepartments(
     }))
     let answer: Map<number, string>
     try {
+      await assertAiBudget(companyId)
       const { text, usage } = await generateText({
         model: MODEL,
         abortSignal: AbortSignal.timeout(45_000),
@@ -78,7 +89,11 @@ export async function classifyProductDepartments(
       const id = name ? byName.get(name) : undefined
       if (!id) continue
       // Tylko gdy dalej bez działu (ktoś mógł w międzyczasie wybrać ręcznie)
-      const { error: upErr } = await supabase.from('invoice_products').update({ department_id: id, department_ai: true }).eq('id', r.id).is('department_id', null)
+      const { error: upErr } = await supabase
+        .from('invoice_products')
+        .update({ department_id: id, department_ai: true })
+        .eq('id', r.id)
+        .is('department_id', null)
       if (!upErr) assigned++
     }
   }

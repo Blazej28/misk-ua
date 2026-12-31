@@ -39,7 +39,9 @@ export function AttendanceSheet({
   const uop = worker.contract_type === 'employment_contract'
   return (
     <section className="a4-sheet text-[10.5px] leading-tight">
-      <h2 className="mb-2 text-center text-[15px] font-bold tracking-wide">LISTA OBECNOŚCI – {monthName.toUpperCase()}</h2>
+      <h2 className="mb-2 text-center text-[15px] font-bold tracking-wide">
+        LISTA OBECNOŚCI – {monthName.toUpperCase()}
+      </h2>
       <table className="mb-2">
         <tbody>
           <tr>
@@ -106,7 +108,9 @@ export function AttendanceSheet({
       </div>
       <p className="mt-2">Oświadczam, że powyższe dane są zgodne ze stanem faktycznym.</p>
       <div className="mt-10 grid grid-cols-2 gap-10 text-center text-[10px] text-neutral-600">
-        <div className="border-t border-dotted border-neutral-500 pt-1">{uop ? 'podpis pracownika' : 'podpis zleceniobiorcy'}</div>
+        <div className="border-t border-dotted border-neutral-500 pt-1">
+          {uop ? 'podpis pracownika' : 'podpis zleceniobiorcy'}
+        </div>
         <div className="border-t border-dotted border-neutral-500 pt-1">podpis osoby zatwierdzającej</div>
       </div>
     </section>
@@ -179,10 +183,13 @@ export function BillSheet({
         <div>{employer}</div>
         <div>{employerAddress}</div>
       </div>
-      <div className="mt-3 font-semibold">{dzielo ? 'Za wykonanie dzieła zgodnie z:' : 'Za wykonane prace zgodnie z:'}</div>
+      <div className="mt-3 font-semibold">
+        {dzielo ? 'Za wykonanie dzieła zgodnie z:' : 'Za wykonane prace zgodnie z:'}
+      </div>
       <div className="pl-6">
         <div>
-          umową numer {worker.contract_number ?? '……………'} ({dzielo ? 'umowa o dzieło' : 'umowa zlecenie, na czas określony'})
+          umową numer {worker.contract_number ?? '……………'} (
+          {dzielo ? 'umowa o dzieło' : 'umowa zlecenie, na czas określony'})
         </div>
         <div>z dnia {contractDate}</div>
       </div>
@@ -190,7 +197,9 @@ export function BillSheet({
         <b>Kwota: {fmtMoney(bill.toPay)}</b> (słownie: {amountToWords(bill.toPay)}) грн
       </div>
       <div className="mt-10 flex justify-end">
-        <div className="w-72 border-t border-dotted border-neutral-500 pt-1 text-center text-[10px] text-neutral-600">(podpis wystawcy)</div>
+        <div className="w-72 border-t border-dotted border-neutral-500 pt-1 text-center text-[10px] text-neutral-600">
+          (podpis wystawcy)
+        </div>
       </div>
 
       <div className="mt-6 font-semibold">Obliczenia dla celów podatkowych:</div>

@@ -1,4 +1,5 @@
 import { SalaryCalculationRequest, SalaryCalculationResult, PayrollSettings } from './types'
+import { round2, roundWhole } from '@/lib/utils'
 
 /**
  * Kalkulator wynagrodzeń (miesięcznie) wg przepisów na 2026 r.
@@ -11,9 +12,11 @@ import { SalaryCalculationRequest, SalaryCalculationResult, PayrollSettings } fr
  *   podstawa i zaliczka zaokrąglone do pełnych złotych,
  * - pracodawca: emerytalna 9,76%, rentowa 6,5%, wypadkowa 1,67%, FP 2,45% (gdy podstawa ≥ minimalne
  *   wynagrodzenie 4806 zł), FGŚP 0,10%; PPK pracodawcy 1,5% doliczane do przychodu pracownika.
- * Umowa zlecenie: składki jak wyżej (chorobowa dobrowolna), koszty 20%, bez kwoty zmniejszającej;
- *   do 200 zł brutto podatek zryczałtowany 12% od przychodu.
- * Umowa o dzieło: koszty 20%, zaliczka 12%; do 200 zł podatek zryczałtowany 12%.
+ * Umowa zlecenie: składki jak wyżej (chorobowa dobrowolna – opcja `sickness`), koszty 20%, kwota zmniejszająca
+ *   300 zł, gdy złożono PIT-2; do 200 zł brutto podatek zryczałtowany 12% od przychodu.
+ * Umowa o dzieło: koszty 20%, zaliczka 12%, kwota zmniejszająca z PIT-2; do 200 zł podatek zryczałtowany 12%.
+ * PIT-2 (opcja `pit2`, domyślnie tak) i ulga dla młodych przy umowie o pracę (`youth_relief`) – tak samo jak
+ * silnik list płac (lib/hr/payroll-engine.ts), żeby kalkulator i lista płac dawały te same kwoty.
  * Student/uczeń do 26 lat na zleceniu: bez składek i bez PIT (ulga dla młodych, limit 85 528 zł rocznie).
  */
 export const PAYROLL_DEFAULTS_2026: Omit<PayrollSettings, 'id' | 'company_id' | 'created_at' | 'updated_at'> = {
@@ -42,18 +45,28 @@ const MONTHLY_TAX_REDUCTION = 300
 const ANNUAL_TAX_REDUCTION = 3600
 const FLAT_TAX_LIMIT = 200
 
-const r2 = (n: number) => Math.round(n * 100) / 100
-const r0 = (n: number) => Math.round(n)
-const pct = (base: number, rate: number) => r2((base * rate) / 100)
+const r0 = roundWhole
+const pct = (base: number, rate: number) => round2((base * rate) / 100)
 
 export function calculateSalary(
-  request: SalaryCalculationRequest & { elevated_costs?: boolean; ppk?: boolean },
-  settings: Partial<PayrollSettings> = {}
+  request: SalaryCalculationRequest & {
+    elevated_costs?: boolean
+    ppk?: boolean
+    /** Złożony PIT-2 (kwota zmniejszająca 300 zł); domyślnie tak. */
+    pit2?: boolean
+    /** Zlecenie: dobrowolna chorobowa; domyślnie tak. */
+    sickness?: boolean
+    /** Umowa o pracę: ulga dla młodych do 26 lat (przychód zwolniony z PIT do limitu rocznego). */
+    youth_relief?: boolean
+  },
+  settings: Partial<PayrollSettings> = {},
 ): SalaryCalculationResult {
   const c = { ...PAYROLL_DEFAULTS_2026, ...settings }
   const breakdown: { description: string; amount: number }[] = []
-  const gross = r2(request.gross_salary + (request.bonuses || 0) + (request.other_earnings || 0))
+  const gross = round2(request.gross_salary + (request.bonuses || 0) + (request.other_earnings || 0))
   const ppkOn = request.ppk !== false
+  const pit2 = request.pit2 !== false
+  const reduction = pit2 ? MONTHLY_TAX_REDUCTION : 0
 
   let zus_employee = 0
   let zus_employer = 0
@@ -63,9 +76,13 @@ export function calculateSalary(
   let costs_amount = 0
 
   const employeeSocial = (base: number, sickness: boolean) =>
-    r2(pct(base, c.zus_pension_employee) + pct(base, c.zus_disability_employee) + (sickness ? pct(base, c.zus_sickness_employee) : 0))
+    round2(
+      pct(base, c.zus_pension_employee) +
+        pct(base, c.zus_disability_employee) +
+        (sickness ? pct(base, c.zus_sickness_employee) : 0),
+    )
   const employerSocial = (base: number) =>
-    r2(
+    round2(
       pct(base, c.zus_pension_employer) +
         pct(base, c.zus_disability_employer) +
         pct(base, c.zus_accident_employer) +
@@ -75,61 +92,100 @@ export function calculateSalary(
 
   if (request.contract_type === 'employment_contract') {
     zus_employee = employeeSocial(gross, true)
-    breakdown.push({ description: 'ZUS pracownik (emerytalna 9,76%, rentowa 1,5%, chorobowa 2,45%)', amount: -zus_employee })
+    breakdown.push({
+      description: 'ZUS pracownik (emerytalna 9,76%, rentowa 1,5%, chorobowa 2,45%)',
+      amount: -zus_employee,
+    })
 
     health_insurance = pct(gross - zus_employee, 9)
-    breakdown.push({ description: 'Składka zdrowotna 9% (od brutto po składkach społecznych)', amount: -health_insurance })
+    breakdown.push({
+      description: 'Składka zdrowotna 9% (od brutto po składkach społecznych)',
+      amount: -health_insurance,
+    })
 
     costs_amount = request.elevated_costs ? MONTHLY_COSTS.elevated : MONTHLY_COSTS.standard
     const ppkEmployer = ppkOn ? pct(gross, c.ppk_employer_rate) : 0
-    const base = Math.max(0, r0(gross + ppkEmployer - zus_employee - costs_amount))
-    pit_tax = Math.max(0, r0(base * c.pit_basic_rate / 100 - MONTHLY_TAX_REDUCTION))
-    breakdown.push({ description: `Zaliczka PIT ${c.pit_basic_rate}% od ${base} zł minus ${MONTHLY_TAX_REDUCTION} zł (koszty ${costs_amount} zł)`, amount: -pit_tax })
+    if (request.youth_relief) {
+      costs_amount = 0
+      breakdown.push({ description: 'Ulga dla młodych (do 26 lat) – przychód zwolniony z PIT', amount: 0 })
+    } else {
+      const base = Math.max(0, r0(gross + ppkEmployer - zus_employee - costs_amount))
+      pit_tax = Math.max(0, r0((base * c.pit_basic_rate) / 100 - reduction))
+      breakdown.push({
+        description: `Zaliczka PIT ${c.pit_basic_rate}% od ${base} грн${pit2 ? ` minus ${reduction} грн (PIT-2)` : ''} (koszty ${costs_amount} грн)`,
+        amount: -pit_tax,
+      })
+    }
 
     if (ppkOn) {
       zus_ppk = pct(gross, c.ppk_employee_rate)
       breakdown.push({ description: `PPK pracownik (${c.ppk_employee_rate}%)`, amount: -zus_ppk })
     }
 
-    zus_employer = r2(employerSocial(gross) + ppkEmployer)
-    breakdown.push({ description: 'Koszt pracodawcy: ZUS (emerytalna, rentowa 6,5%, wypadkowa, FP, FGŚP) i PPK', amount: -zus_employer })
+    zus_employer = round2(employerSocial(gross) + ppkEmployer)
+    breakdown.push({
+      description: 'Koszt pracodawcy: ZUS (emerytalna, rentowa 6,5%, wypadkowa, FP, FGŚP) i PPK',
+      amount: -zus_employer,
+    })
   } else if (request.contract_type === 'civil_law') {
     breakdown.push({ description: `Stawka umowy zlecenia: ${gross} PLN`, amount: gross })
     const t = request.civil_law_type ?? 'full_zus'
 
     if (t === 'student') {
-      breakdown.push({ description: 'Student/uczeń do 26 lat: bez składek ZUS i bez PIT (ulga dla młodych)', amount: 0 })
+      breakdown.push({
+        description: 'Student/uczeń do 26 lat: bez składek ZUS i bez PIT (ulga dla młodych)',
+        amount: 0,
+      })
     } else {
       if (t === 'full_zus') {
-        zus_employee = employeeSocial(gross, true)
-        breakdown.push({ description: 'ZUS zleceniobiorcy (emerytalna, rentowa, chorobowa dobrowolna)', amount: -zus_employee })
+        const sickness = request.sickness !== false
+        zus_employee = employeeSocial(gross, sickness)
+        breakdown.push({
+          description: `ZUS zleceniobiorcy (emerytalna, rentowa${sickness ? ', chorobowa dobrowolna' : ''})`,
+          amount: -zus_employee,
+        })
         zus_employer = employerSocial(gross)
-        breakdown.push({ description: 'Koszt zleceniodawcy: ZUS (emerytalna, rentowa, wypadkowa, FP, FGŚP)', amount: -zus_employer })
+        breakdown.push({
+          description: 'Koszt zleceniodawcy: ZUS (emerytalna, rentowa, wypadkowa, FP, FGŚP)',
+          amount: -zus_employer,
+        })
       }
       if (t === 'full_zus' || t === 'healthcare_only' || t === 'pensioner') {
         health_insurance = pct(gross - zus_employee, 9)
         breakdown.push({ description: 'Składka zdrowotna 9%', amount: -health_insurance })
       }
       if (gross <= FLAT_TAX_LIMIT) {
-        pit_tax = r0(gross * c.pit_basic_rate / 100)
-        breakdown.push({ description: `Podatek zryczałtowany ${c.pit_basic_rate}% (umowa do ${FLAT_TAX_LIMIT} zł)`, amount: -pit_tax })
+        pit_tax = r0((gross * c.pit_basic_rate) / 100)
+        breakdown.push({
+          description: `Podatek zryczałtowany ${c.pit_basic_rate}% (umowa do ${FLAT_TAX_LIMIT} грн)`,
+          amount: -pit_tax,
+        })
       } else {
-        costs_amount = r2((gross - zus_employee) * 0.2)
+        costs_amount = round2((gross - zus_employee) * 0.2)
         const base = Math.max(0, r0(gross - zus_employee - costs_amount))
-        pit_tax = Math.max(0, r0(base * c.pit_basic_rate / 100))
-        breakdown.push({ description: `Zaliczka PIT ${c.pit_basic_rate}% od ${base} zł (koszty 20%: ${costs_amount} zł)`, amount: -pit_tax })
+        pit_tax = Math.max(0, r0((base * c.pit_basic_rate) / 100 - reduction))
+        breakdown.push({
+          description: `Zaliczka PIT ${c.pit_basic_rate}% od ${base} грн (koszty 20%: ${costs_amount} грн${pit2 ? `, PIT-2: −${reduction} грн` : ''})`,
+          amount: -pit_tax,
+        })
       }
     }
   } else if (request.contract_type === 'task_order') {
     if (gross <= FLAT_TAX_LIMIT) {
-      pit_tax = r0(gross * c.pit_basic_rate / 100)
-      breakdown.push({ description: `Podatek zryczałtowany ${c.pit_basic_rate}% (umowa do ${FLAT_TAX_LIMIT} zł)`, amount: -pit_tax })
+      pit_tax = r0((gross * c.pit_basic_rate) / 100)
+      breakdown.push({
+        description: `Podatek zryczałtowany ${c.pit_basic_rate}% (umowa do ${FLAT_TAX_LIMIT} грн)`,
+        amount: -pit_tax,
+      })
     } else {
-      costs_amount = r2(gross * 0.2)
+      costs_amount = round2(gross * 0.2)
       breakdown.push({ description: 'Koszty uzyskania przychodu 20%', amount: costs_amount })
       const base = Math.max(0, r0(gross - costs_amount))
-      pit_tax = Math.max(0, r0(base * c.pit_basic_rate / 100))
-      breakdown.push({ description: `Zaliczka PIT ${c.pit_basic_rate}% od ${base} zł`, amount: -pit_tax })
+      pit_tax = Math.max(0, r0((base * c.pit_basic_rate) / 100 - reduction))
+      breakdown.push({
+        description: `Zaliczka PIT ${c.pit_basic_rate}% od ${base} грн${pit2 ? ` (PIT-2: −${reduction} грн)` : ''}`,
+        amount: -pit_tax,
+      })
     }
   } else if (request.contract_type === 'b2b') {
     breakdown.push({ description: 'Umowa B2B - informacyjnie (brak obliczeń)', amount: gross })
@@ -140,18 +196,18 @@ export function calculateSalary(
     breakdown.push({ description: 'Pozostałe potrącenia', amount: -other_deductions })
   }
 
-  const total_deductions = r2(zus_employee + health_insurance + pit_tax + zus_ppk + other_deductions)
+  const total_deductions = round2(zus_employee + health_insurance + pit_tax + zus_ppk + other_deductions)
 
   return {
     gross_salary: gross,
-    zus_employee: r2(zus_employee),
-    zus_employer: r2(zus_employer),
-    zus_ppk: r2(zus_ppk),
-    pit_tax: r2(pit_tax),
-    health_insurance: r2(health_insurance),
+    zus_employee: round2(zus_employee),
+    zus_employer: round2(zus_employer),
+    zus_ppk: round2(zus_ppk),
+    pit_tax: round2(pit_tax),
+    health_insurance: round2(health_insurance),
     total_deductions,
-    net_salary: r2(gross - total_deductions),
-    costs_amount: r2(costs_amount),
+    net_salary: round2(gross - total_deductions),
+    costs_amount: round2(costs_amount),
     breakdown,
   }
 }
@@ -163,6 +219,8 @@ export function calculateAnnualPit(taxBaseAnnual: number, settings: Partial<Payr
   const tax =
     taxBaseAnnual <= c.pit_annual_threshold
       ? (taxBaseAnnual * c.pit_basic_rate) / 100 - ANNUAL_TAX_REDUCTION
-      : (c.pit_annual_threshold * c.pit_basic_rate) / 100 - ANNUAL_TAX_REDUCTION + ((taxBaseAnnual - c.pit_annual_threshold) * c.pit_high_rate) / 100
+      : (c.pit_annual_threshold * c.pit_basic_rate) / 100 -
+        ANNUAL_TAX_REDUCTION +
+        ((taxBaseAnnual - c.pit_annual_threshold) * c.pit_high_rate) / 100
   return Math.max(0, r0(tax))
 }

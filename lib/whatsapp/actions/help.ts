@@ -1,25 +1,21 @@
-import type { WhatsAppAction } from '../router'
 import { RT } from '@/lib/hr/contracts/register-texts'
 import { AT } from '@/lib/absences/texts'
+import type { WhatsAppAction } from '../router'
 
-export const HELP_TEXT = `Co możesz zrobić przez WhatsApp:
-• *Wyślij zdjęcie lub PDF* faktury kosztowej, paragonu albo polisy – dodam go do dokumentów firmy (polisę także do „Moje polisy”).
-• *Wyślij protokół odbioru robót* (zdjęcie lub PDF, możesz dopisać „wystaw fakturę”) – przygotuję szkic faktury sprzedaży; wystawię ją dopiero po Twoim „TAK”. Protokół do wystawionej już faktury: dopisz „do faktury <numer>”.
-• *Przekaż zapytanie ofertowe klienta* (treść e-maila albo plik PDF, zdjęcie, Word, Excel) z dopiskiem „przygotuj ofertę” – przygotuję szkic oferty z Twojego cennika i wyślę link do sprawdzenia.
-${RT.chat.helpLine}
-${AT.waHelpLine}
-• *Zapytaj o dane firmy*, np. „ile VAT do zapłaty”, „jakie faktury są niezapłacone”.
-• *Napisz do księgowej*: zacznij od „do księgowej:” – wiadomość trafi do Wiadomości w aplikacji, a odpowiedź przyjdzie tutaj.
-• *firma <nazwa>* – gdy masz kilka firm, wpisz nazwę, której dotyczy wiadomość.`
+export const HELP_TEXT = `Що можна зробити через WhatsApp:\n• *Надішліть фото або PDF* рахунку, чека чи поліса – додам його до документів компанії (поліс також до «Мої поліси»).\n• *Надішліть акт виконаних робіт* (фото або PDF, можна дописати «вистав рахунок») – підготую чернетку рахунку; виставлю його лише після вашого «ТАК». Акт до вже виставленого рахунку: допишіть «до рахунку <номер>».\n• *Перешліть запит клієнта* (текст листа або файл PDF, фото, Word, Excel) з припискою «підготуй пропозицію» – підготую чернетку пропозиції з вашого прайсу й надішлю посилання для перевірки.\n${RT.chat.helpLine}\n${AT.waHelpLine}\n• *Запитайте про дані компанії*, напр. «скільки ПДВ до сплати», «які рахунки не оплачені».\n• *Напишіть бухгалтеру*: почніть з «до бухгалтера:» – повідомлення потрапить у Повідомлення в застосунку, а відповідь прийде сюди.\n• *компанія <назва>* – якщо у вас кілька компаній, вкажіть назву, якої стосується повідомлення.\n• *ОСНОВНА <номер або назва>* – встановлює компанію, якої стосуються повідомлення без назви компанії.`
 
 export const helpAction: WhatsAppAction = {
   key: 'help',
+  whenSuspended: 'read',
   priority: 100,
-  match: ctx => /^(pomoc|help|menu|\?|co umiesz|co potrafisz|start)$/.test(ctx.normalized),
+  match: ctx =>
+    /^(допомога|помощь|меню|що ти вмієш|що вмієш|pomoc|help|menu|\?|co umiesz|co potrafisz|start|старт)$/.test(
+      ctx.normalized,
+    ),
   handle: async ctx => ({
     intent: 'help',
     reply: ctx.user
-      ? `${HELP_TEXT}${ctx.company ? `\n\nAktualna firma: ${ctx.company.name}` : ''}`
-      : `${HELP_TEXT}\n\nNajpierw dopisz ten numer do swojego konta: w aplikacji Super Księgowa otwórz WhatsApp → „Mój numer”.`,
+      ? `${HELP_TEXT}${ctx.company ? `\n\nПоточна компанія: ${ctx.company.name}` : ''}`
+      : `${HELP_TEXT}\n\nСпочатку додайте цей номер до свого облікового запису: у застосунку MiSK відкрийте WhatsApp → «Мій номер».`,
   }),
 }

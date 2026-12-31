@@ -1,5 +1,7 @@
+import { APP_TIME_ZONE } from '@/lib/country'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { expiringLots, type ExpiringLot, type ExpiryMove, type LossReason } from './losses-core'
+import { allRows } from '@/lib/supabase/fetch-all'
 
 /**
  * Zwroty i straty w Magazynie oraz terminy ważności (kolumny warehouse_moves.loss_reason / expiry_date,
@@ -30,16 +32,17 @@ export async function loadLosses(
   to: string,
 ): Promise<{ rows: LossRow[]; missing?: boolean }> {
   const db = createServiceRoleClient()
-  const { data, error } = await db
-    .from('warehouse_moves')
-    .select('id, item_id, qty, move_date, loss_reason, target, note')
-    .eq('company_id', companyId)
-    .eq('kind', 'out')
-    .not('loss_reason', 'is', null)
-    .gte('move_date', from)
-    .lte('move_date', to)
-    .order('move_date', { ascending: false })
-    .limit(1000)
+  const { data, error } = await allRows(
+    db
+      .from('warehouse_moves')
+      .select('id, item_id, qty, move_date, loss_reason, target, note')
+      .eq('company_id', companyId)
+      .eq('kind', 'out')
+      .not('loss_reason', 'is', null)
+      .gte('move_date', from)
+      .lte('move_date', to)
+      .order('move_date', { ascending: false }),
+  )
   if (error) {
     if (missingCol(error.message)) return { rows: [], missing: true }
     throw new Error(error.message)
@@ -83,13 +86,14 @@ export interface ExpiringRow extends ExpiringLot {
 /** Partie na stanie z terminem ważności w ciągu `days` dni albo po terminie. */
 export async function loadExpiring(companyId: string, days = 30): Promise<{ rows: ExpiringRow[]; missing?: boolean }> {
   const db = createServiceRoleClient()
-  const { data: withExp, error } = await db
-    .from('warehouse_moves')
-    .select('item_id')
-    .eq('company_id', companyId)
-    .eq('kind', 'in')
-    .not('expiry_date', 'is', null)
-    .limit(2000)
+  const { data: withExp, error } = await allRows(
+    db
+      .from('warehouse_moves')
+      .select('item_id')
+      .eq('company_id', companyId)
+      .eq('kind', 'in')
+      .not('expiry_date', 'is', null),
+  )
   if (error) {
     if (missingCol(error.message)) return { rows: [], missing: true }
     throw new Error(error.message)
@@ -98,12 +102,13 @@ export async function loadExpiring(companyId: string, days = 30): Promise<{ rows
   if (!itemIds.length) return { rows: [] }
   const moves: ExpiryMove[] = []
   for (let i = 0; i < itemIds.length; i += 100) {
-    const { data, error: e2 } = await db
-      .from('warehouse_moves')
-      .select('id, item_id, kind, qty, move_date, created_at, unit_price, expiry_date')
-      .eq('company_id', companyId)
-      .in('item_id', itemIds.slice(i, i + 100))
-      .limit(20000)
+    const { data, error: e2 } = await allRows(
+      db
+        .from('warehouse_moves')
+        .select('id, item_id, kind, qty, move_date, created_at, unit_price, expiry_date')
+        .eq('company_id', companyId)
+        .in('item_id', itemIds.slice(i, i + 100)),
+    )
     if (e2) throw new Error(e2.message)
     for (const m of data ?? [])
       moves.push({
@@ -112,7 +117,7 @@ export async function loadExpiring(companyId: string, days = 30): Promise<{ rows
         unit_price: m.unit_price == null ? null : num(m.unit_price),
       })
   }
-  const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Kyiv' })
+  const today = new Date().toLocaleDateString('sv-SE', { timeZone: APP_TIME_ZONE })
   const lots = expiringLots(moves, today, days)
   const { data: its } = await db.from('warehouse_items').select('id, name, unit').in('id', itemIds)
   const names = new Map(

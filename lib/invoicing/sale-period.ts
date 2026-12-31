@@ -1,6 +1,7 @@
 /**
  * Okres sprzedaży: zestawienia sprzedaży (pulpit, wynik, raport sprzedaży) liczą miesiąc
- * wg daty sprzedaży (P_6), a gdy jej nie ma – wg daty wystawienia. VAT zostaje wg daty wystawienia.
+ * wg daty sprzedaży (P_6), a gdy jej nie ma – wg daty wystawienia. Daty dla VAT i podatku dochodowego
+ * (zgodne z przepisami) są w lib/closing/tax-dates.ts.
  */
 
 type Dated = { sale_date?: string | null; issue_date?: string | null }
@@ -16,7 +17,7 @@ export function inSalePeriod(r: Dated, from: string, to: string): boolean {
   return d >= from && d <= to
 }
 
-/** Czy faktura należy do okresu VAT [from, to] – wg daty wystawienia. */
+/** Czy faktura ma datę wystawienia w okresie [from, to] (widok „Wg daty wystawienia”). */
 export function inIssuePeriod(r: Dated, from: string, to: string): boolean {
   const d = String(r.issue_date ?? '').slice(0, 10)
   return d >= from && d <= to

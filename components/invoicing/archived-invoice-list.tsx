@@ -1,5 +1,6 @@
 'use client'
 
+import { APP_LOCALE } from '@/lib/country'
 import { Fragment, useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import Link from 'next/link'
@@ -11,6 +12,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { useModuleEnabled } from '@/lib/use-company-access'
 import { api } from './api'
 import { InvoicePaymentsPanel, paymentBadge } from './invoice-payments-panel'
+import { round2 } from '@/lib/utils'
 
 interface ArchivedItem {
   name: string
@@ -46,7 +48,6 @@ interface ArchivedInvoice {
   retention_released_at: string | null
 }
 
-const round2 = (n: number) => Math.round(n * 100) / 100
 /** Ile zostało do zapłaty i ile z tego to zatrzymana kaucja. */
 function dues(r: ArchivedInvoice) {
   const gross = Number(r.gross_amount)
@@ -58,11 +59,12 @@ function dues(r: ArchivedInvoice) {
 }
 
 const TYPE_BADGE: Record<string, string> = { KOR: 'korekta', ZAL: 'zaliczkowa', ROZ: 'końcowa', UPR: 'uproszczona' }
-const fmtDate = (d: string | null) => (d ? new Date(d + 'T12:00:00').toLocaleDateString('pl-PL') : '—')
+const fmtDate = (d: string | null) => (d ? new Date(d + 'T12:00:00').toLocaleDateString(APP_LOCALE) : '—')
 const fmtMoney = (n: number | null, cur = 'UAH') =>
   n === null || n === undefined
     ? '—'
-    : Number(n).toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + (cur === 'UAH' ? ' грн' : ` ${cur}`)
+    : Number(n).toLocaleString('uk-UA', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) +
+      (cur === 'UAH' ? ' грн' : ` ${cur}`)
 
 /** Faktury przeniesione z poprzedniego programu: tylko do wglądu. */
 export function ArchivedInvoiceList({ companyId }: { companyId: string }) {
@@ -148,7 +150,12 @@ export function ArchivedInvoiceList({ companyId }: { companyId: string }) {
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
-        <Input placeholder="Szukaj: numer, nabywca, NIP" value={q} onChange={e => setQ(e.target.value)} className="w-72" />
+        <Input
+          placeholder="Szukaj: numer, nabywca, NIP"
+          value={q}
+          onChange={e => setQ(e.target.value)}
+          className="w-72"
+        />
         <Select value={year} onValueChange={setYear}>
           <SelectTrigger className="w-36">
             <SelectValue />
@@ -234,11 +241,19 @@ export function ArchivedInvoiceList({ companyId }: { companyId: string }) {
                     <TableCell className="whitespace-nowrap">{fmtDate(r.issue_date)}</TableCell>
                     <TableCell className="max-w-[280px] truncate">
                       {r.counterparty_name ?? '—'}
-                      {r.counterparty_nip && <span className="ml-1 text-xs text-muted-foreground">{r.counterparty_nip}</span>}
+                      {r.counterparty_nip && (
+                        <span className="ml-1 text-xs text-muted-foreground">{r.counterparty_nip}</span>
+                      )}
                     </TableCell>
-                    <TableCell className="whitespace-nowrap text-right tabular-nums">{fmtMoney(r.net_amount, r.currency)}</TableCell>
-                    <TableCell className="whitespace-nowrap text-right tabular-nums">{fmtMoney(r.vat_amount, r.currency)}</TableCell>
-                    <TableCell className="whitespace-nowrap text-right tabular-nums">{fmtMoney(r.gross_amount, r.currency)}</TableCell>
+                    <TableCell className="whitespace-nowrap text-right tabular-nums">
+                      {fmtMoney(r.net_amount, r.currency)}
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap text-right tabular-nums">
+                      {fmtMoney(r.vat_amount, r.currency)}
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap text-right tabular-nums">
+                      {fmtMoney(r.gross_amount, r.currency)}
+                    </TableCell>
                     <TableCell className="whitespace-nowrap">
                       <PaymentCell r={r} />
                     </TableCell>
@@ -276,7 +291,9 @@ export function ArchivedInvoiceList({ companyId }: { companyId: string }) {
                                   <td className="py-1 text-right tabular-nums">
                                     {it.quantity ?? '—'} {it.unit ?? ''}
                                   </td>
-                                  <td className="py-1 text-right tabular-nums">{fmtMoney(it.unit_price, r.currency)}</td>
+                                  <td className="py-1 text-right tabular-nums">
+                                    {fmtMoney(it.unit_price, r.currency)}
+                                  </td>
                                   <td className="py-1 text-right tabular-nums">{fmtMoney(it.net, r.currency)}</td>
                                   <td className="py-1 text-right">{it.vat_rate ?? '—'}</td>
                                 </tr>

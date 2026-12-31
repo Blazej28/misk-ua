@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { requireWriter } from '@/lib/invoicing/site-protocols-server'
-import { safeErrorText } from '@/lib/security/safe-error'
+import { safeErrorStatus, safeErrorText } from '@/lib/security/safe-error'
 
 export const dynamic = 'force-dynamic'
 
@@ -19,13 +19,19 @@ export async function POST(request: NextRequest) {
   const projectName = str(body.project_name, 200)
   if (!projectName) return NextResponse.json({ error: 'Wpisz nazwę projektu lub budowy' }, { status: 400 })
   const supabase = createServiceRoleClient()
-  const { count } = await supabase.from('protocol_project_requests').select('id', { count: 'exact', head: true }).eq('writer_id', w.writer.id).eq('status', 'pending')
-  if ((count ?? 0) >= 10) return NextResponse.json({ error: 'Masz już 10 próśb czekających na decyzję firmy' }, { status: 429 })
+  const { count } = await supabase
+    .from('protocol_project_requests')
+    .select('id', { count: 'exact', head: true })
+    .eq('writer_id', w.writer.id)
+    .eq('status', 'pending')
+  if ((count ?? 0) >= 10)
+    return NextResponse.json({ error: 'Masz już 10 próśb czekających na decyzję firmy' }, { status: 429 })
   const { data, error } = await supabase
     .from('protocol_project_requests')
     .insert({ company_id: companyId, writer_id: w.writer.id, project_name: projectName, note: str(body.note, 1000) })
     .select('id')
     .single()
-  if (error) return NextResponse.json({ error: safeErrorText(error?.message) }, { status: 500 })
+  if (error)
+    return NextResponse.json({ error: safeErrorText(error?.message) }, { status: safeErrorStatus(error?.message) })
   return NextResponse.json({ id: data.id })
 }

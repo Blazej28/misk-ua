@@ -1,18 +1,27 @@
 import { describe, expect, it } from 'vitest'
 import { methodFromText, pickCardTx, spotPaymentFromXml, statementCovers } from '@/lib/invoicing/paid-on-spot-core'
 
-const fa = (p: string) => `<Faktura xmlns="http://crd.gov.pl/wzor/2025/06/25/13775/"><Fa><Platnosc>${p}</Platnosc></Fa></Faktura>`
+const fa = (p: string) =>
+  `<Faktura xmlns="http://crd.gov.pl/wzor/2025/06/25/13775/"><Fa><Platnosc>${p}</Platnosc></Fa></Faktura>`
 
 describe('spotPaymentFromXml', () => {
   it('gotówka z datą zapłaty (jak MEGAPOL)', () => {
-    expect(spotPaymentFromXml(fa('<Zaplacono>1</Zaplacono><DataZaplaty>2026-11-26</DataZaplaty><FormaPlatnosci>1</FormaPlatnosci>'))).toEqual({ method: 'cash', date: '2026-11-26' })
+    expect(
+      spotPaymentFromXml(
+        fa('<Zaplacono>1</Zaplacono><DataZaplaty>2026-11-26</DataZaplaty><FormaPlatnosci>1</FormaPlatnosci>'),
+      ),
+    ).toEqual({ method: 'cash', date: '2026-11-26' })
   })
   it('karta i BLIK; prefiks przestrzeni nazw', () => {
-    expect(spotPaymentFromXml('<tns:Zaplacono>1</tns:Zaplacono><tns:FormaPlatnosci>2</tns:FormaPlatnosci>', '2026-10-01')).toEqual({ method: 'card', date: '2026-10-01' })
+    expect(
+      spotPaymentFromXml('<tns:Zaplacono>1</tns:Zaplacono><tns:FormaPlatnosci>2</tns:FormaPlatnosci>', '2026-10-01'),
+    ).toEqual({ method: 'card', date: '2026-10-01' })
     expect(spotPaymentFromXml(fa('<Zaplacono>1</Zaplacono><FormaPlatnosci>7</FormaPlatnosci>'))?.method).toBe('mobile')
   })
   it('opis płatności bez kodu', () => {
-    expect(spotPaymentFromXml(fa('<Zaplacono>1</Zaplacono><OpisPlatnosci>Gotówka</OpisPlatnosci>'))?.method).toBe('cash')
+    expect(spotPaymentFromXml(fa('<Zaplacono>1</Zaplacono><OpisPlatnosci>Gotówka</OpisPlatnosci>'))?.method).toBe(
+      'cash',
+    )
     expect(spotPaymentFromXml(fa('<Zaplacono>1</Zaplacono><OpisPlatnosci>BLIK</OpisPlatnosci>'))?.method).toBe('mobile')
     expect(spotPaymentFromXml(fa('<Zaplacono>1</Zaplacono><OpisPlatnosci>przelew PayU</OpisPlatnosci>'))).toBeNull()
   })

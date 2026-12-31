@@ -1,8 +1,10 @@
+import { apiError } from '@/lib/http/api-errors'
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { jsonError } from '@/lib/auth/company-access'
 import { addEvent, loadGroup, timesheetAccess } from '@/lib/hr/timesheets/server'
-import { canDo, normalizeRows, periodRe, saveSchema, sheetTotal, type TimesheetRow } from '@/lib/hr/timesheets/core'
+import { canDo, normalizeRows, periodRe, sheetTotal, type TimesheetRow } from '@/lib/hr/timesheets/core'
+import { saveSchema } from '@/lib/hr/timesheets/schema'
 import { TT } from '@/lib/hr/timesheets/texts'
 
 export const dynamic = 'force-dynamic'
@@ -18,7 +20,7 @@ export async function GET(request: NextRequest) {
   const period = sp.get('period') ?? ''
   const a = await timesheetAccess(companyId)
   if (a.error) return a.error
-  if (!periodRe.test(period)) return jsonError(400, 'Nieprawidłowy miesiąc')
+  if (!periodRe.test(period)) return apiError(400, 'invalid_month')
   const supabase = createServiceRoleClient()
 
   let gq = supabase
@@ -99,7 +101,7 @@ export async function PUT(request: NextRequest) {
   const parsed = saveSchema.safeParse(body)
   if (!parsed.success) return jsonError(400, parsed.error.issues[0]?.message ?? 'Nieprawidłowe dane')
   const m = parsed.data
-  const a = await timesheetAccess(m.company_id)
+  const a = await timesheetAccess(m.company_id, { write: true })
   if (a.error) return a.error
   const group = await loadGroup(m.company_id, m.group_id)
   if (!group) return jsonError(404, 'Nie znaleziono grupy')

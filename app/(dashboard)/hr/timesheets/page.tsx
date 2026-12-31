@@ -1,12 +1,13 @@
 'use client'
 
+import { APP_LOCALE } from '@/lib/country'
 import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { Clock, Loader2, Pencil, Printer } from 'lucide-react'
 import { toast } from 'sonner'
 import { useApp } from '@/lib/context'
 import type { Timesheet } from '@/lib/types'
-import { api } from '@/components/invoicing/api'
+import { api } from '@/lib/http/client'
 import { MONTHS_PL, defaultIssueDate, parsePeriod, workingDaysInMonth } from '@/lib/hr/attendance/calendar'
 import { computeRow } from '@/lib/hr/attendance/compute'
 import { fmtMoney } from '@/lib/hr/attendance/bill'
@@ -79,12 +80,24 @@ export default function TimesheetsPage() {
       .map(r => {
         const w = byId.get(r.worker_id)!
         const { schedule, bill } = computeRow(period, r, w, issue)
-        return { w, days: schedule.days.filter(x => x.hours > 0).length, hours: schedule.total, rate: Number(w.hourly_rate), bill }
+        return {
+          w,
+          days: schedule.days.filter(x => x.hours > 0).length,
+          hours: schedule.total,
+          rate: Number(w.hourly_rate),
+          bill,
+        }
       })
-      .sort((a, b) => a.w.last_name.localeCompare(b.w.last_name, 'pl') || a.w.first_name.localeCompare(b.w.first_name, 'pl'))
+      .sort(
+        (a, b) =>
+          a.w.last_name.localeCompare(b.w.last_name, 'pl') || a.w.first_name.localeCompare(b.w.first_name, 'pl'),
+      )
   }, [data, period])
 
-  const sum = items.reduce((s, x) => ({ hours: s.hours + x.hours, gross: s.gross + x.bill.gross, net: s.net + x.bill.net }), { hours: 0, gross: 0, net: 0 })
+  const sum = items.reduce(
+    (s, x) => ({ hours: s.hours + x.hours, gross: s.gross + x.bill.gross, net: s.net + x.bill.net }),
+    { hours: 0, gross: 0, net: 0 },
+  )
   const workdays = parsePeriod(period) ? workingDaysInMonth(period) : 0
 
   return (
@@ -105,7 +118,9 @@ export default function TimesheetsPage() {
           </Select>
           <div>
             <h1 className="text-3xl font-bold">Czas pracy</h1>
-            <p className="text-muted-foreground">Godziny z list obecności · {label(period)} · {workdays} dni roboczych</p>
+            <p className="text-muted-foreground">
+              Godziny z list obecności · {label(period)} · {workdays} dni roboczych
+            </p>
           </div>
         </div>
         <Link href="/hr/attendance">
@@ -200,7 +215,7 @@ export default function TimesheetsPage() {
                 <span className="font-medium">
                   {ts.employee ? `${ts.employee.last_name} ${ts.employee.first_name}` : ''}
                 </span>
-                <span>{new Date(ts.work_date).toLocaleDateString('pl-PL')}</span>
+                <span>{new Date(ts.work_date).toLocaleDateString(APP_LOCALE)}</span>
                 <span className="text-muted-foreground">{ts.hours_worked} h</span>
               </div>
             ))}

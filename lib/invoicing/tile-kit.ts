@@ -25,7 +25,11 @@ export function isTileKit(name: string | null | undefined): boolean {
  * Zestaw płytkowy, który pasuje do pozycji lepiej niż obecny; null, gdy obecny pasuje
  * albo obecny zestaw nie jest płytkowy (np. cokoliki, schody – tam nie podpowiadamy).
  */
-export function betterTileKit<K extends { id: string; name: string }>(itemName: string, currentKitId: string | null | undefined, kits: K[]): K | null {
+export function betterTileKit<K extends { id: string; name: string }>(
+  itemName: string,
+  currentKitId: string | null | undefined,
+  kits: K[],
+): K | null {
   const current = currentKitId ? kits.find(k => k.id === currentKitId) : undefined
   if (!current || !isTileKit(current.name)) return null
   const side = tileMaxSide(itemName)

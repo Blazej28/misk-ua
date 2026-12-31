@@ -1,8 +1,29 @@
 'use client'
 
+import { DEFAULT_VAT } from '@/lib/invoicing/home-currency'
+import { KSEF_ENABLED } from '@/lib/country/ua/pl-only'
+
+import { APP_LOCALE, IS_UA } from '@/lib/country'
 import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
-import { ArrowLeft, Banknote, Calculator, ExternalLink, GitBranch, Recycle, FileUp, Hash, Loader2, Mail, Package, Pencil, Plus, Star, Tags, Trash2 } from 'lucide-react'
+import {
+  ArrowLeft,
+  Banknote,
+  Calculator,
+  ExternalLink,
+  GitBranch,
+  Recycle,
+  FileUp,
+  Hash,
+  Loader2,
+  Mail,
+  Package,
+  Pencil,
+  Plus,
+  Star,
+  Tags,
+  Trash2,
+} from 'lucide-react'
 import { toast } from 'sonner'
 import { useApp } from '@/lib/context'
 import { Button } from '@/components/ui/button'
@@ -36,8 +57,7 @@ import { CURRENCIES } from '@/lib/invoicing/nbu'
 import { PAYMENT_METHODS } from '@/lib/invoicing/labels'
 import { bdoRegistryUrl } from '@/lib/invoicing/bdo'
 import { INVOICE_LANGUAGES, cleanInvoiceLanguage } from '@/lib/invoicing/bilingual'
-import { DEFAULT_VAT } from '@/lib/invoicing/home-currency'
-import { KSEF_ENABLED } from '@/lib/country/ua/pl-only'
+import { todayInCountry } from '@/lib/today'
 
 interface Settings {
   number_pattern: string
@@ -109,7 +129,8 @@ export default function InvoiceSettingsPage() {
   // Link z innej strony: /settings/invoices?tab=categories
   useEffect(() => {
     const t = new URLSearchParams(window.location.search).get('tab')
-    if (t && ['numbering', 'accounts', 'products', 'email', 'categories', 'approvals', 'cash', 'import'].includes(t)) setTab(t)
+    if (t && ['numbering', 'accounts', 'products', 'email', 'categories', 'approvals', 'cash', 'import'].includes(t))
+      setTab(t)
   }, [])
   const [loadError, setLoadError] = useState<string | null>(null)
   const [settings, setSettings] = useState<Settings | null>(null)
@@ -129,7 +150,13 @@ export default function InvoiceSettingsPage() {
         api<{ products: Product[] }>(`/api/invoicing/products?company_id=${companyId}&all=1`),
       ])
       setSettings(s.settings)
-      setNumbering({ series: s.series, detected: s.detected, next_number: s.next_number, last_used_number: s.last_used_number, saved: s.saved })
+      setNumbering({
+        series: s.series,
+        detected: s.detected,
+        next_number: s.next_number,
+        last_used_number: s.last_used_number,
+        saved: s.saved,
+      })
       setAccounts(s.bank_accounts)
       setProducts(p.products)
     } catch (e) {
@@ -237,13 +264,14 @@ export default function InvoiceSettingsPage() {
             <CashRegisterSetting companyId={activeCompany.id} />
           </TabsContent>
           <TabsContent value="import" className="mt-4 space-y-4">
+            <OnlyAppSetting companyId={activeCompany.id} onChange={() => load()} />
             <Card>
               <CardHeader>
                 <CardTitle className="text-base">Przenieś dane z innego programu</CardTitle>
                 <CardDescription>
-                  Fakturownia, fakturowo.pl, inFakt, wFirma i inne: historia faktur (ZIP lub PDF z fakturami, także z wpłatami i
-                  kaucjami, albo plik JPK), kontrahenci i produkty (CSV lub Excel). Duplikaty pomijamy, a import można cofnąć.
-                  Faktury trafiają na listę Sprzedaż w Fakturach (ze znacznikiem „import”).
+                  Fakturownia, fakturowo.pl, inFakt, wFirma i inne: historia faktur (ZIP lub PDF z fakturami, także z
+                  wpłatami i kaucjami, albo plik JPK), kontrahenci i produkty (CSV lub Excel). Duplikaty pomijamy, a
+                  import można cofnąć. Faktury trafiają na listę Sprzedaż w Fakturach (ze znacznikiem „import”).
                 </CardDescription>
               </CardHeader>
               <CardContent>
@@ -254,7 +282,6 @@ export default function InvoiceSettingsPage() {
                 </Button>
               </CardContent>
             </Card>
-            <OnlyAppSetting companyId={activeCompany.id} onChange={() => load()} />
           </TabsContent>
         </Tabs>
       )}
@@ -262,7 +289,7 @@ export default function InvoiceSettingsPage() {
   )
 }
 
-// ---------------- Numeracja ----------------
+// Numeracja
 
 function NumberingTab({
   companyId,
@@ -281,7 +308,7 @@ function NumberingTab({
   const [lastUsed, setLastUsed] = useState<string>(info ? String(info.last_used_number) : '')
   const [saving, setSaving] = useState(false)
   const det = info?.detected
-  const today = new Date().toISOString().slice(0, 10)
+  const today = todayInCountry()
   const set = <K extends keyof Settings>(k: K, v: Settings[K]) => setS(prev => ({ ...prev, [k]: v }))
 
   const save = async () => {
@@ -316,9 +343,14 @@ function NumberingTab({
             <CardDescription>
               {det ? (
                 <>
-                  Ostatnia faktura sprzedaży w KSeF: <b>{det.last_full_number}</b> z {det.last_issue_date}. Wykryty wzór:{' '}
-                  <code>{det.pattern}</code>, numeracja{' '}
-                  {det.reset === 'monthly' ? 'od nowa co miesiąc' : det.reset === 'yearly' ? 'od nowa co rok' : 'ciągła'}.
+                  Ostatnia faktura sprzedaży w KSeF: <b>{det.last_full_number}</b> z {det.last_issue_date}. Wykryty
+                  wzór: <code>{det.pattern}</code>, numeracja{' '}
+                  {det.reset === 'monthly'
+                    ? 'od nowa co miesiąc'
+                    : det.reset === 'yearly'
+                      ? 'od nowa co rok'
+                      : 'ciągła'}
+                  .
                 </>
               ) : (
                 'Nie znaleziono faktur sprzedaży pobranych z KSeF, więc numeracja zaczyna się według wzoru poniżej.'
@@ -341,10 +373,16 @@ function NumberingTab({
             </div>
             <div className="space-y-1.5">
               <Label>Ostatni wykorzystany numer (w tym okresie)</Label>
-              <Input type="number" min={0} value={lastUsed} onChange={e => setLastUsed(e.target.value)} />
+              <Input
+                aria-label="Ostatni wykorzystany numer (w tym okresie)"
+                type="number"
+                min={0}
+                value={lastUsed}
+                onChange={e => setLastUsed(e.target.value)}
+              />
               <p className="text-xs text-muted-foreground">
-                Popraw, jeśli numery wystawiałeś też poza KSeF. Następna faktura dostanie ten numer + 1 (nigdy niższy niż
-                numery już użyte w KSeF i w aplikacji). Zmiany wzoru i numeru zapisz przyciskiem na dole.
+                Popraw, jeśli numery były wystawiane też poza KSeF. Następna faktura dostanie ten numer + 1 (nigdy
+                niższy niż numery już użyte w KSeF i w aplikacji). Zmiany wzoru i numeru zapisz przyciskiem na dole.
               </p>
             </div>
           </CardContent>
@@ -355,14 +393,18 @@ function NumberingTab({
         <CardHeader>
           <CardTitle className="text-base">Numeracja</CardTitle>
           <CardDescription>
-            Znaczniki: {'{NR}'} numer kolejny, {'{NR3}'} z zerami (001), {'{MM}'} miesiąc, {'{RRRR}'} rok, {'{DD}'} dzień.
-            Numer nadajemy w chwili wystawienia faktury, szkice go nie mają.
+            Znaczniki: {'{NR}'} numer kolejny, {'{NR3}'} z zerami (001), {'{MM}'} miesiąc, {'{RRRR}'} rok, {'{DD}'}{' '}
+            dzień. Numer nadajemy w chwili wystawienia faktury, szkice go nie mają.
           </CardDescription>
         </CardHeader>
         <CardContent className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-1.5">
             <Label>Wzór numeru faktury</Label>
-            <Input value={s.number_pattern} onChange={e => set('number_pattern', e.target.value)} />
+            <Input
+              aria-label="Wzór numeru faktury"
+              value={s.number_pattern}
+              onChange={e => set('number_pattern', e.target.value)}
+            />
             <p className="text-xs text-muted-foreground">
               Np. {formatInvoiceNumber(s.number_pattern, 1, today)}, {formatInvoiceNumber(s.number_pattern, 2, today)}
             </p>
@@ -370,7 +412,7 @@ function NumberingTab({
           <div className="space-y-1.5">
             <Label>Numeracja od nowa</Label>
             <Select value={s.number_reset} onValueChange={v => set('number_reset', v as Settings['number_reset'])}>
-              <SelectTrigger>
+              <SelectTrigger aria-label="Numeracja od nowa">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -382,7 +424,11 @@ function NumberingTab({
           </div>
           <div className="space-y-1.5">
             <Label>Wzór numeru korekty</Label>
-            <Input value={s.correction_pattern} onChange={e => set('correction_pattern', e.target.value)} />
+            <Input
+              aria-label="Wzór numeru korekty"
+              value={s.correction_pattern}
+              onChange={e => set('correction_pattern', e.target.value)}
+            />
             <p className="text-xs text-muted-foreground">Np. {formatInvoiceNumber(s.correction_pattern, 1, today)}</p>
           </div>
           {(info?.series ?? []).filter(x => !x.main).length > 0 && (
@@ -401,8 +447,8 @@ function NumberingTab({
                   ))}
               </ul>
               <p className="text-xs text-muted-foreground">
-                Każda seria ma własny licznik. Na fakturze wybierasz ją w polu „Numeracja”. Domyślnie podpowiadamy serię ostatniej faktury
-                danego nabywcy.
+                Każda seria ma własny licznik. Na fakturze wybierasz ją w polu „Numeracja”. Domyślnie podpowiadamy serię
+                ostatniej faktury danego nabywcy.
               </p>
             </div>
           )}
@@ -412,46 +458,58 @@ function NumberingTab({
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base">
-            <Recycle className="h-4 w-4" /> Numer BDO
+            <Recycle className="h-4 w-4" /> {IS_UA ? 'Numer EORI' : 'Numer BDO'}
           </CardTitle>
           <CardDescription>
-            Numer rejestrowy z Bazy danych o odpadach. Firma wpisana do rejestru BDO musi go podawać na fakturach, więc
-            drukujemy go pod NIP-em sprzedawcy i wysyłamy do KSeF.
+            {IS_UA
+              ? 'Номер для зовнішньоекономічної діяльності з ЄС. Друкується на рахунках.'
+              : 'Numer rejestrowy z Bazy danych o odpadach. Firma wpisana do rejestru BDO musi go podawać na fakturach, więc drukujemy go pod NIP-em sprzedawcy i wysyłamy do KSeF.'}
           </CardDescription>
         </CardHeader>
         <CardContent className="grid gap-4 sm:grid-cols-2">
-          <div className="space-y-1.5">
-            <Label>Numer rejestrowy BDO</Label>
-            <Input
-              inputMode="numeric"
-              maxLength={11}
-              placeholder="np. 000673271"
-              value={s.bdo_number ?? ''}
-              onChange={e => set('bdo_number', e.target.value)}
-            />
-            <p className="text-xs text-muted-foreground">9 cyfr. Zostaw puste, jeśli firmy nie ma w rejestrze BDO.</p>
-          </div>
-          <div className="space-y-1.5">
-            <Label>Sprawdź w rejestrze</Label>
-            <Button variant="outline" asChild>
-              <a href={bdoRegistryUrl(companyNip)} target="_blank" rel="noreferrer">
-                <ExternalLink className="mr-2 h-4 w-4" /> Szukaj po NIP w rejestrze BDO
-              </a>
-            </Button>
-            <p className="text-xs text-muted-foreground">
-              Otwiera publiczny rejestr BDO z wpisanym NIP-em firmy. Skopiuj „Numer rejestrowy” z wiersza z Twoim NIP-em.
-            </p>
-          </div>
+          {!IS_UA && (
+            <>
+              <div className="space-y-1.5">
+                <Label>Numer rejestrowy BDO</Label>
+                <Input
+                  aria-label="Numer rejestrowy BDO"
+                  inputMode="numeric"
+                  maxLength={11}
+                  placeholder="np. 000673271"
+                  value={s.bdo_number ?? ''}
+                  onChange={e => set('bdo_number', e.target.value)}
+                />
+                <p className="text-xs text-muted-foreground">
+                  9 cyfr. Zostaw puste, jeśli firmy nie ma w rejestrze BDO.
+                </p>
+              </div>
+              <div className="space-y-1.5">
+                <Label>Sprawdź w rejestrze</Label>
+                <Button variant="outline" asChild>
+                  <a href={bdoRegistryUrl(companyNip)} target="_blank" rel="noreferrer">
+                    <ExternalLink className="mr-2 h-4 w-4" /> Szukaj po NIP w rejestrze BDO
+                  </a>
+                </Button>
+                <p className="text-xs text-muted-foreground">
+                  Otwiera publiczny rejestr BDO z wpisanym NIP-em firmy. Skopiuj „Numer rejestrowy” z wiersza z Twoim
+                  NIP-em.
+                </p>
+              </div>
+            </>
+          )}
           <div className="space-y-1.5">
             <Label>Numer EORI</Label>
             <Input
+              aria-label="Numer EORI"
               maxLength={17}
               placeholder="np. PL123456789000000"
               value={s.eori_number ?? ''}
               onChange={e => set('eori_number', e.target.value)}
             />
             <p className="text-xs text-muted-foreground">
-              Dla firm w handlu poza UE (cło). Trafia do KSeF przy sprzedawcy. Zostaw puste, jeśli firma nie ma EORI.
+              {IS_UA
+                ? 'Залиште порожнім, якщо компанія не має EORI.'
+                : 'Dla firm w handlu poza UE (cło). Trafia do KSeF przy sprzedawcy. Zostaw puste, jeśli firma nie ma EORI.'}
             </p>
           </div>
         </CardContent>
@@ -465,6 +523,7 @@ function NumberingTab({
           <div className="space-y-1.5">
             <Label>Termin płatności (dni)</Label>
             <Input
+              aria-label="Termin płatności (dni)"
               type="number"
               min={0}
               max={365}
@@ -475,7 +534,7 @@ function NumberingTab({
           <div className="space-y-1.5">
             <Label>Sposób płatności</Label>
             <Select value={s.default_payment_method} onValueChange={v => set('default_payment_method', v)}>
-              <SelectTrigger>
+              <SelectTrigger aria-label="Sposób płatności">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -490,7 +549,7 @@ function NumberingTab({
           <div className="space-y-1.5">
             <Label>Liczenie ceny</Label>
             <Select value={s.default_calc_from} onValueChange={v => set('default_calc_from', v as 'net' | 'gross')}>
-              <SelectTrigger>
+              <SelectTrigger aria-label="Liczenie ceny">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -502,6 +561,7 @@ function NumberingTab({
           <div className="space-y-1.5">
             <Label>Miejsce wystawienia</Label>
             <Input
+              aria-label="Miejsce wystawienia"
               value={s.default_place_of_issue ?? ''}
               placeholder="np. Poznań"
               onChange={e => set('default_place_of_issue', e.target.value)}
@@ -509,15 +569,24 @@ function NumberingTab({
           </div>
           <div className="space-y-1.5">
             <Label>E-mail sprzedawcy na fakturze</Label>
-            <Input value={s.seller_email ?? ''} onChange={e => set('seller_email', e.target.value)} />
+            <Input
+              aria-label="E-mail sprzedawcy na fakturze"
+              value={s.seller_email ?? ''}
+              onChange={e => set('seller_email', e.target.value)}
+            />
           </div>
           <div className="space-y-1.5">
             <Label>Telefon sprzedawcy na fakturze</Label>
-            <Input value={s.seller_phone ?? ''} onChange={e => set('seller_phone', e.target.value)} />
+            <Input
+              aria-label="Telefon sprzedawcy na fakturze"
+              value={s.seller_phone ?? ''}
+              onChange={e => set('seller_phone', e.target.value)}
+            />
           </div>
           <div className="space-y-1.5 sm:col-span-2">
             <Label>Uwagi na każdej fakturze</Label>
             <Textarea
+              aria-label="Uwagi na każdej fakturze"
               rows={2}
               value={s.default_notes ?? ''}
               onChange={e => set('default_notes', e.target.value)}
@@ -526,7 +595,7 @@ function NumberingTab({
           <div className="space-y-1.5 sm:col-span-2">
             <Label>Język faktury</Label>
             <Select value={cleanInvoiceLanguage(s.invoice_language)} onValueChange={v => set('invoice_language', v)}>
-              <SelectTrigger className="max-w-sm">
+              <SelectTrigger aria-label="Język faktury" className="max-w-sm">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -538,10 +607,10 @@ function NumberingTab({
               </SelectContent>
             </Select>
             <p className="text-xs text-muted-foreground">
-              Faktura dwujęzyczna ma wszystkie etykiety pól po polsku i w drugim języku: niemieckim, angielskim albo czeskim
-              (np. „Sprzedawca / Verkäufer”, „Sprzedawca / Seller”, „Sprzedawca / Prodávající”), a kwotę słownie w obu
-              językach. Treść pozycji i waluta zostają takie, jak je wpiszesz. To ustawienie domyślne dla nowych faktur; na
-              każdej fakturze możesz je zmienić w opcjach płatności.
+              Faktura dwujęzyczna ma wszystkie etykiety pól po polsku i w drugim języku: niemieckim, angielskim albo
+              czeskim (np. „Sprzedawca / Verkäufer”, „Sprzedawca / Seller”, „Sprzedawca / Prodávající”), a kwotę słownie
+              w obu językach. Treść pozycji i waluta zostają takie, jak je wpiszesz. To ustawienie domyślne dla nowych
+              faktur; na każdej fakturze możesz je zmienić w opcjach płatności.
             </p>
           </div>
         </CardContent>
@@ -556,7 +625,7 @@ function NumberingTab({
   )
 }
 
-// ---------------- Konta bankowe ----------------
+// Konta bankowe
 
 const EMPTY_ACCOUNT = { name: '', account_number: '', bank_name: '', swift: '', currency: 'UAH', is_default: false }
 
@@ -597,7 +666,10 @@ function AccountsTab({
       if (editId) {
         await api(`/api/invoicing/bank-accounts/${editId}`, { method: 'PATCH', body: JSON.stringify(form) })
       } else {
-        await api('/api/invoicing/bank-accounts', { method: 'POST', body: JSON.stringify({ ...form, company_id: companyId }) })
+        await api('/api/invoicing/bank-accounts', {
+          method: 'POST',
+          body: JSON.stringify({ ...form, company_id: companyId }),
+        })
       }
       setOpen(false)
       toast.success('Zapisano konto')
@@ -681,6 +753,7 @@ function AccountsTab({
             <div className="space-y-1.5">
               <Label>Numer rachunku (NRB lub IBAN)</Label>
               <Input
+                aria-label="Numer rachunku (NRB lub IBAN)"
                 value={form.account_number}
                 placeholder="12 3456 7890 1234 5678 9012 3456"
                 onChange={e => setForm({ ...form, account_number: e.target.value })}
@@ -689,16 +762,25 @@ function AccountsTab({
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
                 <Label>Nazwa (opcjonalnie)</Label>
-                <Input value={form.name} placeholder="np. Główne" onChange={e => setForm({ ...form, name: e.target.value })} />
+                <Input
+                  aria-label="Nazwa (opcjonalnie)"
+                  value={form.name}
+                  placeholder="np. Główne"
+                  onChange={e => setForm({ ...form, name: e.target.value })}
+                />
               </div>
               <div className="space-y-1.5">
                 <Label>Bank</Label>
-                <Input value={form.bank_name} onChange={e => setForm({ ...form, bank_name: e.target.value })} />
+                <Input
+                  aria-label="Bank"
+                  value={form.bank_name}
+                  onChange={e => setForm({ ...form, bank_name: e.target.value })}
+                />
               </div>
               <div className="space-y-1.5">
                 <Label>Waluta</Label>
                 <Select value={form.currency} onValueChange={v => setForm({ ...form, currency: v })}>
-                  <SelectTrigger>
+                  <SelectTrigger aria-label="Waluta">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -712,7 +794,11 @@ function AccountsTab({
               </div>
               <div className="space-y-1.5">
                 <Label>SWIFT (dla zagranicy)</Label>
-                <Input value={form.swift} onChange={e => setForm({ ...form, swift: e.target.value })} />
+                <Input
+                  aria-label="SWIFT (dla zagranicy)"
+                  value={form.swift}
+                  onChange={e => setForm({ ...form, swift: e.target.value })}
+                />
               </div>
             </div>
           </div>
@@ -731,7 +817,7 @@ function AccountsTab({
   )
 }
 
-// ---------------- Katalog ----------------
+// Katalog
 
 const EMPTY_PRODUCT = {
   name: '',
@@ -787,7 +873,10 @@ function ProductsTab({
       if (editId) {
         await api(`/api/invoicing/products/${editId}`, { method: 'PATCH', body: JSON.stringify(body) })
       } else {
-        await api('/api/invoicing/products', { method: 'POST', body: JSON.stringify({ ...body, company_id: companyId }) })
+        await api('/api/invoicing/products', {
+          method: 'POST',
+          body: JSON.stringify({ ...body, company_id: companyId }),
+        })
       }
       setOpen(false)
       toast.success('Zapisano pozycję')
@@ -851,15 +940,15 @@ function ProductsTab({
                     </TableCell>
                     <TableCell>{p.unit}</TableCell>
                     <TableCell className="whitespace-nowrap text-right">
-                      {Number(p.net_price).toLocaleString('pl-PL', { minimumFractionDigits: 2 })} {p.currency}
+                      {Number(p.net_price).toLocaleString(APP_LOCALE, { minimumFractionDigits: 2 })} {p.currency}
                     </TableCell>
                     <TableCell>{getVatRate(p.vat_rate).label}</TableCell>
                     <TableCell>{p.gtu ?? ''}</TableCell>
                     <TableCell className="whitespace-nowrap text-right">
-                      <Button size="sm" variant="ghost" onClick={() => startEdit(p)}>
+                      <Button aria-label="Edytuj" size="sm" variant="ghost" onClick={() => startEdit(p)}>
                         <Pencil className="h-4 w-4" />
                       </Button>
-                      <Button size="sm" variant="ghost" onClick={() => remove(p.id)}>
+                      <Button aria-label="Usuń" size="sm" variant="ghost" onClick={() => remove(p.id)}>
                         <Trash2 className="h-4 w-4" />
                       </Button>
                     </TableCell>
@@ -879,13 +968,13 @@ function ProductsTab({
           <div className="grid gap-3">
             <div className="space-y-1.5">
               <Label>Nazwa</Label>
-              <Input value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} />
+              <Input aria-label="Nazwa" value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} />
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
                 <Label>Rodzaj</Label>
                 <Select value={form.kind} onValueChange={v => setForm({ ...form, kind: v as 'product' | 'service' })}>
-                  <SelectTrigger>
+                  <SelectTrigger aria-label="Rodzaj">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -896,11 +985,16 @@ function ProductsTab({
               </div>
               <div className="space-y-1.5">
                 <Label>Jednostka</Label>
-                <Input value={form.unit} onChange={e => setForm({ ...form, unit: e.target.value })} />
+                <Input
+                  aria-label="Jednostka"
+                  value={form.unit}
+                  onChange={e => setForm({ ...form, unit: e.target.value })}
+                />
               </div>
               <div className="space-y-1.5">
                 <Label>Cena netto</Label>
                 <Input
+                  aria-label="Cena netto"
                   inputMode="decimal"
                   value={form.net_price}
                   onChange={e => setForm({ ...form, net_price: e.target.value })}
@@ -909,7 +1003,7 @@ function ProductsTab({
               <div className="space-y-1.5">
                 <Label>Waluta</Label>
                 <Select value={form.currency} onValueChange={v => setForm({ ...form, currency: v })}>
-                  <SelectTrigger>
+                  <SelectTrigger aria-label="Waluta">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -924,7 +1018,7 @@ function ProductsTab({
               <div className="space-y-1.5">
                 <Label>Stawka VAT</Label>
                 <Select value={form.vat_rate} onValueChange={v => setForm({ ...form, vat_rate: v })}>
-                  <SelectTrigger>
+                  <SelectTrigger aria-label="Stawka VAT">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -938,8 +1032,11 @@ function ProductsTab({
               </div>
               <div className="space-y-1.5">
                 <Label>GTU (JPK)</Label>
-                <Select value={form.gtu || 'none'} onValueChange={v => setForm({ ...form, gtu: v === 'none' ? '' : v })}>
-                  <SelectTrigger>
+                <Select
+                  value={form.gtu || 'none'}
+                  onValueChange={v => setForm({ ...form, gtu: v === 'none' ? '' : v })}
+                >
+                  <SelectTrigger aria-label="GTU (JPK)">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -954,7 +1051,11 @@ function ProductsTab({
               </div>
               <div className="col-span-2 space-y-1.5">
                 <Label>PKWiU / CN (opcjonalnie)</Label>
-                <Input value={form.pkwiu} onChange={e => setForm({ ...form, pkwiu: e.target.value })} />
+                <Input
+                  aria-label="PKWiU / CN (opcjonalnie)"
+                  value={form.pkwiu}
+                  onChange={e => setForm({ ...form, pkwiu: e.target.value })}
+                />
               </div>
             </div>
             {editId && (

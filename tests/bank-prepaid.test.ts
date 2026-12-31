@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { accountForTx, allocatePrepaid, guessSeller, looksLikeTopUp, nameMatches, type PrepaidAccount } from '@/lib/bank/prepaid-core'
+import {
+  accountForTx,
+  allocatePrepaid,
+  guessSeller,
+  looksLikeTopUp,
+  nameMatches,
+  type PrepaidAccount,
+} from '@/lib/bank/prepaid-core'
 import { sameUaSupplier, uaCodesInText, uaSupplierCode } from '@/lib/country/ua'
 
 // Przykładowe dane (kody i rachunki nie należą do prawdziwych firm)
@@ -13,7 +20,9 @@ const okko: PrepaidAccount = {
   auto_settle: true,
   active: true,
 }
-const tx = (o: Partial<{ amount: number; title: string; counterparty_name: string; counterparty_account: string | null }>) => ({
+const tx = (
+  o: Partial<{ amount: number; title: string; counterparty_name: string; counterparty_account: string | null }>,
+) => ({
   amount: -3000,
   matched_amount: 0,
   title: 'Поповнення паливної картки',
@@ -42,17 +51,24 @@ describe('looksLikeTopUp (UA)', () => {
 
 describe('accountForTx (UA)', () => {
   it('ten sam rachunek odbiorcy (IBAN UA)', () => {
-    const r = accountForTx(tx({ title: 'оплата', counterparty_name: 'X', counterparty_account: 'UA213223130000026007233566001' }), [okko])
+    const r = accountForTx(
+      tx({ title: 'оплата', counterparty_name: 'X', counterparty_account: 'UA213223130000026007233566001' }),
+      [okko],
+    )
     expect(r?.account.id).toBe('a1')
     expect(r?.reason).toBe('той самий рахунок отримувача')
   })
   it('nazwa dostawcy po cyrylicy, bez form prawnych', () => {
     expect(accountForTx(tx({}), [okko])?.reason).toBe('назва постачальника')
     // samo „ТОВАРИСТВО З ОБМЕЖЕНОЮ ВІДПОВІДАЛЬНІСТЮ” nie wystarcza
-    expect(accountForTx(tx({ counterparty_name: 'ТОВАРИСТВО З ОБМЕЖЕНОЮ ВІДПОВІДАЛЬНІСТЮ ВОГ РІТЕЙЛ' }), [okko])).toBeNull()
+    expect(
+      accountForTx(tx({ counterparty_name: 'ТОВАРИСТВО З ОБМЕЖЕНОЮ ВІДПОВІДАЛЬНІСТЮ ВОГ РІТЕЙЛ' }), [okko]),
+    ).toBeNull()
   })
   it('ЄДРПОУ w tytule', () => {
-    expect(accountForTx(tx({ title: 'Поповнення рахунку, код ЄДРПОУ 32014781', counterparty_name: 'Інша' }), [okko])?.reason).toBe('код ЄДРПОУ / РНОКПП постачальника в призначенні платежу')
+    expect(
+      accountForTx(tx({ title: 'Поповнення рахунку, код ЄДРПОУ 32014781', counterparty_name: 'Інша' }), [okko])?.reason,
+    ).toBe('код ЄДРПОУ / РНОКПП постачальника в призначенні платежу')
   })
   it('pomija nieaktywne konta, wpływy i obcych dostawców', () => {
     expect(accountForTx(tx({}), [{ ...okko, active: false }])).toBeNull()
@@ -61,7 +77,9 @@ describe('accountForTx (UA)', () => {
   })
   it('słowo z tytułu (także cyrylicą)', () => {
     const acc = { ...okko, seller_name: 'Оператор', title_hint: 'ос.рах. 99881' }
-    expect(accountForTx(tx({ title: 'поповнення ОС РАХ 99881', counterparty_name: 'Щось' }), [acc])?.reason).toBe('слово з призначення платежу')
+    expect(accountForTx(tx({ title: 'поповнення ОС РАХ 99881', counterparty_name: 'Щось' }), [acc])?.reason).toBe(
+      'слово з призначення платежу',
+    )
   })
 })
 
@@ -75,7 +93,9 @@ describe('guessSeller (UA)', () => {
   })
   it('wybiera dostawcę po ІПН płatnika ПДВ w tytule (ten sam ЄДРПОУ)', () => {
     const sellers = [{ seller_name: 'ТОВ «ОККО-БІЗНЕС»', seller_nip: '32014781' }]
-    expect(guessSeller(tx({ title: 'Передоплата, ІПН 320147826591', counterparty_name: 'Х' }), sellers)?.seller_nip).toBe('32014781')
+    expect(
+      guessSeller(tx({ title: 'Передоплата, ІПН 320147826591', counterparty_name: 'Х' }), sellers)?.seller_nip,
+    ).toBe('32014781')
   })
 })
 
@@ -102,7 +122,11 @@ describe('kody dostawców UA', () => {
 
 describe('allocatePrepaid', () => {
   it('3000 ₴ zasilenia: faktura 750,20 ₴ schodzi w całości, saldo zostaje', () => {
-    const r = allocatePrepaid([{ id: 't1', booking_date: '2026-11-02', free: 3000 }], [{ id: 'f1', issue_date: '2026-11-30', remaining: 750.2 }], '2026-11-02')
+    const r = allocatePrepaid(
+      [{ id: 't1', booking_date: '2026-11-02', free: 3000 }],
+      [{ id: 'f1', issue_date: '2026-11-30', remaining: 750.2 }],
+      '2026-11-02',
+    )
     expect(r).toEqual([{ tx_id: 't1', invoice_id: 'f1', amount: 750.2 }])
   })
   it('za małe saldo: faktura częściowo, reszta z następnego zasilenia', () => {
@@ -124,10 +148,22 @@ describe('allocatePrepaid', () => {
     ])
   })
   it('faktury sprzed pierwszego zasilenia zostają', () => {
-    expect(allocatePrepaid([{ id: 't1', booking_date: '2026-11-10', free: 3000 }], [{ id: 'f0', issue_date: '2026-10-31', remaining: 100 }], '2026-11-10')).toEqual([])
+    expect(
+      allocatePrepaid(
+        [{ id: 't1', booking_date: '2026-11-10', free: 3000 }],
+        [{ id: 'f0', issue_date: '2026-10-31', remaining: 100 }],
+        '2026-11-10',
+      ),
+    ).toEqual([])
   })
   it('bez salda nic nie rozlicza', () => {
-    expect(allocatePrepaid([{ id: 't1', booking_date: '2026-11-10', free: 0 }], [{ id: 'f1', issue_date: '2026-11-30', remaining: 100 }], null)).toEqual([])
+    expect(
+      allocatePrepaid(
+        [{ id: 't1', booking_date: '2026-11-10', free: 0 }],
+        [{ id: 'f1', issue_date: '2026-11-30', remaining: 100 }],
+        null,
+      ),
+    ).toEqual([])
   })
 })
 
@@ -135,7 +171,14 @@ describe('supplierForTopUp (UA)', () => {
   it('«Поповнення рахунку» на ОККО → постачальник із вхідних рахунків', async () => {
     const { supplierForTopUp } = await import('@/lib/bank/prepaid-core')
     const sellers = [{ seller_name: 'ТОВ «ОККО-БІЗНЕС»', seller_nip: '41234567' }]
-    expect(supplierForTopUp({ amount: -500, title: 'Поповнення рахунку паливної картки', counterparty_name: 'ОККО-БІЗНЕС ТОВ' }, sellers)?.seller_nip).toBe('41234567')
-    expect(supplierForTopUp({ amount: -500, title: 'Оплата за рахунком 15', counterparty_name: 'ОККО-БІЗНЕС ТОВ' }, sellers)).toBeNull()
+    expect(
+      supplierForTopUp(
+        { amount: -500, title: 'Поповнення рахунку паливної картки', counterparty_name: 'ОККО-БІЗНЕС ТОВ' },
+        sellers,
+      )?.seller_nip,
+    ).toBe('41234567')
+    expect(
+      supplierForTopUp({ amount: -500, title: 'Оплата за рахунком 15', counterparty_name: 'ОККО-БІЗНЕС ТОВ' }, sellers),
+    ).toBeNull()
   })
 })

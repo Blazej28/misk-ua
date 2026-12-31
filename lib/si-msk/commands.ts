@@ -1,6 +1,7 @@
 import { createServiceRoleClient } from '@/lib/supabase/server'
-import type { CompanyAccess } from '@/lib/auth/company-access'
+import { canAccessCompany, type CompanyAccess } from '@/lib/auth/company-access'
 import { addMessage } from '@/lib/messages/service'
+import { fetchKsefForMiska } from '@/lib/ksef/miska-fetch'
 import { normalizeText, type WaContext } from '@/lib/whatsapp/router'
 import { accountantThreadFor, hasMessagePrefix, stripMessagePrefix } from '@/lib/whatsapp/actions/message'
 import { projectCostAction } from '@/lib/whatsapp/actions/project-cost'
@@ -8,15 +9,27 @@ import { absenceAction } from '@/lib/whatsapp/actions/absence'
 import { purchaseNoticeAction } from '@/lib/whatsapp/actions/purchase-notice'
 import { inspectionCommand } from '@/lib/inspections/miska'
 import { handleContractChat, mayBeContractChat } from '@/lib/hr/contracts/register-chat'
-import { mailCommandFor, type MailCommandAction } from '@/lib/si-msk/commands-core'
-import { isHelpCommand, panelHelpText } from '@/lib/si-msk/commands-core'
-import { findScreen, openTarget, type MiskaAssistantAction, type MiskaScreen } from '@/lib/si-msk/assistant-actions-core'
+import {
+  isHelpCommand,
+  isBackCommand,
+  isKsefFetchCommand,
+  mailCommandFor,
+  panelHelpText,
+  type MailCommandAction,
+} from '@/lib/si-msk/commands-core'
+import {
+  findScreen,
+  openTarget,
+  type MiskaAssistantAction,
+  type MiskaScreen,
+} from '@/lib/si-msk/assistant-actions-core'
 import { AT, OPEN_VERBS, SCREEN_ALIASES, SCREEN_STOP_WORDS } from '@/lib/si-msk/assistant-actions-texts'
 
 /**
- * Команди в чаті MiSKA в застосунку – ті самі, що через WhatsApp (без телефону і без відповіді ТАК/НІ):
- * витрата до проєкту, повідомлення бухгалтеру, список команд. Документ (файл скріпкою) додається у вікні чату
- * через /api/documents/upload, пропозиція із запиту і чернетка рахунку працюють як раніше. Повертає null, коли повідомлення не команда.
+ * Polecenia w czacie MiSKi w aplikacji – te same co przez WhatsApp (bez telefonu i bez odpowiedzi TAK/NIE):
+ * pobranie faktur z KSeF, koszt do projektu, wiadomość do księgowej, lista poleceń.
+ * Dokument (plik spinaczem) dodaje się w oknie czatu przez „Dodaj dokument” (/api/documents/upload),
+ * oferta z zapytania i szkic faktury działają jak dotąd. Zwraca null, gdy wiadomość nie jest poleceniem.
  */
 export interface MiskaCommandResult {
   reply: string
@@ -30,38 +43,85 @@ export interface MiskaCommandResult {
   actions?: MiskaAssistantAction[]
 }
 
-/** Co jest otwarte na ekranie osoby (wysyła okno czatu; MiSKA nie widzi treści maili w bazie). */
+/** Co jest otwarte na ekranie osoby (wysyła okno czatu; MiSKa nie widzi treści maili w bazie). */
 export interface MiskaPageContext {
   mail?: { subject: string; from: string; attachments: { id: string; name: string }[] }
 }
 
+const pluralZal = (n: number) =>
+  n === 1 ? 'załącznik' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 'załączniki' : 'załączników'
 
-/** Розмова з бухгалтером для повідомлень із чату MiSKA («MiSKA: <особа>»). */
-export const MISKA_THREAD_PREFIX = 'MiSKA'
+/** Rozmowa z księgową dla wiadomości z czatu MiSKi („MiSKa: <osoba>”). */
+export const MISKA_THREAD_PREFIX = 'MiSKa'
 
-export async function runMiskaCommand(input: { companyId: string; access: CompanyAccess; question: string; page?: MiskaPageContext | null; screens?: readonly MiskaScreen[] }): Promise<MiskaCommandResult | null> {
+export async function runMiskaCommand(input: {
+  companyId: string
+  access: CompanyAccess
+  question: string
+  page?: MiskaPageContext | null
+  screens?: readonly MiskaScreen[]
+}): Promise<MiskaCommandResult | null> {
   const { companyId, access } = input
   const text = input.question.trim()
   const normalized = normalizeText(text)
   if (!text) return null
+  const can = (p: CompanyAccess['permissions'][number]) => access.isSuperAdmin || access.permissions.includes(p)
 
   if (isHelpCommand(normalized)) return { intent: 'polecenie: pomoc', reply: panelHelpText() }
+
+  // „Cofnij jedną stronę”, „wróć”: okno czatu wraca do poprzedniego ekranu (tylko okienko w aplikacji – ma listę ekranów)
+  if (input.screens?.length && isBackCommand(normalized))
+    return { intent: 'polecenie: wróć', reply: AT.goingBack, actions: [{ type: 'back' }] }
 
   // „Otwórz Zakupy”, „przejdź do Poczty”: tylko ekrany z menu tej osoby; niepewne dopasowanie idzie do modelu (narzędzie otworz_ekran)
   const target = input.screens?.length ? openTarget(normalized, OPEN_VERBS) : null
   if (target) {
-    const { screen } = findScreen(target, input.screens!, { normalize: normalizeText, stop: SCREEN_STOP_WORDS, aliases: SCREEN_ALIASES })
-    if (screen) return { intent: 'polecenie: otwórz ekran', reply: AT.opening(screen.title), actions: [{ type: 'navigate', href: screen.href, title: screen.title }] }
+    const { screen } = findScreen(target, input.screens!, {
+      normalize: normalizeText,
+      stop: SCREEN_STOP_WORDS,
+      aliases: SCREEN_ALIASES,
+    })
+    if (screen)
+      return {
+        intent: 'polecenie: otwórz ekran',
+        reply: AT.opening(screen.title),
+        actions: [{ type: 'navigate', href: screen.href, title: screen.title }],
+      }
   }
 
-  // Відкритий лист у Пошті: дії з вкладеннями виконує екран Пошти (ті самі вікна, що й кнопка «Що з цим зробити?»)
+  // „Widok jako” (superadmin ogląda konto innej osoby): polecenia poniżej zapisują coś w jej imieniu
+  // (załączniki maila do dokumentów i zakupów, wiadomość do księgowej, KSeF, koszty, zakupy, umowy, nieobecności) – w podglądzie nic nie zapisujemy,
+  // tak jak /api/si-msk/potwierdz (403). Pytanie idzie do modelu, a jego zapisy wymagają potwierdzenia.
+  if (access.previewBy ?? access.user.previewBy) return null
+  // „Tylko podgląd”, zawieszone biuro i superadmin bez potwierdzonego wejścia: tak samo nic nie zapisujemy
+  if (!(await canAccessCompany(access.user, companyId, { write: true }))) return null
+
+  // Otwarty mail w Poczcie: akcje na załącznikach wykonuje ekran Poczty (te same okna co przycisk „Co z tym zrobić?”)
   const mailCmd = mailCommandFor(normalized)
   if (mailCmd) {
     const m = input.page?.mail
-    if (!m) return { intent: 'polecenie: załączniki maila', reply: 'Відкрийте лист у **Пошті** (меню → Пошта) і напишіть це ще раз у цьому віконці – тоді я побачу його вкладення. Можна також натиснути ✨ «Що з цим зробити?» біля вкладення.' }
-    if (!m.attachments.length) return { intent: 'polecenie: załączniki maila', reply: `Лист «${m.subject || 'без теми'}» не має вкладень. Виділіть мишкою частину тексту – з'явиться панель: Зробити PDF, Надіслати, Нотатка, Нагадування.` }
-    const atts = mailCmd.which === 'all' ? m.attachments : mailCmd.which.map(n => m.attachments[n < 0 ? m.attachments.length - 1 : n - 1]).filter((a): a is { id: string; name: string } => !!a)
-    if (!atts.length) return { intent: 'polecenie: załączniki maila', reply: `У цьому листі ${m.attachments.length} вкладень: ${m.attachments.map((a, i) => `${i + 1}. ${a.name}`).join(', ')}. Напишіть, якого стосується команда.` }
+    if (!m)
+      return {
+        intent: 'polecenie: załączniki maila',
+        reply:
+          'Відкрийте лист у **Пошті** (меню → Пошта) і напишіть це ще раз у цьому віконці – тоді я побачу його вкладення. Можна також натиснути ✨ «Що з цим зробити?» біля вкладення.',
+      }
+    if (!m.attachments.length)
+      return {
+        intent: 'polecenie: załączniki maila',
+        reply: `Лист «${m.subject || 'без теми'}» не має вкладень. Виділіть мишкою частину тексту – з'явиться панель: Зробити PDF, Надіслати, Нотатка, Нагадування.`,
+      }
+    const atts =
+      mailCmd.which === 'all'
+        ? m.attachments
+        : mailCmd.which
+            .map(n => m.attachments[n < 0 ? m.attachments.length - 1 : n - 1])
+            .filter((a): a is { id: string; name: string } => !!a)
+    if (!atts.length)
+      return {
+        intent: 'polecenie: załączniki maila',
+        reply: `У цьому листі ${m.attachments.length} вкладень: ${m.attachments.map((a, i) => `${i + 1}. ${a.name}`).join(', ')}. Напишіть, якого стосується команда.`,
+      }
     const what: Record<MailCommandAction, string> = {
       analyze: 'перевіряю, що це, і показую, що з цим можна зробити',
       save: 'зберігаю в Моїх документах',
@@ -86,17 +146,51 @@ export async function runMiskaCommand(input: { companyId: string; access: Compan
 
   if (hasMessagePrefix(normalized)) {
     const body = stripMessagePrefix(text, normalized)
-    if (!body) return { intent: 'polecenie: do księgowej', reply: 'Напишіть текст після «бухгалтеру:», напр. «бухгалтеру: чи можу я віднести ноутбук до витрат?»' }
-    const threadId = await accountantThreadFor(companyId, { id: access.user.id, name: access.user.name || access.user.email }, MISKA_THREAD_PREFIX)
-    if (!threadId) return { intent: 'polecenie: do księgowej', reply: 'У цій фірмі ще немає бухгалтера чи адміністратора, якому я можу передати повідомлення.' }
-    const res = await addMessage({ companyId, threadId, senderId: access.user.id, body: body.slice(0, 10000), files: [], needsSignature: false, skipWhatsAppForward: true, authorKind: 'client', channel: 'app' })
-    if ('error' in res) return { intent: 'polecenie: do księgowej', reply: 'Не вдалося передати повідомлення. Спробуйте ще раз за хвилину.' }
-    return { intent: 'polecenie: do księgowej', forwarded: true, reply: '✉️ Передала повідомлення бухгалтеру. Відповідь побачите в Повідомленнях (також прийде сповіщення в дзвіночку).' }
+    if (!body)
+      return {
+        intent: 'polecenie: do księgowej',
+        reply: 'Напишіть текст після «бухгалтеру:», напр. «бухгалтеру: чи можу я віднести ноутбук до витрат?»',
+      }
+    const threadId = await accountantThreadFor(
+      companyId,
+      { id: access.user.id, name: access.user.name || access.user.email },
+      MISKA_THREAD_PREFIX,
+    )
+    if (!threadId)
+      return {
+        intent: 'polecenie: do księgowej',
+        reply: 'У цій фірмі ще немає бухгалтера чи адміністратора, якому я можу передати повідомлення.',
+      }
+    const res = await addMessage({
+      companyId,
+      threadId,
+      senderId: access.user.id,
+      body: body.slice(0, 10000),
+      files: [],
+      needsSignature: false,
+      skipWhatsAppForward: true,
+      authorKind: 'client',
+      channel: 'app',
+    })
+    if ('error' in res)
+      return {
+        intent: 'polecenie: do księgowej',
+        reply: 'Не вдалося передати повідомлення. Спробуйте ще раз за хвилину.',
+      }
+    return {
+      intent: 'polecenie: do księgowej',
+      forwarded: true,
+      reply:
+        '✉️ Передала повідомлення бухгалтеру. Відповідь побачите в Повідомленнях (також прийде сповіщення в дзвіночку).',
+    }
   }
 
-  // umowy pracownicze: projekt z kartoteki, dopytanie o brakujące dane, aneks (zatwierdzenie tylko w panelu)
+  // umowy pracownicze: projekt z kartoteki, dopytanie o brakujące dane, aneks (zatwierdzenie tylko w Kadry → Umowy)
   if (mayBeContractChat(normalized)) {
-    const reply = await handleContractChat({ companyId, userId: access.user.id, canHr: access.isSuperAdmin || access.permissions.includes('hr'), source: 'miska' }, text)
+    const reply = await handleContractChat(
+      { companyId, userId: access.user.id, canHr: can('hr'), source: 'miska' },
+      text,
+    )
     if (reply) return { intent: 'polecenie: umowa pracownicza', reply }
   }
 
@@ -121,9 +215,18 @@ export async function runMiskaCommand(input: { companyId: string; access: Compan
   return null
 }
 
-/** Контекст як для повідомлення з WhatsApp, але з чату в застосунку (фірма і права з сесії, а не з телефону). */
-async function panelContext(companyId: string, access: CompanyAccess, text: string, normalized: string): Promise<WaContext> {
-  const { data: company } = await createServiceRoleClient().from('companies').select('id, name, nip').eq('id', companyId).maybeSingle()
+/** Kontekst jak dla wiadomości z WhatsApp, ale z czatu w aplikacji (firma i uprawnienia z sesji, nie z telefonu). */
+async function panelContext(
+  companyId: string,
+  access: CompanyAccess,
+  text: string,
+  normalized: string,
+): Promise<WaContext> {
+  const { data: company } = await createServiceRoleClient()
+    .from('companies')
+    .select('id, name, nip')
+    .eq('id', companyId)
+    .maybeSingle()
   return {
     text,
     normalized,
@@ -131,7 +234,9 @@ async function panelContext(companyId: string, access: CompanyAccess, text: stri
     phone: '',
     messageId: null,
     user: { id: access.user.id, name: access.user.name, email: access.user.email },
-    company: company ? { id: company.id as string, name: (company.name as string) ?? '', nip: (company.nip as string | null) ?? null } : { id: companyId, name: '', nip: null },
+    company: company
+      ? { id: company.id as string, name: (company.name as string) ?? '', nip: (company.nip as string | null) ?? null }
+      : { id: companyId, name: '', nip: null },
     role: access.isSuperAdmin ? 'company_owner' : access.role,
     permissions: access.permissions,
     companies: [],

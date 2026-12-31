@@ -1,21 +1,9 @@
 'use client'
 
+import { APP_LOCALE } from '@/lib/country'
 import { useState, useEffect } from 'react'
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
@@ -132,10 +120,8 @@ export function IntegrationRequestsManager() {
         // Zaktualizuj listę zgłoszeń
         setRequests(prev =>
           prev.map(req =>
-            req.id === selectedRequest.id
-              ? { ...req, status: editingStatus as any, notes: editingNotes }
-              : req
-          )
+            req.id === selectedRequest.id ? { ...req, status: editingStatus as any, notes: editingNotes } : req,
+          ),
         )
         toast.success('Zgłoszenie zostało zaktualizowane')
         setShowEditDialog(false)
@@ -151,7 +137,7 @@ export function IntegrationRequestsManager() {
   }
 
   // Filtruj zgłoszenia
-  const filteredRequests = requests.filter((req) => {
+  const filteredRequests = requests.filter(req => {
     const matchesSearch =
       req.system_name.toLowerCase().includes(searchQuery.toLowerCase()) ||
       req.contact_email.toLowerCase().includes(searchQuery.toLowerCase())
@@ -172,9 +158,7 @@ export function IntegrationRequestsManager() {
       {/* Header */}
       <div>
         <h1 className="text-3xl font-bold tracking-tight">Zgłoszenia integracji</h1>
-        <p className="text-muted-foreground">
-          Zarządzaj zgłoszeniami użytkowników dotyczącymi nowych integracji
-        </p>
+        <p className="text-muted-foreground">Zarządzaj zgłoszeniami użytkowników dotyczącymi nowych integracji</p>
       </div>
 
       {/* Filters */}
@@ -187,16 +171,17 @@ export function IntegrationRequestsManager() {
             <div className="space-y-2">
               <Label>Szukaj</Label>
               <Input
+                aria-label="Szukaj"
                 placeholder="System, email..."
                 value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
+                onChange={e => setSearchQuery(e.target.value)}
               />
             </div>
 
             <div className="space-y-2">
               <Label>Status</Label>
               <Select value={statusFilter} onValueChange={setStatusFilter}>
-                <SelectTrigger>
+                <SelectTrigger aria-label="Status">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -213,7 +198,7 @@ export function IntegrationRequestsManager() {
             <div className="space-y-2">
               <Label>Priorytet</Label>
               <Select value={priorityFilter} onValueChange={setPriorityFilter}>
-                <SelectTrigger>
+                <SelectTrigger aria-label="Priorytet">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -231,12 +216,8 @@ export function IntegrationRequestsManager() {
       {/* Requests Table */}
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">
-            Zgłoszenia ({filteredRequests.length})
-          </CardTitle>
-          <CardDescription>
-            Wszystkie zgłoszenia integracji od użytkowników
-          </CardDescription>
+          <CardTitle className="text-base">Zgłoszenia ({filteredRequests.length})</CardTitle>
+          <CardDescription>Wszystkie zgłoszenia integracji od użytkowników</CardDescription>
         </CardHeader>
         <CardContent>
           {filteredRequests.length === 0 ? (
@@ -257,13 +238,11 @@ export function IntegrationRequestsManager() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {filteredRequests.map((request) => (
+                  {filteredRequests.map(request => (
                     <TableRow key={request.id}>
                       <TableCell>
                         <div className="font-medium">{request.system_name}</div>
-                        <div className="text-sm text-muted-foreground line-clamp-1">
-                          {request.description}
-                        </div>
+                        <div className="text-sm text-muted-foreground line-clamp-1">{request.description}</div>
                       </TableCell>
                       <TableCell className="text-sm">{request.contact_email}</TableCell>
                       <TableCell>
@@ -281,14 +260,10 @@ export function IntegrationRequestsManager() {
                         </span>
                       </TableCell>
                       <TableCell className="text-sm">
-                        {new Date(request.created_at).toLocaleDateString('pl-PL')}
+                        {new Date(request.created_at).toLocaleDateString(APP_LOCALE)}
                       </TableCell>
                       <TableCell className="text-right">
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() => handleEditRequest(request)}
-                        >
+                        <Button size="sm" variant="outline" onClick={() => handleEditRequest(request)}>
                           <Settings className="h-4 w-4 mr-1" />
                           Edytuj
                         </Button>
@@ -316,16 +291,14 @@ export function IntegrationRequestsManager() {
             <div className="space-y-4 py-4">
               <div className="space-y-2">
                 <Label className="font-semibold">Opis potrzeby</Label>
-                <div className="p-3 bg-muted rounded-md text-sm">
-                  {selectedRequest.description}
-                </div>
+                <div className="p-3 bg-muted rounded-md text-sm">{selectedRequest.description}</div>
               </div>
 
               <div className="grid gap-4 md:grid-cols-2">
                 <div className="space-y-2">
                   <Label>Status</Label>
                   <Select value={editingStatus} onValueChange={setEditingStatus} disabled={isSaving}>
-                    <SelectTrigger>
+                    <SelectTrigger aria-label="Status">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -359,17 +332,18 @@ export function IntegrationRequestsManager() {
               <div className="space-y-2">
                 <Label>Notatki administratora</Label>
                 <Textarea
+                  aria-label="Notatki administratora"
                   placeholder="Dodaj notatki dotyczące tego zgłoszenia..."
                   value={editingNotes}
-                  onChange={(e) => setEditingNotes(e.target.value)}
+                  onChange={e => setEditingNotes(e.target.value)}
                   disabled={isSaving}
                   rows={4}
                 />
               </div>
 
               <div className="text-xs text-muted-foreground">
-                Zgłoszenie z: {new Date(selectedRequest.created_at).toLocaleDateString('pl-PL')} o{' '}
-                {new Date(selectedRequest.created_at).toLocaleTimeString('pl-PL')}
+                Zgłoszenie z: {new Date(selectedRequest.created_at).toLocaleDateString(APP_LOCALE)} o{' '}
+                {new Date(selectedRequest.created_at).toLocaleTimeString(APP_LOCALE)}
               </div>
             </div>
           )}

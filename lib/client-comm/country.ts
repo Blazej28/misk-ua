@@ -1,10 +1,12 @@
+import { APP_LOCALE, APP_TIME_ZONE } from '@/lib/country'
+
 /**
- * Komunikacja z klientami – ustawienia kraju tej wersji programu (UA). Jedyny plik (obok texts.ts) różny w PL/SK/UA.
+ * Komunikacja z klientami – ustawienia kraju tej wersji programu (PL). Jedyny plik (obok texts.ts) różny w PL/SK/UA.
  */
 export const CC_COUNTRY = {
   code: 'UA',
   locale: 'uk-UA',
-  timeZone: 'Europe/Kyiv',
+  timeZone: APP_TIME_ZONE,
   currency: 'UAH',
   /** Numer kierunkowy i długość numeru krajowego klienta. */
   phoneCc: '380',

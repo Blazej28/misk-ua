@@ -1,37 +1,49 @@
 'use client'
 
+import { useLoadTicket } from '@/lib/use-current-load'
 import Link from 'next/link'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowDown,
   ArrowUp,
   CalendarDays,
   ChevronLeft,
   ChevronRight,
+  Columns2,
   ExternalLink,
+  Layers,
   Loader2,
   PanelLeftClose,
+  Pencil,
   PanelRightClose,
+  Pin,
+  PinOff,
   Plus,
   Settings2,
+  Trash2,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
+import { Slider } from '@/components/ui/slider'
 import { Switch } from '@/components/ui/switch'
 import { useApp } from '@/lib/context'
 import { cn } from '@/lib/utils'
 import {
   addDays,
   addMonths,
+  CALENDAR_CHANGED,
   CAL_SOURCES,
   countByDay,
   DEFAULT_LAYOUT,
   monthGrid,
   moveSection,
+  OPACITY_MAX,
+  OPACITY_MIN,
+  spanLength,
   visibleItems,
   weekStart,
   WIDTH_PX,
@@ -41,12 +53,14 @@ import {
   type CalSection,
   type CalSource,
 } from '@/lib/cal-panel/core'
+import { useFeature } from '@/lib/feature-flags/client'
 import { CT } from '@/lib/cal-panel/texts'
 import { COUNTRY } from '@/lib/przechowalnia/country'
-import { setCalLayout, setCalSheet, useCalPanel } from '@/components/cal-panel/layout-store'
+import { setCalLayout, setCalSheet, startCalPanelQuiet, useCalPanel } from '@/components/cal-panel/layout-store'
 import { AbsencesSection } from '@/components/absences/absences-section'
 import { absenceDays, type PlannedAbsence } from '@/lib/absences/core'
 import { AT } from '@/lib/absences/texts'
+import { todayInCountry } from '@/lib/today'
 
 const KIND_DOT: Record<CalItemKind, string> = {
   google: 'bg-sky-500',
@@ -80,7 +94,12 @@ interface Data {
 /** Panel kalendarza przy krawędzi ekranu (szerokie ekrany). `side` = która krawędź tego miejsca w układzie strony. */
 export function CalendarSideDock({ side }: { side: 'left' | 'right' }) {
   const { layout } = useCalPanel()
+  const workspaceV2 = useFeature('workspace_v2').on
+  useEffect(() => {
+    if (workspaceV2) startCalPanelQuiet()
+  }, [workspaceV2])
   if (layout.side !== side) return null
+  if (layout.mode === 'overlay') return <CalendarOverlay side={side} layout={layout} />
   if (layout.collapsed)
     return (
       <aside
@@ -104,12 +123,86 @@ export function CalendarSideDock({ side }: { side: 'left' | 'right' }) {
     <aside
       style={{ width: WIDTH_PX[layout.width] }}
       className={cn(
-        'sticky top-16 hidden h-[calc(100svh-4rem)] shrink-0 overflow-y-auto bg-background/60 xl:block print:hidden',
+        'sticky top-16 hidden h-[calc(100svh-4rem)] shrink-0 overflow-y-auto overflow-x-hidden bg-background xl:block print:hidden',
         side === 'right' ? 'border-l' : 'border-r',
       )}
     >
       <CalendarPanelBody layout={layout} docked={side} />
     </aside>
+  )
+}
+
+/** Elementy poza panelem, których kliknięcie nie chowa podglądu (okienka, listy, ikona kalendarza w nagłówku, komunikaty). */
+const KEEP_OPEN_SELECTOR =
+  '[data-radix-popper-content-wrapper],[role="dialog"],[role="alertdialog"],[data-cal-toggle],[data-sonner-toaster]'
+
+/**
+ * Panel „na wierzchu”: leży nad treścią strony (wrapper ma zerową szerokość, więc układ strony się nie przesuwa),
+ * tło półprzezroczyste wg „Krycie tła”. Nieprzypięty chowa się po kliknięciu w stronę albo Esc; przycisk obok pinezki zagnieżdża go obok strony.
+ */
+function CalendarOverlay({ side, layout }: { side: 'left' | 'right'; layout: CalLayout }) {
+  const ref = useRef<HTMLElement>(null)
+  const width = WIDTH_PX[layout.width]
+  const { quiet } = useCalPanel()
+  const open = !layout.collapsed && !(quiet && !layout.pinned)
+
+  useEffect(() => {
+    if (!open || layout.pinned) return
+    const close = () => setCalLayout(l => ({ ...l, collapsed: true }))
+    const onDown = (e: PointerEvent) => {
+      const t = e.target as Element | null
+      if (!t || ref.current?.contains(t) || t.closest?.(KEEP_OPEN_SELECTOR)) return
+      close()
+    }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !document.querySelector('[data-radix-popper-content-wrapper],[role="dialog"]')) close()
+    }
+    document.addEventListener('pointerdown', onDown)
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('pointerdown', onDown)
+      document.removeEventListener('keydown', onKey)
+    }
+  }, [open, layout.pinned])
+
+  return (
+    <div className="relative z-30 hidden w-0 shrink-0 xl:block print:hidden">
+      {open ? (
+        <aside
+          ref={ref}
+          style={{
+            width,
+            marginLeft: side === 'right' ? -width : 0,
+            // oklab, nie oklch: mieszanie z transparent w oklch gubi odcień i tło robi się różowawe
+            background: `color-mix(in oklab, var(--background) ${layout.opacity}%, transparent)`,
+          }}
+          className={cn(
+            'sticky top-16 h-[calc(100svh-4rem)] overflow-y-auto overflow-x-hidden shadow-2xl',
+            side === 'right' ? 'border-l' : 'border-r',
+          )}
+        >
+          <CalendarPanelBody layout={layout} docked={side} overlay />
+        </aside>
+      ) : (
+        <div
+          style={{ marginLeft: side === 'right' ? -44 : 0 }}
+          className={cn(
+            'sticky top-20 mt-4 flex w-11 justify-center rounded-md border bg-background/90 py-1 shadow-md',
+            side === 'right' ? 'rounded-r-none border-r-0' : 'rounded-l-none border-l-0',
+          )}
+        >
+          <Button
+            variant="ghost"
+            size="icon"
+            title={CT.expand}
+            aria-label={CT.expand}
+            onClick={() => setCalLayout(l => ({ ...l, collapsed: false }))}
+          >
+            <CalendarDays className="h-5 w-5 text-primary" />
+          </Button>
+        </div>
+      )}
+    </div>
   )
 }
 
@@ -120,18 +213,29 @@ export function CalendarSheet() {
     <Sheet open={sheetOpen} onOpenChange={setCalSheet}>
       <SheetContent
         side={layout.side === 'left' ? 'left' : 'right'}
-        className="w-[min(100vw,380px)] overflow-y-auto p-0"
+        className="w-[min(100vw,380px)] overflow-y-auto overflow-x-hidden p-0"
       >
         <SheetHeader className="sr-only">
           <SheetTitle>{CT.title}</SheetTitle>
         </SheetHeader>
-        {sheetOpen && <CalendarPanelBody layout={layout} />}
+        {sheetOpen && <CalendarPanelBody layout={layout} inSheet />}
       </SheetContent>
     </Sheet>
   )
 }
 
-function CalendarPanelBody({ layout, docked }: { layout: CalLayout; docked?: 'left' | 'right' }) {
+function CalendarPanelBody({
+  layout,
+  docked,
+  overlay,
+  inSheet,
+}: {
+  layout: CalLayout
+  docked?: 'left' | 'right'
+  overlay?: boolean
+  /** W wysuwanym oknie (telefon): miejsce na krzyżyk zamykania w prawym górnym rogu. */
+  inSheet?: boolean
+}) {
   const { activeCompany } = useApp()
   const companyId = activeCompany?.id ?? null
   const [data, setData] = useState<Data | null>(null)
@@ -140,38 +244,44 @@ function CalendarPanelBody({ layout, docked }: { layout: CalLayout; docked?: 'le
   const [selected, setSelected] = useState<string | null>(null)
   const [absences, setAbsences] = useState<PlannedAbsence[]>([])
 
-  const today = data?.today ?? new Date().toISOString().slice(0, 10)
+  const today = data?.today ?? todayInCountry()
   const monthIso = month ?? `${today.slice(0, 7)}-01`
   const grid = useMemo(() => monthGrid(monthIso), [monthIso])
   const sel = selected ?? today
   const wStart = weekStart(sel)
   const wEnd = addDays(wStart, 6)
 
+  const loadKey = `${companyId}|${grid[0]}`
+  const ticket = useLoadTicket(loadKey)
+  const absTicket = useLoadTicket(loadKey)
   const load = useCallback(async () => {
+    const isCurrent = ticket(loadKey)
     setLoading(true)
     try {
       const q = new URLSearchParams({ from: grid[0], to: grid[41] })
       if (companyId) q.set('company_id', companyId)
       const r = await fetch(`/api/kalendarz-panel?${q}`, { cache: 'no-store' })
       const j = await r.json().catch(() => null)
+      if (!isCurrent()) return
       if (!r.ok || !j) throw new Error(j?.error || CT.loadError)
       setData({ today: j.today, items: j.items ?? [], google: j.google })
     } catch {
       setData(d => d ?? null)
     } finally {
-      setLoading(false)
+      if (isCurrent()) setLoading(false)
     }
-  }, [grid, companyId])
+  }, [grid, companyId, loadKey, ticket])
 
   // planowane nieobecności firmy (sekcja na górze i pomarańczowe kreski w siatce)
   const loadAbsences = useCallback(async () => {
     if (!companyId) return setAbsences([])
+    const isCurrent = absTicket(loadKey)
     const q = new URLSearchParams({ company_id: companyId, from: grid[0], to: grid[41] })
     const j = await fetch(`/api/nieobecnosci?${q}`, { cache: 'no-store' })
       .then(r => (r.ok ? r.json() : null))
       .catch(() => null)
-    if (j?.absences) setAbsences(j.absences)
-  }, [grid, companyId])
+    if (j?.absences && isCurrent()) setAbsences(j.absences)
+  }, [grid, companyId, loadKey, absTicket])
 
   useEffect(() => {
     load()
@@ -181,12 +291,15 @@ function CalendarPanelBody({ layout, docked }: { layout: CalLayout; docked?: 'le
   }, [loadAbsences])
   // co 5 minut i po powrocie do karty – nowe spotkania z Google i opłacone faktury
   useEffect(() => {
-    const t = setInterval(load, 5 * 60000)
+    const t = setInterval(() => document.visibilityState === 'visible' && load(), 5 * 60000)
     const onVis = () => document.visibilityState === 'visible' && load()
+    const onChanged = () => load()
     document.addEventListener('visibilitychange', onVis)
+    window.addEventListener(CALENDAR_CHANGED, onChanged)
     return () => {
       clearInterval(t)
       document.removeEventListener('visibilitychange', onVis)
+      window.removeEventListener(CALENDAR_CHANGED, onChanged)
     }
   }, [load])
 
@@ -212,12 +325,40 @@ function CalendarPanelBody({ layout, docked }: { layout: CalLayout; docked?: 'le
   const sections = layout.order.filter(s => !layout.hidden.includes(s))
 
   return (
-    <div className="flex flex-col gap-4 p-3">
-      <div className="flex items-center gap-1">
+    <div className="flex min-w-0 flex-col gap-4 p-3">
+      <div className={cn('flex items-center gap-1', inSheet && 'pr-9')}>
         <CalendarDays className="h-4 w-4 text-primary" />
         <h2 className="flex-1 text-sm font-semibold">{CT.title}</h2>
         {loading && <Loader2 className="h-3.5 w-3.5 animate-spin text-muted-foreground" />}
-        <LayoutSettings layout={layout} />
+        {overlay && (
+          <Button
+            variant="ghost"
+            size="icon"
+            className="h-8 w-8"
+            title={layout.pinned ? CT.unpin : CT.pin}
+            aria-label={layout.pinned ? CT.unpin : CT.pin}
+            aria-pressed={layout.pinned}
+            onClick={() => setCalLayout(l => ({ ...l, pinned: !l.pinned }))}
+          >
+            {layout.pinned ? <Pin className="h-4 w-4 fill-current text-primary" /> : <PinOff className="h-4 w-4" />}
+          </Button>
+        )}
+        {docked && (
+          <Button
+            variant="ghost"
+            size="icon"
+            className="h-8 w-8"
+            title={overlay ? CT.nest : CT.unnest}
+            aria-label={overlay ? CT.nest : CT.unnest}
+            aria-pressed={!overlay}
+            onClick={() =>
+              setCalLayout(l => ({ ...l, mode: l.mode === 'overlay' ? 'dock' : 'overlay', collapsed: false }))
+            }
+          >
+            {overlay ? <Columns2 className="h-4 w-4" /> : <Layers className="h-4 w-4 text-primary" />}
+          </Button>
+        )}
+        <LayoutSettings layout={layout} docked={docked} />
         {docked && (
           <Button
             variant="ghost"
@@ -347,7 +488,7 @@ function MonthGrid(p: {
               className={cn(
                 'flex h-10 flex-col items-center justify-center rounded-md text-xs transition-colors hover:bg-muted',
                 away && 'border-b-2 border-orange-400',
-                !inMonth && 'text-muted-foreground/50',
+                !inMonth && 'text-muted-foreground',
                 inWeek && 'bg-primary/5',
                 d === p.today && 'font-bold text-primary ring-1 ring-primary/40',
                 d === p.selected && 'bg-primary text-primary-foreground hover:bg-primary/90',
@@ -373,6 +514,138 @@ function MonthGrid(p: {
   )
 }
 
+interface EventDraft {
+  text: string
+  date: string
+  time: string
+  end: string
+}
+
+/** Formularz własnego zadania/wydarzenia: „Dodaj” i „Zmień” (z „Usuń”). */
+function EventForm(p: {
+  initial: EventDraft
+  submitLabel: string
+  onSubmit: (d: EventDraft) => Promise<boolean>
+  onCancel: () => void
+  onDelete?: () => Promise<void>
+}) {
+  const [d, setD] = useState<EventDraft>(p.initial)
+  const [multi, setMulti] = useState(!!p.initial.end && p.initial.end > p.initial.date)
+  const [saving, setSaving] = useState(false)
+  const [confirmDel, setConfirmDel] = useState(false)
+  const set = (patch: Partial<EventDraft>) => setD(x => ({ ...x, ...patch }))
+  const endBad = multi && !!d.end && d.end < d.date
+
+  const submit = async () => {
+    if (!d.text.trim() || endBad) return
+    setSaving(true)
+    await p.onSubmit({ ...d, end: multi ? d.end : '' })
+    setSaving(false)
+  }
+
+  return (
+    <div className="mb-3 space-y-2 rounded-lg border bg-card p-2">
+      <Input
+        autoFocus
+        value={d.text}
+        maxLength={300}
+        placeholder={CT.addPlaceholder}
+        onChange={e => set({ text: e.target.value })}
+        onKeyDown={e => e.key === 'Enter' && submit()}
+        className="h-8 md:text-sm"
+      />
+      <div className="flex items-end gap-2">
+        <label className="min-w-0 flex-1 text-[11px] text-muted-foreground">
+          {multi ? CT.fFrom : CT.fDate}
+          <Input
+            type="date"
+            value={d.date}
+            onChange={e => {
+              const v = e.target.value
+              // przesunięcie początku przesuwa też koniec (ta sama długość)
+              if (multi && d.end && v && d.date) {
+                const len = spanLength(d.date, d.end)
+                set({ date: v, end: addDays(v, len - 1) })
+              } else set({ date: v })
+            }}
+            className="h-8 min-w-0 md:text-xs"
+          />
+        </label>
+        {multi ? (
+          <label className="min-w-0 flex-1 text-[11px] text-muted-foreground">
+            {CT.fTo}
+            <Input
+              type="date"
+              value={d.end}
+              min={d.date}
+              onChange={e => set({ end: e.target.value })}
+              className={cn('h-8 min-w-0 md:text-xs', endBad && 'border-destructive')}
+            />
+          </label>
+        ) : (
+          <label className="w-24 min-w-0 shrink-0 text-[11px] text-muted-foreground">
+            {CT.fTime}
+            <Input
+              type="time"
+              value={d.time}
+              onChange={e => set({ time: e.target.value })}
+              className="h-8 min-w-0 md:text-xs"
+            />
+          </label>
+        )}
+      </div>
+      <label className="flex items-center gap-2 text-xs">
+        <Checkbox
+          checked={multi}
+          onCheckedChange={v => {
+            const on = v === true
+            setMulti(on)
+            if (on && (!d.end || d.end <= d.date)) set({ end: addDays(d.date, 1), time: '' })
+          }}
+        />
+        {CT.fMultiDay}
+        {multi && <span className="text-muted-foreground">· {CT.fMultiDayHint}</span>}
+      </label>
+      {endBad && <p className="text-[11px] text-destructive">{CT.endBeforeStart}</p>}
+      <div className="flex items-center justify-end gap-1">
+        {p.onDelete &&
+          (confirmDel ? (
+            <Button
+              variant="destructive"
+              size="sm"
+              className="mr-auto h-7"
+              disabled={saving}
+              onClick={async () => {
+                setSaving(true)
+                await p.onDelete!()
+                setSaving(false)
+              }}
+            >
+              {CT.removeConfirm}
+            </Button>
+          ) : (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="mr-auto h-7 text-destructive hover:text-destructive"
+              onClick={() => setConfirmDel(true)}
+            >
+              <Trash2 className="mr-1 h-3.5 w-3.5" />
+              {CT.remove}
+            </Button>
+          ))}
+        <Button variant="ghost" size="sm" className="h-7" onClick={p.onCancel}>
+          {CT.addCancel}
+        </Button>
+        <Button size="sm" className="h-7" disabled={saving || !d.text.trim() || endBad} onClick={submit}>
+          {saving && <Loader2 className="mr-1 h-3 w-3 animate-spin" />}
+          {p.submitLabel}
+        </Button>
+      </div>
+    </div>
+  )
+}
+
 function WeekTasks(p: {
   title: string
   from: string
@@ -386,11 +659,8 @@ function WeekTasks(p: {
 }) {
   const locale = COUNTRY.locale
   const [adding, setAdding] = useState(false)
-  const [text, setText] = useState('')
-  const [date, setDate] = useState(p.selected)
-  const [time, setTime] = useState('')
-  const [saving, setSaving] = useState(false)
-  useEffect(() => setDate(p.selected), [p.selected])
+  // klucz edytowanej pozycji + dzień, w którym kliknięto (wydarzenie na kilka dni jest w kilku dniach)
+  const [editing, setEditing] = useState<{ key: string; day: string } | null>(null)
 
   const days = Array.from({ length: 7 }, (_, i) => addDays(p.from, i)).filter(d => p.items.some(i => i.date === d))
   const dayLabel = (d: string) =>
@@ -398,28 +668,27 @@ function WeekTasks(p: {
       new Date(`${d}T00:00:00Z`),
     )
 
-  const save = async () => {
-    if (!text.trim()) return
-    setSaving(true)
+  const send = async (method: 'POST' | 'PATCH' | 'DELETE', body?: Record<string, unknown>, id?: string) => {
     try {
-      const r = await fetch('/api/kalendarz-panel', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ company_id: p.companyId, text, date, time: time || null }),
+      const r = await fetch(`/api/kalendarz-panel${id ? `?id=${encodeURIComponent(id)}` : ''}`, {
+        method,
+        headers: body ? { 'Content-Type': 'application/json' } : undefined,
+        body: body ? JSON.stringify(body) : undefined,
       })
       const j = await r.json().catch(() => null)
       if (!r.ok) throw new Error(j?.error || CT.loadError)
-      toast.success(CT.added)
-      setText('')
-      setTime('')
-      setAdding(false)
-      p.onAdded()
+      return true
     } catch (e) {
       toast.error((e as Error).message)
-    } finally {
-      setSaving(false)
+      return false
     }
   }
+  const fields = (d: EventDraft) => ({
+    text: d.text,
+    date: d.date,
+    time: d.end ? null : d.time || null,
+    end_date: d.end || null,
+  })
 
   return (
     <section>
@@ -431,36 +700,30 @@ function WeekTasks(p: {
           className="h-7 w-7"
           title={CT.addTask}
           aria-label={CT.addTask}
-          onClick={() => setAdding(a => !a)}
+          onClick={() => {
+            setEditing(null)
+            setAdding(a => !a)
+          }}
         >
           <Plus className="h-4 w-4" />
         </Button>
       </div>
       {adding && (
-        <div className="mb-3 space-y-2 rounded-lg border bg-card p-2">
-          <Input
-            autoFocus
-            value={text}
-            maxLength={300}
-            placeholder={CT.addPlaceholder}
-            onChange={e => setText(e.target.value)}
-            onKeyDown={e => e.key === 'Enter' && save()}
-            className="h-8 text-sm"
-          />
-          <div className="flex gap-2">
-            <Input type="date" value={date} onChange={e => setDate(e.target.value)} className="h-8 text-xs" />
-            <Input type="time" value={time} onChange={e => setTime(e.target.value)} className="h-8 w-24 text-xs" />
-          </div>
-          <div className="flex justify-end gap-1">
-            <Button variant="ghost" size="sm" className="h-7" onClick={() => setAdding(false)}>
-              {CT.addCancel}
-            </Button>
-            <Button size="sm" className="h-7" disabled={saving || !text.trim()} onClick={save}>
-              {saving && <Loader2 className="mr-1 h-3 w-3 animate-spin" />}
-              {CT.addSave}
-            </Button>
-          </div>
-        </div>
+        <EventForm
+          key={p.selected}
+          initial={{ text: '', date: p.selected, time: '', end: '' }}
+          submitLabel={CT.addSave}
+          onCancel={() => setAdding(false)}
+          onSubmit={async d => {
+            const ok = await send('POST', { company_id: p.companyId, ...fields(d) })
+            if (ok) {
+              toast.success(CT.added)
+              setAdding(false)
+              p.onAdded()
+            }
+            return ok
+          }}
+        />
       )}
       {p.loading ? (
         <p className="text-xs text-muted-foreground">{CT.loading}</p>
@@ -483,9 +746,52 @@ function WeekTasks(p: {
               <ul className="space-y-1">
                 {p.items
                   .filter(i => i.date === d)
-                  .map(i => (
-                    <TaskRow key={i.key} item={i} onToggle={() => p.onToggle(i)} />
-                  ))}
+                  .map(i =>
+                    editing && editing.key === i.key && editing.day === d && i.id ? (
+                      <li key={i.key}>
+                        <EventForm
+                          initial={{
+                            text: i.title,
+                            date: i.start ?? i.date,
+                            time: i.allDay ? '' : (i.start ?? i.date) === i.date ? (i.time ?? '') : '',
+                            end: i.end ?? '',
+                          }}
+                          submitLabel={CT.editSave}
+                          onCancel={() => setEditing(null)}
+                          onSubmit={async f => {
+                            const ok = await send('PATCH', { id: i.id, ...fields(f) })
+                            if (ok) {
+                              toast.success(CT.saved)
+                              setEditing(null)
+                              p.onAdded()
+                            }
+                            return ok
+                          }}
+                          onDelete={async () => {
+                            if (await send('DELETE', undefined, i.id!)) {
+                              toast.success(CT.removed)
+                              setEditing(null)
+                              p.onAdded()
+                            }
+                          }}
+                        />
+                      </li>
+                    ) : (
+                      <TaskRow
+                        key={i.key}
+                        item={i}
+                        onToggle={() => p.onToggle(i)}
+                        onEdit={
+                          i.id
+                            ? () => {
+                                setAdding(false)
+                                setEditing({ key: i.key, day: d })
+                              }
+                            : undefined
+                        }
+                      />
+                    ),
+                  )}
               </ul>
             </div>
           ))}
@@ -495,7 +801,7 @@ function WeekTasks(p: {
   )
 }
 
-function TaskRow({ item: i, onToggle }: { item: CalItem; onToggle: () => void }) {
+function TaskRow({ item: i, onToggle, onEdit }: { item: CalItem; onToggle: () => void; onEdit?: () => void }) {
   const body = (
     <>
       <span className={cn('block truncate text-sm leading-tight', i.done && 'text-muted-foreground line-through')}>
@@ -519,7 +825,13 @@ function TaskRow({ item: i, onToggle }: { item: CalItem; onToggle: () => void })
       <div className="min-w-0 flex-1">
         {i.href ? (
           i.external ? (
-            <a href={i.href} target="_blank" rel="noopener noreferrer" className="block hover:underline">
+            <a
+              href={i.href}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="block hover:underline"
+              title={i.kind === 'google' ? CT.googleEdit : undefined}
+            >
               {body}
             </a>
           ) : (
@@ -527,15 +839,41 @@ function TaskRow({ item: i, onToggle }: { item: CalItem; onToggle: () => void })
               {body}
             </Link>
           )
+        ) : onEdit ? (
+          <button type="button" className="block w-full text-left hover:underline" title={CT.edit} onClick={onEdit}>
+            {body}
+          </button>
         ) : (
           body
         )}
       </div>
+      {onEdit && (
+        <Button
+          variant="ghost"
+          size="icon"
+          className="h-6 w-6 shrink-0 text-muted-foreground"
+          title={CT.edit}
+          aria-label={CT.edit}
+          onClick={onEdit}
+        >
+          <Pencil className="h-3.5 w-3.5" />
+        </Button>
+      )}
     </li>
   )
 }
 
-function LayoutSettings({ layout }: { layout: CalLayout }) {
+/** Prostokąt panelu na wysokości przycisku ustawień: punkt zaczepienia okna obok panelu. */
+function panelAnchorRect(button: HTMLElement | null): DOMRect {
+  const b = button?.getBoundingClientRect() ?? new DOMRect()
+  const panel = button?.closest('aside')?.getBoundingClientRect()
+  return panel ? new DOMRect(panel.x, b.y, panel.width, b.height) : b
+}
+
+function LayoutSettings({ layout, docked }: { layout: CalLayout; docked?: 'left' | 'right' }) {
+  const triggerRef = useRef<HTMLButtonElement>(null)
+  // Okno ustawień staje obok panelu, nie na nim – zmianę krycia i sekcji widać od razu
+  const panelRef = useRef({ getBoundingClientRect: () => panelAnchorRect(triggerRef.current) })
   const set = (patch: Partial<CalLayout>) => setCalLayout(l => ({ ...l, ...patch }))
   const choice = <T extends string>(value: T, current: T, label: string, onPick: (v: T) => void) => (
     <Button
@@ -551,11 +889,23 @@ function LayoutSettings({ layout }: { layout: CalLayout }) {
   return (
     <Popover>
       <PopoverTrigger asChild>
-        <Button variant="ghost" size="icon" className="h-8 w-8" title={CT.settings} aria-label={CT.settings}>
+        <Button
+          ref={triggerRef}
+          variant="ghost"
+          size="icon"
+          className="h-8 w-8"
+          title={CT.settings}
+          aria-label={CT.settings}
+        >
           <Settings2 className="h-4 w-4" />
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-72 space-y-4 text-sm">
+      {docked && <PopoverAnchor virtualRef={panelRef} />}
+      <PopoverContent
+        align={docked ? 'start' : 'end'}
+        side={docked === 'right' ? 'left' : docked === 'left' ? 'right' : 'bottom'}
+        className="max-h-(--radix-popover-content-available-height) w-72 space-y-4 overflow-y-auto text-sm"
+      >
         <div>
           <div className="mb-1.5 text-xs font-semibold text-muted-foreground">{CT.sSide}</div>
           <div className="flex gap-1">
@@ -566,6 +916,37 @@ function LayoutSettings({ layout }: { layout: CalLayout }) {
               toast(CT.hiddenInfo)
             })}
           </div>
+        </div>
+        <div>
+          <div className="mb-1.5 text-xs font-semibold text-muted-foreground">{CT.sMode}</div>
+          <div className="flex gap-1">
+            {choice('overlay', layout.mode, CT.modeOverlay, v => set({ mode: v }))}
+            {choice('dock', layout.mode, CT.modeDock, v => set({ mode: v }))}
+          </div>
+          <p className="mt-1 text-[11px] text-muted-foreground">
+            {layout.mode === 'overlay' ? CT.modeOverlayHint : CT.modeDockHint}
+          </p>
+          {layout.mode === 'overlay' && (
+            <div className="mt-2 space-y-2">
+              <div className="flex items-center gap-2">
+                <span className="w-20 shrink-0 text-xs">{CT.sOpacity}</span>
+                <Slider
+                  min={OPACITY_MIN}
+                  max={OPACITY_MAX}
+                  step={5}
+                  value={[layout.opacity]}
+                  onValueChange={([v]) => set({ opacity: v })}
+                  aria-label={CT.sOpacity}
+                />
+                <span className="w-9 text-right text-xs tabular-nums">{layout.opacity}%</span>
+              </div>
+              <p className="text-[11px] text-muted-foreground">{CT.sOpacityHint}</p>
+              <label className="flex items-center gap-2">
+                <Switch checked={layout.pinned} onCheckedChange={v => set({ pinned: v })} />
+                <span className="text-xs">{CT.pinnedLabel}</span>
+              </label>
+            </div>
+          )}
         </div>
         <div>
           <div className="mb-1.5 text-xs font-semibold text-muted-foreground">{CT.sWidth}</div>

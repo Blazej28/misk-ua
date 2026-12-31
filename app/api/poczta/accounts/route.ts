@@ -18,8 +18,19 @@ export async function GET(request: NextRequest) {
   try {
     return NextResponse.json(
       {
-        accounts: await listMailAccounts(g.user.id, request.nextUrl.searchParams.get('scope') === 'private' ? 'private' : 'company', request.nextUrl.searchParams.get('companyId')),
-        presets: MAIL_PRESETS.map(p => ({ id: p.id, name: p.name, imap: p.imap, smtp: p.smtp, hint: p.hint ?? null, domains: p.domains ?? [] })),
+        accounts: await listMailAccounts(
+          g.user.id,
+          request.nextUrl.searchParams.get('scope') === 'private' ? 'private' : 'company',
+          request.nextUrl.searchParams.get('companyId'),
+        ),
+        presets: MAIL_PRESETS.map(p => ({
+          id: p.id,
+          name: p.name,
+          imap: p.imap,
+          smtp: p.smtp,
+          hint: p.hint ?? null,
+          domains: p.domains ?? [],
+        })),
         microsoft: microsoftConfigured(),
       },
       noStore,
@@ -63,23 +74,27 @@ export async function POST(request: NextRequest) {
     // Biblioteki IMAP/SMTP (ciężkie) wczytujemy dopiero przy podłączaniu skrzynki, lista skrzynek startuje szybciej
     const { verifyImapConfig } = await import('@/lib/mail/imap')
     await verifyImapConfig(cfg)
-    const id = await upsertMailAccount(g.user.id, {
-      provider: 'imap',
-      email,
-      is_private: b.is_private === true,
-      display_name: str(b.display_name) || g.user.name || null,
-      label: str(b.label, 80) || null,
-      imap_host: cfg.imap.host,
-      imap_port: cfg.imap.port,
-      imap_secure: cfg.imap.secure,
-      smtp_host: cfg.smtp.host,
-      smtp_port: cfg.smtp.port,
-      smtp_secure: cfg.smtp.secure,
-      username: cfg.username,
-      secret_sealed: sealMailSecret(password),
-      access_sealed: null,
-      token_expires_at: null,
-    }, typeof b.company_id === 'string' ? b.company_id : null)
+    const id = await upsertMailAccount(
+      g.user.id,
+      {
+        provider: 'imap',
+        email,
+        is_private: b.is_private === true,
+        display_name: str(b.display_name) || g.user.name || null,
+        label: str(b.label, 80) || null,
+        imap_host: cfg.imap.host,
+        imap_port: cfg.imap.port,
+        imap_secure: cfg.imap.secure,
+        smtp_host: cfg.smtp.host,
+        smtp_port: cfg.smtp.port,
+        smtp_secure: cfg.smtp.secure,
+        username: cfg.username,
+        secret_sealed: sealMailSecret(password),
+        access_sealed: null,
+        token_expires_at: null,
+      },
+      typeof b.company_id === 'string' ? b.company_id : null,
+    )
     const account = await publicForAccess(g.user.id, await getMailAccess(g.user.id, id))
     return NextResponse.json({ ok: true, account }, noStore)
   } catch (e) {

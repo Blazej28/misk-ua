@@ -9,7 +9,12 @@ const key = (userId: string | null | undefined) => `misk-mail-prefs:${userId ?? 
  * Jeden wspólny stan układu na kartę przeglądarki (strona Poczty i lewe menu widzą to samo,
  * np. gwiazdkę przy folderze). Najpierw z przeglądarki (bez mignięcia), potem z konta.
  */
-let current: { user: string | null; prefs: MailPrefs; dirty: boolean; fetched: boolean } = { user: null, prefs: DEFAULT_MAIL_PREFS, dirty: false, fetched: false }
+let current: { user: string | null; prefs: MailPrefs; dirty: boolean; fetched: boolean } = {
+  user: null,
+  prefs: DEFAULT_MAIL_PREFS,
+  dirty: false,
+  fetched: false,
+}
 const listeners = new Set<() => void>()
 const emit = () => listeners.forEach(l => l())
 const subscribe = (l: () => void) => {
@@ -45,7 +50,11 @@ function ensureUser(userId: string | null | undefined) {
 
 export function useMailPrefs(userId: string | null | undefined) {
   useEffect(() => ensureUser(userId), [userId])
-  const prefs = useSyncExternalStore(subscribe, () => current.prefs, () => DEFAULT_MAIL_PREFS)
+  const prefs = useSyncExternalStore(
+    subscribe,
+    () => current.prefs,
+    () => DEFAULT_MAIL_PREFS,
+  )
 
   const update = useCallback(
     (patch: Partial<MailPrefs> | ((p: MailPrefs) => Partial<MailPrefs>)) => {
@@ -60,13 +69,20 @@ export function useMailPrefs(userId: string | null | undefined) {
       }
       if (timer) clearTimeout(timer)
       timer = setTimeout(() => {
-        fetch('/api/poczta/prefs', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prefs: next }) }).catch(() => null)
+        fetch('/api/poczta/prefs', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ prefs: next }),
+        }).catch(() => null)
       }, 800)
     },
     [userId],
   )
 
-  const folderPrefs = useCallback((accountId: string | null): MailFolderPrefs => (accountId && prefs.folders[accountId]) || { fav: [], hidden: [] }, [prefs])
+  const folderPrefs = useCallback(
+    (accountId: string | null): MailFolderPrefs => (accountId && prefs.folders[accountId]) || { fav: [], hidden: [] },
+    [prefs],
+  )
   const updateFolders = useCallback(
     (accountId: string, fn: (f: MailFolderPrefs) => MailFolderPrefs) =>
       update(p => ({ folders: { ...p.folders, [accountId]: fn(p.folders[accountId] ?? { fav: [], hidden: [] }) } })),

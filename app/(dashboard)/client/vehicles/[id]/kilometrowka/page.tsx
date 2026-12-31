@@ -1,10 +1,12 @@
 'use client'
 
+import { APP_LOCALE } from '@/lib/country'
 import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
+import { recordCompany, useFollowCompany } from '@/lib/use-follow-company'
 import { useParams, useSearchParams } from 'next/navigation'
-import { ArrowLeft, Loader2 } from 'lucide-react'
-import { toast } from 'sonner'
+import { ArrowLeft } from 'lucide-react'
+import { RecordLoading } from '@/components/ui/record-loading'
 import { Button } from '@/components/ui/button'
 import { PrintPdfButtons } from '@/components/invoicing/print-pdf-buttons'
 import { safeFilePart } from '@/lib/invoicing/print-name'
@@ -12,7 +14,16 @@ import { monthLabel, monthRange, type MonthSummary } from '@/lib/vehicles/mileag
 
 interface Data {
   month: string
-  vehicle: { id: string; registration: string; make: string | null; model: string | null; vin: string | null; usage_kind?: 'company' | 'private'; vat26_date?: string | null; driver_name: string | null }
+  vehicle: {
+    id: string
+    registration: string
+    make: string | null
+    model: string | null
+    vin: string | null
+    usage_kind?: 'company' | 'private'
+    vat26_date?: string | null
+    driver_name: string | null
+  }
   company: { name: string; nip: string | null; address: string } | null
   rate: number
   summary: MonthSummary
@@ -20,15 +31,19 @@ interface Data {
 }
 
 const pl = (iso: string | null | undefined) => (iso ? iso.split('-').reverse().join('.') : '')
-const km = (n: number | null) => (n === null ? '……………' : n.toLocaleString('pl-PL'))
-const money = (n: number | null) => (n === null ? '' : n.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 }))
+const km = (n: number | null) => (n === null ? '……………' : n.toLocaleString(APP_LOCALE))
+const money = (n: number | null) =>
+  n === null ? '' : n.toLocaleString(APP_LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
 /** Wydruk / PDF: ewidencja przebiegu pojazdu za miesiąc (art. 86a ust. 7 ustawy o VAT) albo kilometrówka auta prywatnego. */
 export default function MileagePrintPage() {
   const { id } = useParams<{ id: string }>()
   const month = useSearchParams().get('month') ?? ''
   const [d, setD] = useState<Data | null>(null)
+  const [loadError, setLoadError] = useState<string | null>(null)
   const docRef = useRef<HTMLDivElement>(null)
+  // Zmiana firmy w nagłówku zamyka kartę poprzedniej firmy
+  const { mismatch } = useFollowCompany(recordCompany(d?.vehicle), '/client/vehicles')
 
   useEffect(() => {
     fetch(`/api/vehicles/${id}/trips?month=${month}`)
@@ -37,15 +52,11 @@ export default function MileagePrintPage() {
         if (!r.ok) throw new Error(j.error || 'Nie udało się pobrać ewidencji')
         setD(j)
       })
-      .catch(e => toast.error((e as Error).message))
+      .catch(e => setLoadError((e as Error).message))
   }, [id, month])
 
-  if (!d)
-    return (
-      <div className="flex justify-center p-10">
-        <Loader2 className="h-6 w-6 animate-spin" />
-      </div>
-    )
+  if (mismatch) return <p className="p-6 text-sm text-muted-foreground">Przełączam firmę…</p>
+  if (!d) return <RecordLoading error={loadError} backHref="/client/vehicles" />
 
   const v = d.vehicle
   const s = d.summary
@@ -70,13 +81,20 @@ export default function MileagePrintPage() {
         <PrintPdfButtons target={docRef} fileName={`Ewidencja_przebiegu_${safeFilePart(v.registration)}_${d.month}`} />
       </div>
 
-      <div ref={docRef} className="mx-auto max-w-[210mm] bg-white p-10 text-[11.5px] leading-snug text-neutral-900 shadow-sm print:max-w-none print:p-0 print:shadow-none">
+      <div
+        ref={docRef}
+        className="mx-auto max-w-[210mm] bg-white p-10 text-[11.5px] leading-snug text-neutral-900 shadow-sm print:max-w-none print:p-0 print:shadow-none"
+      >
         <div className="text-center">
           <div className="text-lg font-bold tracking-wide">{title}</div>
           <div>
             za okres {pl(from)} – {pl(to)}
           </div>
-          {!priv && <div className="text-[10px] text-neutral-600">prowadzona zgodnie z art. 86a ust. 6–8 ustawy z 11 marca 2004 r. o podatku od towarów i usług</div>}
+          {!priv && (
+            <div className="text-[10px] text-neutral-600">
+              prowadzona zgodnie z art. 86a ust. 6–8 ustawy z 11 marca 2004 r. o podatku od towarów i usług
+            </div>
+          )}
         </div>
 
         <div className="mt-5 grid grid-cols-2 gap-6">
@@ -93,7 +111,7 @@ export default function MileagePrintPage() {
             </div>
             {v.vin && <div>VIN: {v.vin}</div>}
             {!priv && v.vat26_date && <div>VAT-26 złożony: {pl(v.vat26_date)}</div>}
-            {priv && <div>Stawka za 1 km: {money(d.rate)} zł</div>}
+            {priv && <div>Stawka za 1 km: {money(d.rate)} грн</div>}
           </div>
         </div>
 
@@ -124,7 +142,7 @@ export default function MileagePrintPage() {
               <th className={`${cell} w-16`}>Liczba km</th>
               <th className={cell}>Imię i nazwisko kierującego</th>
               {priv && <th className={`${cell} w-16`}>Stawka</th>}
-              {priv && <th className={`${cell} w-20`}>Kwota (zł)</th>}
+              {priv && <th className={`${cell} w-20`}>Kwota (грн)</th>}
             </tr>
           </thead>
           <tbody>
@@ -143,9 +161,13 @@ export default function MileagePrintPage() {
                   {r.route_from} – {r.route_to}
                 </td>
                 <td className={cell}>{r.purpose}</td>
-                <td className={`${cell} text-right`}>{r.km.toLocaleString('pl-PL')}</td>
+                <td className={`${cell} text-right`}>{r.km.toLocaleString(APP_LOCALE)}</td>
                 <td className={cell}>{r.driver_name ?? ''}</td>
-                {priv && <td className={`${cell} text-right`}>{money(r.rate_per_km === null ? d.rate : Number(r.rate_per_km))}</td>}
+                {priv && (
+                  <td className={`${cell} text-right`}>
+                    {money(r.rate_per_km === null ? d.rate : Number(r.rate_per_km))}
+                  </td>
+                )}
                 {priv && <td className={`${cell} text-right`}>{money(r.amount)}</td>}
               </tr>
             ))}
@@ -155,7 +177,7 @@ export default function MileagePrintPage() {
               <td className={`${cell} text-right`} colSpan={4}>
                 Razem
               </td>
-              <td className={`${cell} text-right`}>{s.totalKm.toLocaleString('pl-PL')}</td>
+              <td className={`${cell} text-right`}>{s.totalKm.toLocaleString(APP_LOCALE)}</td>
               <td className={cell} />
               {priv && <td className={cell} />}
               {priv && <td className={`${cell} text-right`}>{money(s.amount)}</td>}
@@ -165,16 +187,21 @@ export default function MileagePrintPage() {
 
         {s.difference !== null && Math.abs(s.difference) >= 1 && (
           <p className="mt-2 text-[10.5px] text-neutral-600">
-            Uwaga: przebieg z licznika różni się od sumy wpisów o {Math.abs(s.difference).toLocaleString('pl-PL')} km.
+            Uwaga: przebieg z licznika różni się od sumy wpisów o {Math.abs(s.difference).toLocaleString(APP_LOCALE)}{' '}
+            km.
           </p>
         )}
 
         <div className="mt-14 grid grid-cols-2 gap-10 text-center text-[10.5px]">
           <div>
-            <div className="border-t border-dotted border-neutral-500 pt-1">{priv ? 'Podpis użytkownika pojazdu' : 'Podpis osoby kierującej'}</div>
+            <div className="border-t border-dotted border-neutral-500 pt-1">
+              {priv ? 'Podpis użytkownika pojazdu' : 'Podpis osoby kierującej'}
+            </div>
           </div>
           <div>
-            <div className="border-t border-dotted border-neutral-500 pt-1">{priv ? 'Zatwierdzam do wypłaty (pracodawca)' : 'Potwierdzenie wpisów przez podatnika'}</div>
+            <div className="border-t border-dotted border-neutral-500 pt-1">
+              {priv ? 'Zatwierdzam do wypłaty (pracodawca)' : 'Potwierdzenie wpisów przez podatnika'}
+            </div>
           </div>
         </div>
       </div>

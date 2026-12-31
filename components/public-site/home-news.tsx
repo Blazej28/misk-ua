@@ -27,15 +27,20 @@ export function HomeNews({
 }) {
   const news = content.news
   if (!news || news.items.length === 0) return null
-  const latest: NewsItem[] = [...news.items].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0)).slice(0, count)
+  const latest: NewsItem[] = [...news.items]
+    .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0))
+    .slice(0, count)
   const roadmap = content.roadmap
   const tags = content.tags
   const day = (iso: string) =>
-    new Intl.DateTimeFormat(content.lang === 'uk' || content.lang === 'ua' ? 'uk-UA' : content.lang === 'sk' ? 'sk-SK' : 'pl-PL', {
-      day: 'numeric',
-      month: 'long',
-      timeZone: 'UTC',
-    }).format(new Date(iso))
+    new Intl.DateTimeFormat(
+      content.lang === 'uk' || content.lang === 'ua' ? 'uk-UA' : content.lang === 'sk' ? 'sk-SK' : 'uk-UA',
+      {
+        day: 'numeric',
+        month: 'long',
+        timeZone: 'UTC',
+      },
+    ).format(new Date(iso))
 
   return (
     <section className={n.section} id={id} aria-labelledby={`${id}-heading`}>
@@ -46,7 +51,10 @@ export function HomeNews({
             <h2 id={`${id}-heading`}>{news.title}</h2>
           </div>
           <p className={n.lead}>
-            <span className={n.updated}>{content.updatedLabel} {content.updated}</span> {news.lead}
+            <span className={n.updated}>
+              {content.updatedLabel} {content.updated}
+            </span>{' '}
+            {news.lead}
           </p>
         </div>
         <div className={n.grid}>
@@ -63,7 +71,9 @@ export function HomeNews({
         </div>
         <p className={n.links}>
           {links.map(l => (
-            <Link key={l.href} href={l.href}>{l.label} →</Link>
+            <Link key={l.href} href={l.href}>
+              {l.label} →
+            </Link>
           ))}
         </p>
 
@@ -78,7 +88,10 @@ export function HomeNews({
               {roadmap.items.map(p => (
                 <li key={p.name}>
                   <b>{p.name}</b>
-                  <span>{p.text}{p.when ? ` (${p.when})` : ''}</span>
+                  <span>
+                    {p.text}
+                    {p.when ? ` (${p.when})` : ''}
+                  </span>
                 </li>
               ))}
             </ul>

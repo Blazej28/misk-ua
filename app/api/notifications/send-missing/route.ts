@@ -2,8 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { sendWhatsAppText, whatsappConfigured } from '@/lib/whatsapp/send'
 import { requireCompanyAccess, requireStaff } from '@/lib/auth/company-access'
-import { safeErrorText } from '@/lib/security/safe-error'
-
+import { safeErrorStatus, safeErrorText } from '@/lib/security/safe-error'
 
 interface MissingDocument {
   id: string
@@ -28,24 +27,27 @@ interface Recipient {
 export async function POST(request: NextRequest) {
   const __u = await requireStaff()
   if (__u.error) return __u.error
-  const __b = await request.clone().json().catch(() => ({}))
-  const __g = await requireCompanyAccess(__b?.company_id)
+  const __b = await request
+    .clone()
+    .json()
+    .catch(() => ({}))
+  const __g = await requireCompanyAccess(__b?.company_id, { write: true }) // bez „Tylko podgląd” (D-M10)
   if (__g.error) return __g.error
   const supabase = createServiceRoleClient()
-  
+
   try {
-    const { 
-      company_id, 
-      month, 
-      missing_documents, 
-      channel = 'both' // 'whatsapp' | 'panel' | 'both'
+    const {
+      company_id,
+      month,
+      missing_documents,
+      channel = 'both', // 'whatsapp' | 'panel' | 'both'
     } = await request.json()
     const sent_by_user_id = __u.user.id
 
     if (!company_id || !month || !missing_documents || !sent_by_user_id) {
       return NextResponse.json(
         { error: 'Missing required fields: company_id, month, missing_documents, sent_by_user_id' },
-        { status: 400 }
+        { status: 400 },
       )
     }
 
@@ -57,16 +59,14 @@ export async function POST(request: NextRequest) {
       .single()
 
     if (companyError || !company) {
-      return NextResponse.json(
-        { error: 'Company not found' },
-        { status: 404 }
-      )
+      return NextResponse.json({ error: 'Company not found' }, { status: 404 })
     }
 
     // 2. Znajdź odbiorców powiadomień według priorytetu
     const { data: companyUsers, error: usersError } = await supabase
       .from('company_users')
-      .select(`
+      .select(
+        `
         id,
         user_id,
         roles,
@@ -76,22 +76,20 @@ export async function POST(request: NextRequest) {
         whatsapp_number,
         notification_email,
         can_receive_missing_notifications,
-        users (
+        users!company_users_user_id_fkey (
           id,
           name,
           email,
           phone
         )
-      `)
+      `,
+      )
       .eq('company_id', company_id)
       .eq('can_receive_missing_notifications', true)
 
     if (usersError) {
       console.error('Error fetching company users:', usersError)
-      return NextResponse.json(
-        { error: 'Failed to fetch recipients' },
-        { status: 500 }
-      )
+      return NextResponse.json({ error: 'Failed to fetch recipients' }, { status: 500 })
     }
 
     // Mapuj na listę odbiorców
@@ -109,7 +107,7 @@ export async function POST(request: NextRequest) {
 
     // 3. Wybierz odbiorców według priorytetu
     let recipients: Recipient[] = []
-    
+
     // Priorytet 1: Główny kontakt
     const primaryContacts = allRecipients.filter(r => r.is_primary_contact)
     if (primaryContacts.length > 0) {
@@ -121,8 +119,11 @@ export async function POST(request: NextRequest) {
 
     if (recipients.length === 0) {
       return NextResponse.json(
-        { error: 'No recipients configured for this company. Please set up notification recipients in user permissions.' },
-        { status: 400 }
+        {
+          error:
+            'No recipients configured for this company. Please set up notification recipients in user permissions.',
+        },
+        { status: 400 },
       )
     }
 
@@ -130,15 +131,15 @@ export async function POST(request: NextRequest) {
     const missingList = (missing_documents as MissingDocument[])
       .map((doc, i) => `${i + 1}. ${doc.description}`)
       .join('\n')
-    
-    const messageBody = `Dzien dobry!\n\nPrzypominamy o brakujacych dokumentach dla firmy ${company.name} za miesiac ${month}:\n\n${missingList}\n\nProsimy o dostarczenie dokumentow mozliwie szybko. Mozna je wyslac przez WhatsApp lub dodac w panelu klienta.\n\nPozdrawiamy,\nMiSKA – Moja Interaktywna Super Ksiegowa AI`
+
+    const messageBody = `Dzien dobry!\n\nPrzypominamy o brakujacych dokumentach dla firmy ${company.name} za miesiac ${month}:\n\n${missingList}\n\nProsimy o dostarczenie dokumentow mozliwie szybko. Mozna je wyslac przez WhatsApp lub dodac w panelu klienta.\n\nPozdrawiamy,\nMiSK – Moja Interaktywna Super Ksiegowa`
 
     const results: {
       whatsapp: { sent: number; failed: number; messages: string[] }
       panel: { sent: number; failed: number }
     } = {
       whatsapp: { sent: 0, failed: 0, messages: [] },
-      panel: { sent: 0, failed: 0 }
+      panel: { sent: 0, failed: 0 },
     }
 
     // 5. Zapisz historię wysyłki
@@ -150,7 +151,7 @@ export async function POST(request: NextRequest) {
         month,
         missing_documents,
         channel,
-        status: 'sent'
+        status: 'sent',
       })
       .select()
       .single()
@@ -161,9 +162,8 @@ export async function POST(request: NextRequest) {
 
     // 6. Wyślij powiadomienia WhatsApp
     if (channel === 'whatsapp' || channel === 'both') {
-      const whatsappRecipients = recipients.filter(r => 
-        r.receives_whatsapp_notifications && 
-        (r.whatsapp_number || r.phone)
+      const whatsappRecipients = recipients.filter(
+        r => r.receives_whatsapp_notifications && (r.whatsapp_number || r.phone),
       )
 
       for (const recipient of whatsappRecipients) {
@@ -177,11 +177,15 @@ export async function POST(request: NextRequest) {
             continue
           }
           // Poza oknem 24 h Meta przyjmuje tylko zatwierdzone szablony – wtedy wysyłka się nie uda
-          const message = await sendWhatsAppText({ to: phoneNumber, body: messageBody, companyId: company_id, userName: recipient.user_name })
+          const message = await sendWhatsAppText({
+            to: phoneNumber,
+            body: messageBody,
+            companyId: company_id,
+            userName: recipient.user_name,
+          })
           if (!message.ok) throw new Error(message.error)
 
           results.whatsapp.sent++
-
         } catch (error) {
           console.error(`WhatsApp error for ${recipient.user_name}:`, error)
           results.whatsapp.failed++
@@ -212,7 +216,6 @@ export async function POST(request: NextRequest) {
           })
 
           results.panel.sent++
-
         } catch (error) {
           console.error(`Panel notification error for ${recipient.user_name}:`, error)
           results.panel.failed++
@@ -228,12 +231,11 @@ export async function POST(request: NextRequest) {
       results,
       notification_history_id: notificationHistory?.id,
     })
-
   } catch (error) {
     console.error('Send missing notification error:', error)
     return NextResponse.json(
-      { error: error instanceof Error ? error.message : 'Failed to send notification' },
-      { status: 500 }
+      { error: error instanceof Error ? safeErrorText(error.message) : 'Failed to send notification' },
+      { status: 500 },
     )
   }
 }
@@ -250,16 +252,14 @@ export async function GET(request: NextRequest) {
   const company_id = searchParams.get('company_id')
 
   if (!company_id) {
-    return NextResponse.json(
-      { error: 'Missing company_id parameter' },
-      { status: 400 }
-    )
+    return NextResponse.json({ error: 'Missing company_id parameter' }, { status: 400 })
   }
 
   try {
     const { data: companyUsers, error } = await supabase
       .from('company_users')
-      .select(`
+      .select(
+        `
         id,
         user_id,
         roles,
@@ -269,18 +269,19 @@ export async function GET(request: NextRequest) {
         whatsapp_number,
         notification_email,
         can_receive_missing_notifications,
-        users (
+        users!company_users_user_id_fkey (
           id,
           name,
           email,
           phone
         )
-      `)
+      `,
+      )
       .eq('company_id', company_id)
       .eq('can_receive_missing_notifications', true)
 
     if (error) {
-      return NextResponse.json({ error: safeErrorText(error?.message) }, { status: 500 })
+      return NextResponse.json({ error: safeErrorText(error?.message) }, { status: safeErrorStatus(error?.message) })
     }
 
     const recipients = (companyUsers || []).map((cu: any) => ({
@@ -298,12 +299,8 @@ export async function GET(request: NextRequest) {
       has_whatsapp_recipients: recipients.some((r: any) => r.receives_whatsapp && r.phone),
       has_panel_recipients: recipients.some((r: any) => r.receives_panel),
     })
-
   } catch (error) {
     console.error('Get recipients error:', error)
-    return NextResponse.json(
-      { error: 'Failed to get recipients' },
-      { status: 500 }
-    )
+    return NextResponse.json({ error: 'Failed to get recipients' }, { status: 500 })
   }
 }

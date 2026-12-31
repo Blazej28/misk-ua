@@ -1,6 +1,6 @@
 /**
- * Тексти зведення «Хто має який доступ», вікна «Модулі» та картки «Мої доступи» (Доступи фірми).
- * Версія UA – тексти одразу українською.
+ * Teksty zestawienia „Kto ma jaki dostęp”, okna „Moduły” i karty „Moje dostępy” (Dostępy firmy).
+ * W wersjach SK/UA ten plik jest w języku wersji.
  */
 export const MATRIX_TEXTS = {
   title: 'Хто має який доступ',

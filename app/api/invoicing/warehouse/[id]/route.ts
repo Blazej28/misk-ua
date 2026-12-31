@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { guardCompany, dbError } from '@/lib/invoicing/api-guard'
 import { loadMoves } from '@/lib/warehouse/store'
+import { safeErrorText } from '@/lib/security/safe-error'
 
 export const dynamic = 'force-dynamic'
 

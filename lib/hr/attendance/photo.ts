@@ -1,8 +1,11 @@
 import { z } from 'zod'
+import { assertAiBudget } from '@/lib/ai/budget'
 import { generateText } from '@/lib/ai/private'
 import { recordAiTokens } from '@/lib/billing/usage'
-import { matchWorker, monthRowSchema, exactTotal, type MonthRow, type WorkerLite } from './rows'
+import { matchWorker, exactTotal, type MonthRow, type WorkerLite } from './rows'
+import { monthRowSchema } from './rows-schema'
 import { daysInMonth, parsePeriod } from './calendar'
+import { AI_MODELS } from '@/lib/ai/models'
 
 /**
  * Odczyt listy obecności ze zdjęcia lub PDF (często pisanej ręcznie): kto, które dni i ile godzin.
@@ -12,7 +15,7 @@ import { daysInMonth, parsePeriod } from './calendar'
 export const ATTENDANCE_FILE_TYPES = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp']
 export const ATTENDANCE_FILE_MAX = 4 * 1024 * 1024
 
-const MODELS = [process.env.ATTENDANCE_AI_MODEL, process.env.DOCUMENT_AI_MODEL, 'anthropic/claude-sonnet-5.5', 'anthropic/claude-haiku-5.5'].filter(
+const MODELS = [process.env.ATTENDANCE_AI_MODEL, process.env.DOCUMENT_AI_MODEL, AI_MODELS.smart, AI_MODELS.fast].filter(
   (m, i, a): m is string => !!m && a.indexOf(m) === i,
 )
 
@@ -41,7 +44,10 @@ const AiOut = z.object({
   people: z.array(AiPerson).catch([]),
 })
 
-const PROMPT = (period: string, list: string) => `Jesteś specjalistką kadr. Na obrazie / w PDF jest lista obecności (ewidencja godzin) zleceniobiorców za miesiąc ${period} – może być pisana ręcznie, w tabeli albo jako zeszyt.
+const PROMPT = (
+  period: string,
+  list: string,
+) => `Jesteś specjalistką kadr. Na obrazie / w PDF jest lista obecności (ewidencja godzin) zleceniobiorców za miesiąc ${period} – może być pisana ręcznie, w tabeli albo jako zeszyt.
 Odczytaj dla KAŻDEJ osoby z dokumentu dni miesiąca, w które pracowała, i liczbę godzin w tym dniu. Jeśli są godziny od–do, podaj je (format HH:MM), a "hours" policz z nich.
 Dopasuj osoby do kartoteki (po nazwisku, z uwzględnieniem literówek i odmiany) i wpisz "id" z kartoteki; gdy osoby nie ma w kartotece, "id": null.
 
@@ -79,6 +85,7 @@ export async function readAttendanceFile(opts: {
   const list = opts.workers.map(w => `${w.id} – ${w.last_name} ${w.first_name}`).join('\n')
   for (const model of MODELS) {
     try {
+      await assertAiBudget(opts.companyId)
       const { text, usage } = await generateText({
         model,
         abortSignal: AbortSignal.timeout(50_000),
@@ -87,7 +94,9 @@ export async function readAttendanceFile(opts: {
           {
             role: 'user',
             content: [
-              isPdf ? { type: 'file', data: opts.bytes, mediaType: 'application/pdf' } : { type: 'image', image: opts.bytes, mediaType: opts.mime },
+              isPdf
+                ? { type: 'file', data: opts.bytes, mediaType: 'application/pdf' }
+                : { type: 'image', image: opts.bytes, mediaType: opts.mime },
               { type: 'text', text: PROMPT(opts.period, list) },
             ],
           },
@@ -102,7 +111,11 @@ export async function readAttendanceFile(opts: {
       console.error('[attendance-photo]', model, e instanceof Error ? e.message : e)
     }
   }
-  return { ...empty, ok: false, note: 'Nie udało się odczytać listy. Zrób wyraźniejsze zdjęcie albo wpisz godziny ręcznie.' }
+  return {
+    ...empty,
+    ok: false,
+    note: 'Nie udało się odczytać listy. Zrób wyraźniejsze zdjęcie albo wpisz godziny ręcznie.',
+  }
 }
 
 const minutes = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5))
@@ -115,7 +128,8 @@ export function toRows(out: z.infer<typeof AiOut>, workers: WorkerLite[], maxDay
   const mismatched: string[] = []
   for (const person of out.people) {
     const w =
-      (person.id && ids.has(person.id) ? workers.find(x => x.id === person.id) : null) ?? (person.name ? matchWorker(person.name, workers) : null)
+      (person.id && ids.has(person.id) ? workers.find(x => x.id === person.id) : null) ??
+      (person.name ? matchWorker(person.name, workers) : null)
     if (!w) {
       if (person.name) unmatched.push(person.name)
       continue

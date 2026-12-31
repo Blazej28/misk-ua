@@ -1,11 +1,13 @@
 /**
- * Szablony WhatsApp (Meta) – jedyny sposób, żeby napisać do osoby, która nie pisała do MiSKI w ciągu 24 h.
+ * Szablony WhatsApp (Meta) – jedyny sposób, żeby napisać do osoby, która nie pisała do MiSKi w ciągu 24 h.
+ * Treści muszą być takie same jak w Menedżerze WhatsApp (zgłoszone 30.12.2026). Luźniejsze brzmienie Meta uznaje
+ * za „Marketing” (droższe), dlatego tekst mówi wprost, że to powiadomienie z konta.
  * Definicje zgłaszamy do Meta przez POST /api/whatsapp/meta-templates (superadmin), a Meta je zatwierdza.
  * Treść pełnej wiadomości trzymamy w kolejce i wysyłamy, gdy osoba odpisze (wtedy znowu jest okno 24 h).
  */
 
-export const WA_TEMPLATE_LANGUAGE = 'pl'
-const FOOTER = 'MiSKA – Moja Super Księgowa'
+export const WA_TEMPLATE_LANGUAGE = 'uk'
+const FOOTER = 'MiSKa – Моя Супер Бухгалтерка'
 
 export interface WaTemplateDef {
   name: string
@@ -24,36 +26,36 @@ export const WA_TEMPLATES = {
     name: 'miska_wiadomosc_czeka',
     category: 'UTILITY',
     body:
-      'Dzień dobry {{1}}, w MiSKA czeka na Ciebie nowa wiadomość od {{2}}. ' +
-      'Kliknij przycisk poniżej albo odpisz na tę wiadomość, a od razu prześlemy Ci jej treść.',
-    example: ['Piotr', 'Twojej księgowej'],
-    button: 'Pokaż wiadomość',
+      'Сповіщення з вашого облікового запису MiSK. Добрий день, {{1}}, у вас є непрочитане повідомлення від {{2}}. ' +
+      'Щоб прочитати його, натисніть кнопку нижче або дайте відповідь на це сповіщення.',
+    example: ['Андрій', 'вашого бухгалтера'],
+    button: 'Показати повідомлення',
   },
-  /** Odpowiedź administracji na pytanie, na które MiSKA nie umiała odpowiedzieć */
+  /** Odpowiedź administracji na pytanie, na które MiSKa nie umiała odpowiedzieć */
   adminAnswer: {
     name: 'miska_odpowiedz_na_pytanie',
     category: 'UTILITY',
     body:
-      'Dzień dobry {{1}}, mamy już odpowiedź na Twoje pytanie do MiSKI. ' +
-      'Kliknij przycisk poniżej albo odpisz na tę wiadomość, a od razu ją prześlemy.',
-    example: ['Piotr'],
-    button: 'Pokaż odpowiedź',
+      'Сповіщення з вашого облікового запису MiSK. Добрий день, {{1}}, відповідь на ваше запитання до MiSKa готова. ' +
+      'Щоб прочитати її, натисніть кнопку нижче або дайте відповідь на це сповіщення.',
+    example: ['Андрій'],
+    button: 'Показати відповідь',
   },
   /** Przypomnienie o płatności podatku lub składki */
   taxReminder: {
     name: 'miska_przypomnienie_platnosc',
     category: 'UTILITY',
     body:
-      'Dzień dobry {{1}}, przypominamy o płatności: {{2}} za {{3}} wynosi {{4}} грн, termin mija {{5}}. ' +
-      'Numer konta i szczegóły znajdziesz w MiSKA.',
-    example: ['Piotr', 'VAT', 'październik 2026', '1 234,00', '25.11.2026'],
-    button: 'Pokaż szczegóły',
+      'Добрий день, {{1}}, нагадуємо про оплату: {{2}} за {{3}} – {{4}} грн, термін спливає {{5}}. ' +
+      'Номер рахунку та подробиці знайдете в MiSKa.',
+    example: ['Андрій', 'ПДВ', 'жовтень 2026', '1 234,00', '25.11.2026'],
+    button: 'Показати подробиці',
   },
 } satisfies Record<string, WaTemplateDef>
 
 export type WaTemplateKey = keyof typeof WA_TEMPLATES
 
-/** Teksty przycisków: kliknięcie to prośba o czekającą wiadomość, a nie pytanie do MiSKI. */
+/** Teksty przycisków: kliknięcie to prośba o czekającą wiadomość, a nie pytanie do MiSKi. */
 export const WA_TEMPLATE_BUTTONS = Object.values(WA_TEMPLATES)
   .map(t => (t as WaTemplateDef).button)
   .filter((b): b is string => !!b)
@@ -81,5 +83,5 @@ export function renderTemplateBody(t: WaTemplateDef, params: string[]): string {
 /** Imię do powitania: pierwsze słowo nazwy, albo neutralnie. */
 export function greetingName(name: string | null | undefined): string {
   const first = (name ?? '').trim().split(/\s+/)[0]
-  return first || 'Państwu'
+  return first || 'клієнте'
 }

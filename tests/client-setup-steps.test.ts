@@ -12,13 +12,21 @@ describe('computeSetupSteps', () => {
     expect(s.steps[0].href).toBe('/companies/c1')
   })
   it('komplet = 100% bez KSeF', () => {
-    expect(computeSetupSteps({ ...none, companyComplete: true, bankAccount: true, emailInbox: true }, 'c').percent).toBe(100)
+    expect(
+      computeSetupSteps({ ...none, companyComplete: true, bankAccount: true, emailInbox: true }, 'c').percent,
+    ).toBe(100)
   })
 })
 
 describe('adres e-mail firmy w podpowiedzi', () => {
   it('pokazuje rzeczywisty adres firmy, gdy jest nadany', () => {
-    const base = { ksefConnected: false, ksefStarted: false, companyComplete: false, bankAccount: false, emailInbox: true }
+    const base = {
+      ksefConnected: false,
+      ksefStarted: false,
+      companyComplete: false,
+      bankAccount: false,
+      emailInbox: true,
+    }
     const withAddr = computeSetupSteps({ ...base, emailAddress: 'fachowcy@dokumenty.mojasuperksiegowa.pl' }, 'c1')
     expect(withAddr.steps.find(s => s.id === 'email')?.hint).toContain('fachowcy@dokumenty.mojasuperksiegowa.pl')
     expect(computeSetupSteps(base, 'c1').steps.find(s => s.id === 'email')?.hint).not.toContain('nazwa@')

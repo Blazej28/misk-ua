@@ -29,5 +29,8 @@ export function displayCompanyName(name: string | null | undefined): string {
   let n = (name ?? '').replace(/\s+/g, ' ').trim()
   if (!n) return ''
   for (const [re, short] of LEGAL_FORMS) n = n.replace(re, short)
-  return n.replace(/\s+,/g, ',').replace(/\s{2,}/g, ' ').trim()
+  return n
+    .replace(/\s+,/g, ',')
+    .replace(/\s{2,}/g, ' ')
+    .trim()
 }

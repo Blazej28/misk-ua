@@ -12,8 +12,8 @@ describe('pendingToday', () => {
       { id: 'c', last_auto_sync_at: '2026-11-26T05:00:30Z' },
       // 23:30 UTC 25.11 to już 00:30 26.11 w Polsce — dziś pobrana
       { id: 'd', last_auto_sync_at: '2026-11-25T23:30:00Z' },
-      // 22:30 UTC 25.11 to 23:30 25.11 w Polsce — wczoraj
-      { id: 'e', last_auto_sync_at: '2026-11-25T22:30:00Z' },
+      // 21:30 UTC 25.11 to 23:30 25.11 w Kijowie — wczoraj
+      { id: 'e', last_auto_sync_at: '2026-11-25T21:30:00Z' },
     ]
     expect(pendingToday(rows, now).map(r => r.id)).toEqual(['a', 'b', 'e'])
   })

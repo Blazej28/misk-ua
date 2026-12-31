@@ -3,7 +3,13 @@ import { requireCompanyAccess, jsonError } from '@/lib/auth/company-access'
 import { guardCompanyAdmin } from '@/lib/invoicing/api-guard'
 import { isTeamAdminRole } from '@/lib/team'
 import { SHOP_ACCESS } from '@/lib/ecommerce/access'
-import { deleteConnection, listConnections, saveMarketplaceConnection, savePaypalConnection, updateConnection } from '@/lib/ecommerce/server'
+import {
+  deleteConnection,
+  listConnections,
+  savePaypalConnection,
+  updateConnection,
+  saveMarketplaceConnection,
+} from '@/lib/ecommerce/server'
 import { isDate, shopFail } from '../_shared'
 
 export const dynamic = 'force-dynamic'
@@ -26,10 +32,7 @@ export async function GET(request: NextRequest) {
   }
 }
 
-/**
- * POST /api/ecommerce/connections (właściciel / administrator):
- *   { companyId, platform: 'prom', token } | { companyId, platform: 'rozetka', login, password } | { companyId, platform: 'paypal', client_id, secret }
- */
+/** POST /api/ecommerce/connections — { companyId, platform: 'paypal', client_id, secret } (właściciel / administrator). */
 export async function POST(request: NextRequest) {
   const body = (await request.json().catch(() => ({}))) as Record<string, unknown>
   const companyId = typeof body.companyId === 'string' ? body.companyId : null
@@ -39,19 +42,27 @@ export async function POST(request: NextRequest) {
   try {
     if (body.platform === 'prom') {
       const token = text('token')
-      if (token.length < 20) return jsonError(400, 'Вставте API-токен з кабінету Prom.ua (Налаштування → Керування API)')
-      return NextResponse.json({ ok: true, id: await saveMarketplaceConnection(companyId!, g.user.id, 'prom', '', token) })
+      if (token.length < 20)
+        return jsonError(400, 'Вставте API-токен з кабінету Prom.ua (Налаштування → Керування API)')
+      return NextResponse.json({
+        ok: true,
+        id: await saveMarketplaceConnection(companyId!, g.user.id, 'prom', '', token),
+      })
     }
     if (body.platform === 'rozetka') {
       const login = text('login')
       const password = typeof body.password === 'string' ? body.password : ''
       if (!login || !password) return jsonError(400, 'Вкажіть логін і пароль кабінету продавця Rozetka')
-      return NextResponse.json({ ok: true, id: await saveMarketplaceConnection(companyId!, g.user.id, 'rozetka', login, password) })
+      return NextResponse.json({
+        ok: true,
+        id: await saveMarketplaceConnection(companyId!, g.user.id, 'rozetka', login, password),
+      })
     }
     if (body.platform !== 'paypal') return jsonError(400, 'Невідомий майданчик')
     const clientId = text('client_id')
     const secret = text('secret')
-    if (clientId.length < 20 || secret.length < 20) return jsonError(400, 'Вставте Client ID і Secret застосунку PayPal (Live) з developer.paypal.com')
+    if (clientId.length < 20 || secret.length < 20)
+      return jsonError(400, 'Вставте Client ID і Secret застосунку PayPal (Live) з developer.paypal.com')
     return NextResponse.json({ ok: true, id: await savePaypalConnection(companyId!, g.user.id, clientId, secret) })
   } catch (e) {
     return shopFail(e)
@@ -67,7 +78,10 @@ export async function PATCH(request: NextRequest) {
   if (typeof body.id !== 'string') return jsonError(400, 'Немає підключення')
   const syncFrom = body.sync_from === undefined ? undefined : isDate(body.sync_from) ? body.sync_from : null
   try {
-    await updateConnection(companyId!, body.id, { settings: (body.settings as Record<string, string> | undefined) ?? undefined, sync_from: syncFrom })
+    await updateConnection(companyId!, body.id, {
+      settings: (body.settings as Record<string, string> | undefined) ?? undefined,
+      sync_from: syncFrom,
+    })
     return NextResponse.json({ ok: true })
   } catch (e) {
     return shopFail(e)

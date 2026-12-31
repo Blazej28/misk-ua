@@ -29,7 +29,10 @@ export function ProjectAlerts({ alerts }: { alerts: AlertItem[] }) {
       {alerts.map(a => {
         const Icon = a.level === 'danger' ? OctagonAlert : AlertTriangle
         return (
-          <p key={a.key} className={`flex items-start gap-2 text-sm ${a.level === 'danger' ? 'text-destructive' : 'text-amber-800 dark:text-amber-300'}`}>
+          <p
+            key={a.key}
+            className={`flex items-start gap-2 text-sm ${a.level === 'danger' ? 'text-destructive' : 'text-amber-800 dark:text-amber-300'}`}
+          >
             <Icon className="mt-0.5 h-4 w-4 shrink-0" /> {a.text}
           </p>
         )
@@ -38,7 +41,8 @@ export function ProjectAlerts({ alerts }: { alerts: AlertItem[] }) {
   )
 }
 
-const pct = (v: number | null | undefined) => (v == null ? '—' : `${v.toLocaleString(undefined, { maximumFractionDigits: 1 })}%`)
+const pct = (v: number | null | undefined) =>
+  v == null ? '—' : `${v.toLocaleString(undefined, { maximumFractionDigits: 1 })}%`
 
 /**
  * Kalkulator opłacalności (plan, prognoza i własny wariant: zmiana ceny sprzedaży, kosztów, koszt finansowania)
@@ -105,7 +109,10 @@ export function ProjectProfit({
                   <tr key={label} className="border-t">
                     <td className="py-1.5 pr-2 text-muted-foreground">{label}</td>
                     {cols.map(([h, p]) => (
-                      <td key={h} className={`whitespace-nowrap px-2 py-1.5 text-right tabular-nums ${p && bad(p) ? 'font-medium text-destructive' : ''}`}>
+                      <td
+                        key={h}
+                        className={`whitespace-nowrap px-2 py-1.5 text-right tabular-nums ${p && bad(p) ? 'font-medium text-destructive' : ''}`}
+                      >
                         {p ? val(p) : '—'}
                       </td>
                     ))}
@@ -116,19 +123,49 @@ export function ProjectProfit({
             <div className="grid gap-3 sm:grid-cols-3">
               <label className="space-y-1 text-xs">
                 <span className="text-muted-foreground">
-                  {PROFIT_T.revenueChange}: <b className="tabular-nums">{rev > 0 ? '+' : ''}{rev}%</b>
+                  {PROFIT_T.revenueChange}:{' '}
+                  <b className="tabular-nums">
+                    {rev > 0 ? '+' : ''}
+                    {rev}%
+                  </b>
                 </span>
-                <input type="range" min={-30} max={30} step={1} value={rev} onChange={e => setRev(Number(e.target.value))} className="w-full" />
+                <input
+                  type="range"
+                  min={-30}
+                  max={30}
+                  step={1}
+                  value={rev}
+                  onChange={e => setRev(Number(e.target.value))}
+                  className="w-full"
+                />
               </label>
               <label className="space-y-1 text-xs">
                 <span className="text-muted-foreground">
-                  {PROFIT_T.costChange}: <b className="tabular-nums">{cost > 0 ? '+' : ''}{cost}%</b>
+                  {PROFIT_T.costChange}:{' '}
+                  <b className="tabular-nums">
+                    {cost > 0 ? '+' : ''}
+                    {cost}%
+                  </b>
                 </span>
-                <input type="range" min={-30} max={30} step={1} value={cost} onChange={e => setCost(Number(e.target.value))} className="w-full" />
+                <input
+                  type="range"
+                  min={-30}
+                  max={30}
+                  step={1}
+                  value={cost}
+                  onChange={e => setCost(Number(e.target.value))}
+                  className="w-full"
+                />
               </label>
               <label className="space-y-1 text-xs">
                 <span className="text-muted-foreground">{PROFIT_T.financing}</span>
-                <input inputMode="decimal" value={fin} onChange={e => setFin(e.target.value)} className="h-8 w-full rounded-md border bg-background px-2 text-sm" placeholder="0" />
+                <input
+                  inputMode="decimal"
+                  value={fin}
+                  onChange={e => setFin(e.target.value)}
+                  className="h-8 w-full rounded-md border bg-background px-2 text-sm"
+                  placeholder="0"
+                />
               </label>
             </div>
           </>
@@ -139,8 +176,14 @@ export function ProjectProfit({
           <h3 className="font-semibold">{PROFIT_T.cashflowTitle}</h3>
           <p className="text-xs text-muted-foreground">{PROFIT_T.cashflowHint}</p>
         </div>
-        {cashflow.length ? <CashflowChart data={cashflow} /> : <p className="text-sm text-muted-foreground">{PROFIT_T.cfEmpty}</p>}
-        {cash && cash.end < 0 && <p className="text-xs font-medium text-destructive">{ALERT_T.cash_gap(fmtMoney(-cash.end))}</p>}
+        {cashflow.length ? (
+          <CashflowChart data={cashflow} />
+        ) : (
+          <p className="text-sm text-muted-foreground">{PROFIT_T.cfEmpty}</p>
+        )}
+        {cash && cash.end < 0 && (
+          <p className="text-xs font-medium text-destructive">{ALERT_T.cash_gap(fmtMoney(-cash.end))}</p>
+        )}
       </div>
     </div>
   )

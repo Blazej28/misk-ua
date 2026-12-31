@@ -11,7 +11,7 @@ import {
   saveImport,
   setMark,
 } from '@/lib/hr/payroll-recon/server'
-import { safeErrorText } from '@/lib/security/safe-error'
+import { safeErrorStatus, safeErrorText } from '@/lib/security/safe-error'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
@@ -55,7 +55,10 @@ export async function GET(request: NextRequest) {
     ])
     return NextResponse.json({ ...result, marks, imports })
   } catch (e) {
-    return NextResponse.json({ error: safeErrorText((e as Error).message) }, { status: 500 })
+    return NextResponse.json(
+      { error: safeErrorText((e as Error).message) },
+      { status: safeErrorStatus((e as Error).message) },
+    )
   }
 }
 
@@ -121,7 +124,7 @@ export async function POST(request: NextRequest) {
   const parsed = Body.safeParse(await request.json().catch(() => null))
   if (!parsed.success) return NextResponse.json({ error: 'Невірні дані' }, { status: 400 })
   const body = parsed.data
-  const auth = await requireHrAccess(body.companyId)
+  const auth = await requireHrAccess(body.companyId, { write: true })
   if (auth.error) return auth.error
   const userId = auth.access.user.id
   try {
@@ -147,6 +150,6 @@ export async function POST(request: NextRequest) {
     const msg = (e as Error).message
     if (missingTable(msg))
       return NextResponse.json({ error: 'Модуль ще встановлюється – спробуйте за кілька хвилин.' }, { status: 503 })
-    return NextResponse.json({ error: safeErrorText(msg) }, { status: 500 })
+    return NextResponse.json({ error: safeErrorText(msg) }, { status: safeErrorStatus(msg) })
   }
 }

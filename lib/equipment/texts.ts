@@ -1,14 +1,13 @@
+import { APP_LOCALE, APP_TIME_ZONE } from '@/lib/country'
 import type { DeviceCategory, InspectionKind, InspectionStatus, SubjectKind } from './core'
 
 /**
- * Огляди та випробування обладнання – тексти і слова версії UA. Код (lib/equipment/core.ts, store.ts,
- * components/equipment/*) спільний для PL, SK і UA. В Україні: обовʼязковий технічний контроль (ОТК) транспортних засобів,
- * технічний огляд і випробування машин, механізмів, устаткування підвищеної небезпеки (Держпраці, уповноважені
- * організації), перевірка тахографа, вимірювання опору ізоляції електроінструменту.
+ * Badania i dozór sprzętu – teksty i słowa wersji PL. Kod (lib/equipment/core.ts, store.ts, components/equipment/*)
+ * jest wspólny dla PL, SK i UA.
  */
-export const EQUIPMENT_COUNTRY = { locale: 'uk-UA', timeZone: 'Europe/Kyiv' } as const
+export const EQUIPMENT_COUNTRY = { locale: 'uk-UA', timeZone: APP_TIME_ZONE } as const
 
-/** Типовий інтервал між оглядами (місяці) – підказка терміну, коли вказано лише дату останнього огляду. */
+/** Typowy okres między badaniami (miesiące) – podpowiedź terminu, gdy wpisano tylko datę ostatniego badania. */
 export const TYPICAL_MONTHS: Partial<Record<InspectionKind, number>> = {
   technical: 12,
   udt_periodic: 12,
@@ -64,7 +63,8 @@ export const ET = {
   inspectorPlaceholder: 'напр. експертна організація, сервісний центр МВС',
   lastDate: 'Дата огляду',
   dueDate: 'Наступний огляд до',
-  dueHint: 'Порожньо = програма підкаже термін за типовим інтервалом (напр. огляд щороку, тахограф раз на 2 роки, ізоляція раз на 6 місяців).',
+  dueHint:
+    'Порожньо = програма підкаже термін за типовим інтервалом (напр. огляд щороку, тахограф раз на 2 роки, ізоляція раз на 6 місяців).',
   notes: 'Примітки',
   notesPlaceholder: 'напр. зауваження з акта, номер висновку',
   file: 'Акт / протокол (PDF або фото)',
@@ -104,18 +104,19 @@ export const ET = {
   preview: 'Перегляд – без змін',
   badId: 'Неправильний ідентифікатор',
   notFound: 'Такого огляду немає',
-  /** Нагадування MiSKA (дзвіночок / e-mail / WhatsApp). */
+  /** Przypomnienie MiSKI (dzwonek / e-mail / WhatsApp). */
   reminder: (kind: InspectionKind, subject: string, date: string, days: number) =>
     `Через ${days} дн. (${date}) спливає термін: ${ET.kinds[kind]} – ${subject}. Замовте огляд, а потім впишіть новий термін у Фірма → Огляди обладнання.`,
-  /** Попередження при видачі машини особі без допуску (інструмент з QR-кодами є лише в PL). */
+  /** Ostrzeżenie przy wydaniu narzędzia / maszyny z UDT osobie bez uprawnień. */
   noOperatorWarning: (person: string, device: string) =>
     `${person} не має в картотеці чинного посвідчення чи допуску до: ${device}. Перевірте допуск перед роботою.`,
 } as const
 
-/** Слова (малі літери) для розпізнавання виду устаткування і зіставлення допусків операторів. */
+/** Słowa (małe litery, bez polskich znaków) do rozpoznania rodzaju urządzenia i dopasowania uprawnień operatora. */
 export const EQUIPMENT_WORDS: { categories: Record<DeviceCategory, string[]> } = {
   categories: {
     forklift: ['навантажувач', 'вилков', 'штабелер', 'телескопічн', 'погрузчик'],
+    // bez samego „podnośnik” – „wózki jezdniowe podnośnikowe” to kategoria wózków
     platform: ['підйомник', 'колисков', 'автовишк', 'ножиц'],
     crane: ['кран', 'маніпулятор'],
     hoist: ['таль', 'талі', 'лебідк', 'ліфт', 'підіймач'],

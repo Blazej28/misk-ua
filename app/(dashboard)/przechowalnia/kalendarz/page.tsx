@@ -9,11 +9,25 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { api } from '@/components/invoicing/api'
+import { api } from '@/lib/http/client'
 import { T } from '@/lib/przechowalnia/texts'
 import { fmtDate, fmtTime } from '@/lib/przechowalnia/country'
-import { APPOINTMENT_KINDS, addDays, localDay, localToUtc, todayLocal, type AppointmentKind } from '@/lib/przechowalnia/core'
-import { Field, MigrationNotice, Page, TiresHeader, selectCls, type AppointmentRow } from '@/components/przechowalnia/ui'
+import {
+  APPOINTMENT_KINDS,
+  addDays,
+  localDay,
+  localToUtc,
+  todayLocal,
+  type AppointmentKind,
+} from '@/lib/przechowalnia/core'
+import {
+  Field,
+  MigrationNotice,
+  Page,
+  TiresHeader,
+  selectCls,
+  type AppointmentRow,
+} from '@/components/przechowalnia/ui'
 import { useOverview } from '@/components/przechowalnia/use-overview'
 
 function monday(date: string) {
@@ -29,13 +43,25 @@ export default function CalendarPage() {
   const [week, setWeek] = useState(() => monday(todayLocal()))
   const [rows, setRows] = useState<AppointmentRow[] | null>(null)
   const [adding, setAdding] = useState(false)
-  const [nf, setNf] = useState({ date: todayLocal(), time: '09:00', duration_min: '30', kind: 'swap' as AppointmentKind, customer_id: '', plate: '', contact_name: '', contact_phone: '', notes: '' })
+  const [nf, setNf] = useState({
+    date: todayLocal(),
+    time: '09:00',
+    duration_min: '30',
+    kind: 'swap' as AppointmentKind,
+    customer_id: '',
+    plate: '',
+    contact_name: '',
+    contact_phone: '',
+    notes: '',
+  })
 
   const load = useCallback(() => {
     if (!companyId) return
     const from = localToUtc(week, '00:00')
     const to = localToUtc(addDays(week, 7), '00:00')
-    api<{ appointments: AppointmentRow[] }>(`/api/przechowalnia/appointments?company_id=${companyId}&from=${from}&to=${to}`)
+    api<{ appointments: AppointmentRow[] }>(
+      `/api/przechowalnia/appointments?company_id=${companyId}&from=${from}&to=${to}`,
+    )
       .then(r => setRows(r.appointments))
       .catch(e => toast.error((e as Error).message))
   }, [companyId, week])
@@ -47,7 +73,10 @@ export default function CalendarPage() {
 
   const patch = async (id: string, body: Record<string, unknown>) => {
     try {
-      const r = await api<{ message?: { open_url?: string | null } | null }>(`/api/przechowalnia/appointments/${id}`, { method: 'PATCH', body: JSON.stringify(body) })
+      const r = await api<{ message?: { open_url?: string | null } | null }>(`/api/przechowalnia/appointments/${id}`, {
+        method: 'PATCH',
+        body: JSON.stringify(body),
+      })
       if (r.message && 'open_url' in r.message && r.message.open_url) window.open(r.message.open_url, '_blank')
       load()
     } catch (e) {
@@ -56,7 +85,10 @@ export default function CalendarPage() {
   }
   const add = async (force = false) => {
     try {
-      await api('/api/przechowalnia/appointments', { method: 'POST', body: JSON.stringify({ ...nf, company_id: companyId, force }) })
+      await api('/api/przechowalnia/appointments', {
+        method: 'POST',
+        body: JSON.stringify({ ...nf, company_id: companyId, force }),
+      })
       setAdding(false)
       setWeek(monday(nf.date))
       load()
@@ -86,13 +118,26 @@ export default function CalendarPage() {
               <Input type="date" value={nf.date} onChange={e => setNf(p => ({ ...p, date: e.target.value }))} />
             </Field>
             <Field label={T.calendar.time}>
-              <Input type="time" step={300} value={nf.time} onChange={e => setNf(p => ({ ...p, time: e.target.value }))} />
+              <Input
+                type="time"
+                step={300}
+                value={nf.time}
+                onChange={e => setNf(p => ({ ...p, time: e.target.value }))}
+              />
             </Field>
             <Field label={T.calendar.duration}>
-              <Input inputMode="numeric" value={nf.duration_min} onChange={e => setNf(p => ({ ...p, duration_min: e.target.value }))} />
+              <Input
+                inputMode="numeric"
+                value={nf.duration_min}
+                onChange={e => setNf(p => ({ ...p, duration_min: e.target.value }))}
+              />
             </Field>
             <Field label={T.calendar.kind}>
-              <select className={selectCls} value={nf.kind} onChange={e => setNf(p => ({ ...p, kind: e.target.value as AppointmentKind }))}>
+              <select
+                className={selectCls}
+                value={nf.kind}
+                onChange={e => setNf(p => ({ ...p, kind: e.target.value as AppointmentKind }))}
+              >
                 {APPOINTMENT_KINDS.map(k => (
                   <option key={k} value={k}>
                     {T.apptKind[k]}
@@ -101,7 +146,17 @@ export default function CalendarPage() {
               </select>
             </Field>
             <Field label={T.calendar.customer}>
-              <select className={selectCls} value={nf.customer_id} onChange={e => setNf(p => ({ ...p, customer_id: e.target.value, plate: ov.vehicles.find(v => v.customer_id === e.target.value)?.plate ?? p.plate }))}>
+              <select
+                className={selectCls}
+                value={nf.customer_id}
+                onChange={e =>
+                  setNf(p => ({
+                    ...p,
+                    customer_id: e.target.value,
+                    plate: ov.vehicles.find(v => v.customer_id === e.target.value)?.plate ?? p.plate,
+                  }))
+                }
+              >
                 <option value="">{T.form.pickCustomer}</option>
                 {ov.customers
                   .filter(c => !c.archived)
@@ -118,7 +173,11 @@ export default function CalendarPage() {
             </Field>
             {!nf.customer_id && (
               <Field label={T.calendar.contact}>
-                <Input placeholder={T.customers.phone} value={nf.contact_phone} onChange={e => setNf(p => ({ ...p, contact_phone: e.target.value }))} />
+                <Input
+                  placeholder={T.customers.phone}
+                  value={nf.contact_phone}
+                  onChange={e => setNf(p => ({ ...p, contact_phone: e.target.value }))}
+                />
               </Field>
             )}
             <Field label={T.calendar.notes}>
@@ -187,26 +246,43 @@ export default function CalendarPage() {
                 </CardHeader>
                 <CardContent className="space-y-2 text-xs">
                   {list.map(a => (
-                    <div key={a.id} className={`space-y-1 rounded border p-1.5 ${a.status === 'cancelled' ? 'opacity-40 line-through' : a.status === 'requested' ? 'border-amber-300 bg-amber-50 dark:bg-amber-500/10' : a.status === 'done' ? 'opacity-60' : ''}`}>
+                    <div
+                      key={a.id}
+                      className={`space-y-1 rounded border p-1.5 ${a.status === 'cancelled' ? 'opacity-40 line-through' : a.status === 'requested' ? 'border-amber-300 bg-amber-50 dark:bg-amber-500/10' : a.status === 'done' ? 'opacity-60' : ''}`}
+                    >
                       <p className="font-semibold">
                         {fmtTime(a.starts_at)} · {T.apptKind[a.kind]}
                       </p>
                       <p>
-                        {a.customer_id ? <Link className="underline" href={`/przechowalnia/klienci/${a.customer_id}`}>{cust.get(a.customer_id)?.name}</Link> : a.contact_name || a.contact_phone}
+                        {a.customer_id ? (
+                          <Link className="underline" href={`/przechowalnia/klienci/${a.customer_id}`}>
+                            {cust.get(a.customer_id)?.name}
+                          </Link>
+                        ) : (
+                          a.contact_name || a.contact_phone
+                        )}
                         {a.plate && <span className="font-mono"> {a.plate}</span>}
                       </p>
                       {a.source === 'client' && <Badge variant="outline">{T.calendar.fromClient}</Badge>}
                       {a.status !== 'cancelled' && a.status !== 'done' && (
                         <div className="flex gap-1">
                           {a.status === 'requested' && (
-                            <button type="button" className="underline" onClick={() => patch(a.id, { status: 'confirmed', notify: true })}>
+                            <button
+                              type="button"
+                              className="underline"
+                              onClick={() => patch(a.id, { status: 'confirmed', notify: true })}
+                            >
                               {T.calendar.confirm}
                             </button>
                           )}
                           <button type="button" className="underline" onClick={() => patch(a.id, { status: 'done' })}>
                             {T.calendar.done}
                           </button>
-                          <button type="button" className="text-red-600 underline" onClick={() => patch(a.id, { status: 'cancelled' })}>
+                          <button
+                            type="button"
+                            className="text-red-600 underline"
+                            onClick={() => patch(a.id, { status: 'cancelled' })}
+                          >
                             {T.calendar.cancelVisit}
                           </button>
                         </div>
@@ -223,4 +299,3 @@ export default function CalendarPage() {
     </Page>
   )
 }
-

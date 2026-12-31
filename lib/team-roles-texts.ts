@@ -1,5 +1,5 @@
 /**
- * Тексти «Ролі в компанії» (власні ролі в Доступах компанії). Єдиний файл, що різниться між версіями PL / SK / UA.
+ * Teksty „Role w firmie” (własne role w Dostępach firmy). Jedyny plik różny między wersjami PL / SK / UA.
  */
 export const RT = {
   cardTitle: 'Ролі в компанії',
@@ -37,11 +37,28 @@ export const RT = {
     n > 0
       ? `Видалити роль «${name}»? Люди з цією роллю збережуть попередні повноваження (налаштовані вручну).`
       : `Видалити роль «${name}»?`,
+  // Gotowe szablony ról wg branży
+  templates: 'Готові шаблони для галузі',
+  templatesHint:
+    'Натисніть шаблон, щоб побачити і виправити права перед збереженням, або додайте одразу всі. Уже додані шаблони приховано.',
+  templatesIndustry: 'Галузь',
+  templatesAll: (n: number) => `Dodaj wszystkie (${n})`,
+  templatesNone: 'Усі шаблони цієї галузі вже додано.',
+  templatesAdded: (n: number) => (n === 1 ? 'Додано 1 роль' : `Dodano role: ${n}`),
+  templatesUse: 'Використати',
+  editBuiltIn: 'Редагувати як власну',
+  // Okno zaproszenia / „Zmień uprawnienia”
   pick: 'Роль у компанії',
-  pickNone: 'Без власної ролі – налаштую вручну',
+  pickBuiltIn: 'Role programu',
+  pickDetach: 'Налаштувати окремо для цієї особи',
+  pickCompanyRoles: 'Ролі вашої компанії',
+  pickTemplates: 'Готові посади у вашій галузі',
+  pickTemplateNote: (name: string) =>
+    `Права налаштовано як для посади «${name}». Їх можна змінити нижче. Після збереження «${name}» стане роллю вашої компанії – потім її можна змінити в «Ролі в компанії» для всіх одразу.`,
   pickedNote: (name: string) =>
     `Повноваження й модулі взято з ролі «${name}». Змінюйте їх у «Ролі в компанії» – одразу для всіх людей із цією роллю.`,
   manageLink: 'Керувати ролями',
+  // Błędy z serwera
   errName: 'Вкажіть назву ролі (до 60 символів)',
   errBase: 'Оберіть базову роль',
   errDuplicate: 'Роль із такою назвою вже є в компанії',

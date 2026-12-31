@@ -1,3 +1,4 @@
+import { apiError } from '@/lib/http/api-errors'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { NextRequest, NextResponse } from 'next/server'
 import { requireRowCompanyAccess } from '@/lib/auth/company-access'
@@ -17,7 +18,11 @@ import { safeErrorText } from '@/lib/security/safe-error'
 
 /** Uprawnienie do zmiany faktury: zakupowa – dokumenty, sprzedażowa – faktury. */
 async function writePermission(id: string): Promise<Permission | null> {
-  const { data } = await createServiceRoleClient().from('ksef_imported_invoices').select('subject_type').eq('id', id).maybeSingle()
+  const { data } = await createServiceRoleClient()
+    .from('ksef_imported_invoices')
+    .select('subject_type')
+    .eq('id', id)
+    .maybeSingle()
   if (!data) return null
   return data.subject_type === 'Subject2' ? 'documents' : 'invoices'
 }
@@ -49,13 +54,16 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
     const { id } = await params
     const permission = await writePermission(id)
     if (!permission) return NextResponse.json({ error: 'Invoice not found' }, { status: 404 })
-    const g = await requireRowCompanyAccess('ksef_imported_invoices', id, { permission })
+    const g = await requireRowCompanyAccess('ksef_imported_invoices', id, { permission, write: true })
     if (g.error) return g.error
 
     const body = (await request.json().catch(() => ({}))) as Record<string, unknown>
     const patch: Record<string, unknown> = {}
     for (const k of EDITABLE) if (k in body) patch[k] = body[k]
-    if (!Object.keys(patch).length) return NextResponse.json({ error: 'Brak zmian' }, { status: 400 })
+    // Status tylko z listy (A-L8, przegląd 15.12)
+    if ('status' in patch && !['imported', 'processed', 'exported'].includes(String(patch.status)))
+      return NextResponse.json({ error: 'Nieprawidłowy status' }, { status: 400 })
+    if (!Object.keys(patch).length) return apiError(400, 'no_changes')
     patch.updated_at = new Date().toISOString()
 
     const { data: updatedInvoice, error: updateError } = await createServiceRoleClient()
@@ -78,7 +86,7 @@ export async function DELETE(_request: NextRequest, { params }: { params: Promis
     const { id } = await params
     const permission = await writePermission(id)
     if (!permission) return NextResponse.json({ error: 'Invoice not found' }, { status: 404 })
-    const g = await requireRowCompanyAccess('ksef_imported_invoices', id, { permission })
+    const g = await requireRowCompanyAccess('ksef_imported_invoices', id, { permission, write: true })
     if (g.error) return g.error
     const supabase = createServiceRoleClient()
 
@@ -90,7 +98,10 @@ export async function DELETE(_request: NextRequest, { params }: { params: Promis
       .eq('id', id)
       .maybeSingle()
     if (photo?.origin === 'photo' && photo.document_id) {
-      await supabase.from('documents').update({ document_type: 'other', purchase_ai_error: 'Usunięto z Zakupów' }).eq('id', photo.document_id)
+      await supabase
+        .from('documents')
+        .update({ document_type: 'other', purchase_ai_error: 'Usunięto z Zakupów' })
+        .eq('id', photo.document_id)
     }
 
     const { error } = await supabase.from('ksef_imported_invoices').delete().eq('id', id).eq('company_id', g.companyId!)

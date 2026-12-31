@@ -53,16 +53,27 @@ export async function GET(request: NextRequest) {
   const { data: purchases } = ksefIds.length
     ? await sb
         .from('ksef_imported_invoices')
-        .select('id, invoice_number, seller_name, issue_date, gross_amount, currency, photo_review_status, photo_reviewed_at, description_status')
+        .select(
+          'id, invoice_number, seller_name, issue_date, gross_amount, currency, photo_review_status, photo_reviewed_at, description_status',
+        )
         .in('id', ksefIds)
     : { data: [] }
   const purchaseById = new Map((purchases ?? []).map(p => [p.id as string, p]))
 
-  type SalesJoin = { id: string; status: string; number: string | null; issue_date: string | null; sale_date: string | null; gross_total: number | null; currency: string | null; buyer_name: string | null } | null
+  type SalesJoin = {
+    id: string
+    status: string
+    number: string | null
+    issue_date: string | null
+    sale_date: string | null
+    gross_total: number | null
+    currency: string | null
+    buyer_name: string | null
+  } | null
   const rows = []
   for (const d of docs) {
     const sale = d.sales_invoice as unknown as SalesJoin
-    const purchase = d.ksef_invoice_id ? purchaseById.get(d.ksef_invoice_id) ?? null : null
+    const purchase = d.ksef_invoice_id ? (purchaseById.get(d.ksef_invoice_id) ?? null) : null
     let status: PhotoReviewStatus
     let invoiceId: string | null = null
     let number = d.ai_invoice_number as string | null
@@ -92,7 +103,11 @@ export async function GET(request: NextRequest) {
       if (d.ksef_invoice_id) {
         // Faktura z KSeF albo stary zakup (przed zatwierdzaniem) – nie dotyczy przeglądu
         if (!purchase?.photo_review_status) continue
-        if (purchase.photo_review_status === 'approved' && !(recent && purchase.photo_reviewed_at && purchase.photo_reviewed_at >= recentSince)) continue
+        if (
+          purchase.photo_review_status === 'approved' &&
+          !(recent && purchase.photo_reviewed_at && purchase.photo_reviewed_at >= recentSince)
+        )
+          continue
         status = purchase.photo_review_status === 'pending' ? 'to_review' : 'approved'
         invoiceId = purchase.id
         number = purchase.invoice_number ?? number
@@ -111,6 +126,7 @@ export async function GET(request: NextRequest) {
       created_at: d.created_at,
       source: d.source,
       file_url: d.file_url,
+      mime_type: d.mime_type ?? null,
       document_type: d.document_type,
       payment_method: d.payment_method,
       uploaded_by: d.uploaded_by,
@@ -131,9 +147,15 @@ export async function GET(request: NextRequest) {
   }
 
   // Kto dodał / zatwierdził
-  const userIds = [...new Set(rows.flatMap(r => [r.uploaded_by, r.reviewed_by]).filter((x): x is string => !!x && x !== 'auto'))]
-  const { data: users } = userIds.length ? await sb.from('users').select('id, name, email').in('id', userIds) : { data: [] }
-  const userName = new Map((users ?? []).map(u => [u.id as string, (u.name as string | null) || (u.email as string | null) || 'użytkownik']))
+  const userIds = [
+    ...new Set(rows.flatMap(r => [r.uploaded_by, r.reviewed_by]).filter((x): x is string => !!x && x !== 'auto')),
+  ]
+  const { data: users } = userIds.length
+    ? await sb.from('users').select('id, name, email').in('id', userIds)
+    : { data: [] }
+  const userName = new Map(
+    (users ?? []).map(u => [u.id as string, (u.name as string | null) || (u.email as string | null) || 'użytkownik']),
+  )
   // Okres rozliczony? (tylko dla czekających)
   const months = rows.filter(r => r.status !== 'approved' && r.month).map(r => r.month as string)
   const settled = await settledPeriods(companyId!, months, sb).catch(() => ({}) as Record<string, never>)
@@ -141,15 +163,25 @@ export async function GET(request: NextRequest) {
   if (kind === 'cost' && rows.some(r => r.status === 'waiting' || r.status === 'error'))
     after(() => promotePendingPhotoPurchases({ companyId: companyId!, max: 5 }).then(() => undefined))
   if (kind === 'sales' && rows.some(r => r.status === 'waiting' || r.status === 'error'))
-    after(() => draftPendingPhotoSales({ companyId: companyId!, max: 4, deadline: Date.now() + 100_000 }).then(() => undefined))
+    after(() =>
+      draftPendingPhotoSales({ companyId: companyId!, max: 4, deadline: Date.now() + 100_000 }).then(() => undefined),
+    )
 
   return NextResponse.json(
     {
       documents: rows.map(r => ({
         ...r,
-        uploaded_by_name: r.uploaded_by ? userName.get(r.uploaded_by) ?? null : null,
-        reviewed_by_name: r.reviewed_by === 'auto' ? 'automatycznie (odczyt pewny)' : r.reviewed_by ? userName.get(r.reviewed_by) ?? null : null,
-        settled: r.month && r.status !== 'approved' ? (settled as Record<string, { code: string; label: string }[]>)[r.month] ?? [] : [],
+        uploaded_by_name: r.uploaded_by ? (userName.get(r.uploaded_by) ?? null) : null,
+        reviewed_by_name:
+          r.reviewed_by === 'auto'
+            ? 'automatycznie (odczyt pewny)'
+            : r.reviewed_by
+              ? (userName.get(r.reviewed_by) ?? null)
+              : null,
+        settled:
+          r.month && r.status !== 'approved'
+            ? ((settled as Record<string, { code: string; label: string }[]>)[r.month] ?? [])
+            : [],
       })),
       canInvoice: g.access.permissions.includes('invoices'),
     },

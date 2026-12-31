@@ -2,8 +2,9 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { jsonError } from '@/lib/auth/company-access'
 import { amlContext, amlRules, CARD_COLS, riskOf, scanClients, type CardRow } from '@/lib/aml/server'
-import { isoDay } from '@/lib/aml/core'
 import { AML_T } from '@/lib/aml/texts'
+import { rowsIn } from '@/lib/supabase/fetch-all'
+import { todayInCountry } from '@/lib/today'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
@@ -19,10 +20,20 @@ export async function GET(request: NextRequest) {
   const { ctx } = c
   const db = createServiceRoleClient()
   const ids = ctx.clients.length ? ctx.clients.map(x => x.id) : ['__none__']
-  const today = isoDay(new Date())
+  const today = todayInCountry()
   const [cards, reviews, rules] = await Promise.all([
-    db.from('aml_client_cards').select(CARD_COLS).in('company_id', ids).limit(2000),
-    db.from('aml_tx_reviews').select('company_id, item_key, decision, note, reviewed_at').in('company_id', ids).limit(20000),
+    rowsIn(
+      ids,
+      part => db.from('aml_client_cards').select(CARD_COLS).eq('office_key', ctx.officeKey).in('company_id', part),
+      { key: 'company_id' },
+    ),
+    rowsIn(ids, part =>
+      db
+        .from('aml_tx_reviews')
+        .select('company_id, item_key, decision, note, reviewed_at')
+        .eq('office_key', ctx.officeKey)
+        .in('company_id', part),
+    ),
     amlRules(today).catch(() => null),
   ])
   if (reviews.error) return jsonError(500, AML_T.errors.load)
@@ -33,5 +44,8 @@ export async function GET(request: NextRequest) {
     rules,
     today,
   )
-  return NextResponse.json({ success: true, rules, clients: results, reviews: reviews.data ?? [], failed }, { headers: NO_STORE })
+  return NextResponse.json(
+    { success: true, rules, clients: results, reviews: reviews.data ?? [], failed },
+    { headers: NO_STORE },
+  )
 }

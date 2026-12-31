@@ -20,7 +20,7 @@ function canEdit(access: { isSuperAdmin: boolean; role: string | null }) {
 export async function PUT(request: NextRequest) {
   const body = await request.json().catch(() => null)
   const companyId = typeof body?.companyId === 'string' ? body.companyId : null
-  const g = await requireCompanyAccess(companyId)
+  const g = await requireCompanyAccess(companyId, { write: true })
   if (g.error) return g.error
   if (!canEdit(g.access)) return jsonError(403, 'Розділи обліку вмикає власник, адміністратор або бухгалтер фірми')
   const on = cleanScopeOn(body?.on)
@@ -32,7 +32,12 @@ export async function PUT(request: NextRequest) {
     .eq('id', companyId!)
   if (error) {
     const missing = /scope_sections_on|schema cache|column/i.test(error.message)
-    return jsonError(500, missing ? 'У базі немає колонки. Запустіть скрипт scripts/248-rozdily-za-formoyu-vruchnu.sql.' : 'Не вдалося зберегти налаштування')
+    return jsonError(
+      500,
+      missing
+        ? 'У базі немає колонки. Запустіть скрипт scripts/248-rozdily-za-formoyu-vruchnu.sql.'
+        : 'Не вдалося зберегти налаштування',
+    )
   }
   return NextResponse.json({ success: true, on }, { headers: { 'Cache-Control': 'no-store' } })
 }

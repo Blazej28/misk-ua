@@ -9,9 +9,11 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { api } from '@/components/invoicing/api'
+import { api } from '@/lib/http/client'
 import { SiteProtocolStatusBadge } from '@/components/protocols/status-badge'
 import { ProjectRequestDialog } from '@/components/protocols/project-request-dialog'
+import { ClientInvoices } from '@/components/protocols/client-invoices'
+import { invoiceScope } from '@/lib/invoicing/writer-invoices-core'
 import { ProjectContracts, type ProtocolProject } from '@/components/protocols/site-protocol-form'
 import { Badge } from '@/components/ui/badge'
 import { matchesSearch } from '@/lib/search-text'
@@ -46,7 +48,15 @@ interface Row {
   client_name: string | null
   net_total: number
   reject_reason: string | null
-  invoice: { number: string | null; gross_total: number | null; currency: string | null } | null
+  invoice: {
+    number: string | null
+    gross_total: number | null
+    currency: string | null
+    from_ksef?: boolean
+    ksef_number?: string | null
+    other_numbers?: string[]
+    refs?: { id: string; number: string | null; correction: boolean }[]
+  } | null
 }
 
 /** Panel protokolanta: lista własnych protokołów i faktur do nich. */
@@ -83,7 +93,9 @@ export default function ProtocolistHome() {
         <CardTitle className="flex items-center gap-2 text-base">
           <Mail className="h-4 w-4 text-primary" /> Zaproszenia do sporządzania protokołów
         </CardTitle>
-        <CardDescription>Firmy zaprosiły Cię na Twój adres e-mail. Po przyjęciu zobaczysz projekty, które Ci przypiszą.</CardDescription>
+        <CardDescription>
+          Firmy zaprosiły Cię na Twój adres e-mail. Po przyjęciu zobaczysz projekty, które Ci przypiszą.
+        </CardDescription>
       </CardHeader>
       <CardContent className="space-y-2">
         {(data?.invitations ?? []).map(inv => (
@@ -101,12 +113,25 @@ export default function ProtocolistHome() {
     </Card>
   )
   const newProtocol = (c: Company, projectId?: string) =>
-    router.push(`/protokolant/nowy?firma=${encodeURIComponent(c.company_id)}${projectId ? `&projekt=${encodeURIComponent(projectId)}` : ''}`)
+    router.push(
+      `/protokolant/nowy?firma=${encodeURIComponent(c.company_id)}${projectId ? `&projekt=${encodeURIComponent(projectId)}` : ''}`,
+    )
 
   // Protokolant zna swojego zleceniodawcę – kolumnę z jego nazwą pokazujemy tylko, gdy protokoły są dla kilku zleceniodawców
-  const norm = (v: string | null | undefined) => (v ?? '').replace(/["„”']/g, '').replace(/\s+/g, ' ').trim().toLowerCase()
+  const norm = (v: string | null | undefined) =>
+    (v ?? '')
+      .replace(/["„”']/g, '')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .toLowerCase()
   const manyClients = new Set((data?.protocols ?? []).map(r => norm(r.client_name)).filter(Boolean)).size > 1
-  const shown = useMemo(() => (data?.protocols ?? []).filter(r => matchesSearch([r.number, r.site, r.client_name, r.company_name, r.invoice?.number], q)), [data, q])
+  const shown = useMemo(
+    () =>
+      (data?.protocols ?? []).filter(r =>
+        matchesSearch([r.number, r.site, r.client_name, r.company_name, r.invoice?.number], q),
+      ),
+    [data, q],
+  )
 
   if (!data) return <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
 
@@ -116,14 +141,23 @@ export default function ProtocolistHome() {
       <Card className="mx-auto max-w-lg">
         <CardHeader>
           <CardTitle>Nie jesteś jeszcze protokolantem żadnej firmy</CardTitle>
-          <CardDescription>Poproś firmę, dla której wykonujesz odbiory, o link z zaproszeniem i otwórz go po zalogowaniu.</CardDescription>
+          <CardDescription>
+            Poproś firmę, dla której wykonujesz odbiory, o link z zaproszeniem i otwórz go po zalogowaniu.
+          </CardDescription>
         </CardHeader>
         {/* Konto z własnym programem (firma, biuro, superadmin) trafiło tu przypadkiem: prosty powrót */}
         <CardContent className="flex flex-wrap gap-2">
           <Button onClick={() => router.push(ownAppPath(currentUser))}>
-            {currentUser?.role === 'super_admin' ? 'Przejdź do panelu administratora' : currentUser?.has_companies ? 'Przejdź do panelu firmy' : 'Przejdź do swojego konta'}
+            {currentUser?.role === 'super_admin'
+              ? 'Przejdź do panelu administratora'
+              : currentUser?.has_companies
+                ? 'Przejdź do panelu firmy'
+                : 'Przejdź do swojego konta'}
           </Button>
-          <Button variant="outline" onClick={() => (window.history.length > 1 ? router.back() : router.push(ownAppPath(currentUser)))}>
+          <Button
+            variant="outline"
+            onClick={() => (window.history.length > 1 ? router.back() : router.push(ownAppPath(currentUser)))}
+          >
             Wstecz
           </Button>
         </CardContent>
@@ -135,7 +169,13 @@ export default function ProtocolistHome() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold">Moje protokoły <InfoTip icon="help" label="Co tu widać?">Sporządzasz protokół odbioru robót, firma go zatwierdza i wystawia fakturę. Fakturę zobaczysz tutaj przy protokole.</InfoTip></h1>
+          <h1 className="text-2xl font-semibold">
+            Moje protokoły{' '}
+            <InfoTip icon="help" label="Co tu widać?">
+              Sporządzasz protokół odbioru robót, firma go zatwierdza i wystawia fakturę. Fakturę zobaczysz tutaj przy
+              protokole.
+            </InfoTip>
+          </h1>
         </div>
         <div className="flex flex-wrap gap-2">
           {data.companies.map(c => (
@@ -154,20 +194,25 @@ export default function ProtocolistHome() {
             <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3 space-y-0 pb-3">
               <div>
                 <CardTitle className="flex items-center gap-2 text-base">
-                  <FolderKanban className="h-4 w-4 text-primary" /> Twoje projekty{data.companies.length > 1 ? ` · ${c.company_name}` : ''}
+                  <FolderKanban className="h-4 w-4 text-primary" /> Twoje projekty
+                  {data.companies.length > 1 ? ` · ${c.company_name}` : ''}
                 </CardTitle>
                 <CardDescription>
                   {c.defaults?.internal === '1'
                     ? 'Twoja firma: wszystkie projekty firmy. Brakuje budowy? Kliknij „Dodaj projekt”.'
                     : c.defaults?.client_nip
-                    ? `Projekty zleceniodawcy ${c.defaults.client_name ?? ''}. Brakuje budowy? Kliknij „Dodaj projekt”.`
-                    : c.projects.length
-                      ? 'Do tych projektów możesz sporządzać protokoły. Potrzebujesz innego? Poproś firmę o dostęp.'
-                      : 'Firma nie przypisała Ci jeszcze projektów. Możesz wpisać budowę ręcznie albo poprosić o dostęp do projektu.'}
+                      ? `Projekty zleceniodawcy ${c.defaults.client_name ?? ''}. Brakuje budowy? Kliknij „Dodaj projekt”.`
+                      : c.projects.length
+                        ? 'Do tych projektów możesz sporządzać protokoły. Potrzebujesz innego? Poproś firmę o dostęp.'
+                        : 'Firma nie przypisała Ci jeszcze projektów. Możesz wpisać budowę ręcznie albo poprosić o dostęp do projektu.'}
                 </CardDescription>
               </div>
               <Button variant="outline" size="sm" onClick={() => setAsking(c)}>
-                {c.defaults?.client_nip || c.defaults?.internal === '1' ? <Plus className="mr-1.5 h-4 w-4" /> : <Send className="mr-1.5 h-4 w-4" />}
+                {c.defaults?.client_nip || c.defaults?.internal === '1' ? (
+                  <Plus className="mr-1.5 h-4 w-4" />
+                ) : (
+                  <Send className="mr-1.5 h-4 w-4" />
+                )}
                 {c.defaults?.client_nip || c.defaults?.internal === '1' ? 'Dodaj projekt' : 'Poproś o inny projekt'}
               </Button>
             </CardHeader>
@@ -221,7 +266,12 @@ export default function ProtocolistHome() {
       )}
       <div className="relative max-w-sm">
         <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-        <Input className="pl-8" placeholder="Szukaj: numer, budowa, zleceniodawca, faktura" value={q} onChange={e => setQ(e.target.value)} />
+        <Input
+          className="pl-8"
+          placeholder="Szukaj: numer, budowa, zleceniodawca, faktura"
+          value={q}
+          onChange={e => setQ(e.target.value)}
+        />
       </div>
       {shown.length === 0 ? (
         <Card>
@@ -253,17 +303,35 @@ export default function ProtocolistHome() {
                     <TableCell className="min-w-[10rem] whitespace-normal">
                       <div className="line-clamp-1 font-medium">{r.site || '—'}</div>
                       {manyClients && <div className="line-clamp-1 text-xs text-muted-foreground">{r.client_name}</div>}
-                      {data.companies.length > 1 && <div className="line-clamp-1 text-xs text-muted-foreground">dla: {r.company_name}</div>}
+                      {data.companies.length > 1 && (
+                        <div className="line-clamp-1 text-xs text-muted-foreground">dla: {r.company_name}</div>
+                      )}
                     </TableCell>
-                    <TableCell className="whitespace-nowrap text-right tabular-nums">{fmtMoney(r.net_total)} грн</TableCell>
+                    <TableCell className="whitespace-nowrap text-right tabular-nums">
+                      {fmtMoney(r.net_total)} грн
+                    </TableCell>
                     <TableCell>
                       <SiteProtocolStatusBadge status={r.status} invoiced={!!r.invoice} />
                     </TableCell>
                     <TableCell className="whitespace-nowrap" onClick={e => e.stopPropagation()}>
                       {r.invoice ? (
-                        <Link className="inline-flex items-center gap-1 text-primary hover:underline" href={`/protokolant/${r.id}/faktura`}>
-                          <FileText className="h-3.5 w-3.5" /> {r.invoice.number}
-                        </Link>
+                        <>
+                          <Link
+                            className="inline-flex items-center gap-1 text-primary hover:underline"
+                            href={`/protokolant/${r.id}/faktura`}
+                          >
+                            <FileText className="h-3.5 w-3.5" /> {r.invoice.number}
+                          </Link>
+                          {r.invoice.refs?.map(x => (
+                            <Link
+                              key={x.id}
+                              className="block text-xs text-primary hover:underline"
+                              href={`/protokolant/${r.id}/faktura?f=${x.id}`}
+                            >
+                              {x.correction ? `korekta ${x.number}` : x.number}
+                            </Link>
+                          ))}
+                        </>
                       ) : (
                         <span className="text-muted-foreground">—</span>
                       )}
@@ -275,6 +343,16 @@ export default function ProtocolistHome() {
           </CardContent>
         </Card>
       )}
+      {data.companies
+        .filter(c => !!invoiceScope(c.defaults))
+        .map(c => (
+          <ClientInvoices
+            key={c.company_id}
+            companyId={c.company_id}
+            companyName={data.companies.length > 1 ? c.company_name : null}
+            clientName={c.defaults?.client_name ?? null}
+          />
+        ))}
     </div>
   )
 }

@@ -1,5 +1,7 @@
+import { apiError } from '@/lib/http/api-errors'
+import { canAccessCompany } from '@/lib/auth/company-access'
 import { NextRequest, NextResponse } from 'next/server'
-import { getRequestUser, hasCompanyAccess } from '@/lib/session'
+import { getRequestUser } from '@/lib/session'
 import { companyXmlStatus, startXmlFetch } from '@/lib/ksef/xml-runs'
 
 export const dynamic = 'force-dynamic'
@@ -11,11 +13,11 @@ export const dynamic = 'force-dynamic'
  */
 export async function GET(request: NextRequest) {
   const user = await getRequestUser()
-  if (!user) return NextResponse.json({ error: 'Zaloguj się ponownie' }, { status: 401 })
+  if (!user) return apiError(401, 'login')
   const companyId = request.nextUrl.searchParams.get('company_id')
-  if (!companyId) return NextResponse.json({ error: 'Brak company_id' }, { status: 400 })
-  if (!(await hasCompanyAccess(user.id, companyId, user.role, 'ksef'))) {
-    return NextResponse.json({ error: 'Brak dostępu do firmy' }, { status: 403 })
+  if (!companyId) return apiError(400, 'company_missing')
+  if (!(await canAccessCompany(user, companyId, { permission: 'ksef' }))) {
+    return apiError(403, 'company_forbidden')
   }
   let status = await companyXmlStatus(companyId)
   if (request.nextUrl.searchParams.get('start') === '1' && status.missing > 0 && !status.running) {

@@ -72,7 +72,11 @@ export function isMissingTable(message: string | undefined | null): boolean {
 }
 
 export async function getSettings(companyId: string): Promise<CommSettings> {
-  const { data, error } = await db().from('customer_comm_settings').select('*').eq('company_id', companyId).maybeSingle()
+  const { data, error } = await db()
+    .from('customer_comm_settings')
+    .select('*')
+    .eq('company_id', companyId)
+    .maybeSingle()
   if (error && !isMissingTable(error.message)) throw new Error(error.message)
   return {
     company_id: companyId,
@@ -107,17 +111,27 @@ export function publicChannel(r: ChannelRow | null) {
 }
 
 export async function getTemplates(companyId: string): Promise<Record<CommEvent, TemplateRow>> {
-  const { data, error } = await db().from('customer_msg_templates').select('event, body, channel, auto, active, wa_template').eq('company_id', companyId)
+  const { data, error } = await db()
+    .from('customer_msg_templates')
+    .select('event, body, channel, auto, active, wa_template')
+    .eq('company_id', companyId)
   if (error && !isMissingTable(error.message)) throw new Error(error.message)
   const saved = new Map(((data ?? []) as TemplateRow[]).map(t => [t.event, t]))
   const out = {} as Record<CommEvent, TemplateRow>
   for (const e of EVENTS) {
-    out[e] = saved.get(e) ?? { event: e, body: CC_T.defaultTemplates[e], channel: null, auto: false, active: true, wa_template: null }
+    out[e] = saved.get(e) ?? {
+      event: e,
+      body: CC_T.defaultTemplates[e],
+      channel: null,
+      auto: false,
+      active: true,
+      wa_template: null,
+    }
   }
   return out
 }
 
-/** Numery MiSKI i biura: z nich nigdy nie wysyłamy wiadomości firm do ich klientów. */
+/** Numery MiSKi i biura: z nich nigdy nie wysyłamy wiadomości firm do ich klientów. */
 export function reservedSenders(): ReservedSenders {
   return {
     phoneNumberIds: [process.env.META_WA_PHONE_NUMBER_ID ?? ''].filter(Boolean),
@@ -126,13 +140,22 @@ export function reservedSenders(): ReservedSenders {
 }
 
 export async function getContact(companyId: string, key: string): Promise<ContactRow | null> {
-  const { data, error } = await db().from('customer_contacts').select('*').eq('company_id', companyId).eq('contractor_key', key).maybeSingle()
+  const { data, error } = await db()
+    .from('customer_contacts')
+    .select('*')
+    .eq('company_id', companyId)
+    .eq('contractor_key', key)
+    .maybeSingle()
   if (error && !isMissingTable(error.message)) throw new Error(error.message)
   return (data as ContactRow | null) ?? null
 }
 
 /** Ostatnia wiadomość klienta na WhatsApp numeru tej firmy (okno 24 h). */
-export async function lastInboundAt(companyId: string, phone: string, channel: CommChannel = 'whatsapp'): Promise<string | null> {
+export async function lastInboundAt(
+  companyId: string,
+  phone: string,
+  channel: CommChannel = 'whatsapp',
+): Promise<string | null> {
   const { data } = await db()
     .from('customer_messages')
     .select('created_at')

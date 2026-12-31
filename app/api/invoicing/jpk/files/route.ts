@@ -1,7 +1,9 @@
+import { apiError } from '@/lib/http/api-errors'
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { guardCompany, dbError } from '@/lib/invoicing/api-guard'
 import { generateJpk, loadJpkSettings, suggestedCarryOver } from '@/lib/jpk/jpk-service'
+import { safeErrorText } from '@/lib/security/safe-error'
 
 export const dynamic = 'force-dynamic'
 
@@ -13,7 +15,9 @@ export async function GET(request: NextRequest) {
   if (g.error) return g.error
   const { data, error } = await createServiceRoleClient()
     .from('jpk_files')
-    .select('id, variant, year, month, purpose, has_declaration, tax_due, tax_deductible, to_pay, excess, carry_over, refund, sales_count, purchase_count, created_at')
+    .select(
+      'id, variant, year, month, purpose, has_declaration, tax_due, tax_deductible, to_pay, excess, carry_over, refund, sales_count, purchase_count, created_at',
+    )
     .eq('company_id', companyId!)
     .order('created_at', { ascending: false })
     .limit(60)
@@ -32,13 +36,16 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   const b = (await request.json().catch(() => ({}))) as Record<string, unknown>
   const companyId = b.company_id as string | undefined
-  const g = await guardCompany(companyId, 'finance')
+  const g = await guardCompany(companyId, 'finance', undefined, undefined, true)
   if (g.error) return g.error
   const year = Number(b.year)
   const month = Number(b.month)
   if (!Number.isInteger(year) || !Number.isInteger(month) || month < 1 || month > 12)
-    return NextResponse.json({ error: 'Nieprawidłowy okres' }, { status: 400 })
-  const co = b.carry_over === '' || b.carry_over === null || b.carry_over === undefined ? null : Math.max(0, Math.round(Number(b.carry_over)))
+    return apiError(400, 'invalid_period')
+  const co =
+    b.carry_over === '' || b.carry_over === null || b.carry_over === undefined
+      ? null
+      : Math.max(0, Math.round(Number(b.carry_over)))
   try {
     const r = await generateJpk({
       companyId: companyId!,

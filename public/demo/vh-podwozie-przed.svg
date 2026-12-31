@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600" role="img" aria-label="Podwozie przed konserwacją">
+<rect width="800" height="600" fill="#e7e5e4"/>
+<rect x="80" y="170" width="640" height="300" rx="30" fill="#78716c"/>
+<rect x="140" y="230" width="520" height="34" rx="10" fill="#374151"/>
+<rect x="140" y="380" width="520" height="34" rx="10" fill="#374151"/>
+<rect x="380" y="200" width="40" height="240" rx="8" fill="#4b5563"/>
+<circle cx="150" cy="320" r="62" fill="#111827"/><circle cx="650" cy="320" r="62" fill="#111827"/>
+<rect x="250" y="290" width="300" height="60" rx="14" fill="#6b7280"/>
+<circle cx="220" cy="250" r="22" fill="#b45309" opacity=".7"/>
+<circle cx="300" cy="400" r="30" fill="#b45309" opacity=".7"/>
+<circle cx="470" cy="240" r="18" fill="#b45309" opacity=".7"/>
+<circle cx="560" cy="395" r="26" fill="#b45309" opacity=".7"/>
+<circle cx="420" cy="320" r="16" fill="#b45309" opacity=".7"/>
+<circle cx="200" cy="410" r="14" fill="#b45309" opacity=".7"/>
+<circle cx="610" cy="250" r="20" fill="#b45309" opacity=".7"/>
+<text x="40" y="70" font-family="Arial, sans-serif" font-size="34" font-weight="700" fill="#111827">Podwozie przed konserwacją</text>
+<text x="40" y="105" font-family="Arial, sans-serif" font-size="20" fill="#4b5563">Zdjęcie przykładowe (demo)</text>
+</svg>

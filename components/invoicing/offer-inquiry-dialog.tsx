@@ -7,11 +7,18 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
 import { browserSupabase } from '@/lib/supabase/lazy-client'
 import { api } from './api'
 
-const ACCEPT = '.pdf,.jpg,.jpeg,.png,.webp,.docx,.xlsx,.txt,.csv,.eml,.msg,.html'
+const ACCEPT = '.pdf,.jpg,.jpeg,.png,.webp,.docx,.xlsx,.txt,.csv,.eml,.msg,.dat,.html'
 
 interface Draft {
   id: string
@@ -56,13 +63,22 @@ export function mergeInquiryFiles(current: File[], added: Iterable<File>): File[
   return out
 }
 
-/** Wgranie zapytania ofertowego (plików) i odczyt przez AI. Zwraca szkic oferty. Używane też w czacie MiSKI. */
+/** Wgranie zapytania ofertowego (plików) i odczyt przez AI. Zwraca szkic oferty. Używane też w czacie MiSKi. */
 export async function draftOfferFromInquiry(
   companyId: string,
   text: string,
   input: File | File[] | null,
   preUploaded: UploadedInquiryFile[] = [],
-): Promise<Draft & { link: string; buyer: string | null; net_total: number; gross_total: number; items: number; missing: string | null }> {
+): Promise<
+  Draft & {
+    link: string
+    buyer: string | null
+    net_total: number
+    gross_total: number
+    items: number
+    missing: string | null
+  }
+> {
   const files = !input ? [] : Array.isArray(input) ? input : [input]
   const problem = inquiryFilesProblem(files)
   if (problem) throw new Error(problem)
@@ -72,8 +88,10 @@ export async function draftOfferFromInquiry(
         method: 'POST',
         body: JSON.stringify({ action: 'prepare', company_id: companyId, file_name: file.name, size: file.size }),
       })
-      const { error } = await (await browserSupabase())
-        .storage.from('invoice-attachments')
+      const { error } = await (
+        await browserSupabase()
+      ).storage
+        .from('invoice-attachments')
         .uploadToSignedUrl(prep.path, prep.token, file, { contentType: file.type || 'application/octet-stream' })
       if (error) throw new Error(`Nie udało się wysłać pliku „${file.name}”: ${error.message}`)
       return { path: prep.path, file_name: file.name, mime_type: file.type || null }
@@ -94,7 +112,8 @@ export async function draftOfferFromInquiry(
  * „Oferta z zapytania (AI)”: wklejony e-mail i/lub załącznik (PDF, zdjęcie, Word, Excel)
  * → AI przygotowuje szkic oferty z pozycjami z cennika. Otwiera szkic do sprawdzenia.
  */
-const formatSize = (b: number) => (b < 1024 * 1024 ? `${Math.max(1, Math.round(b / 1024))} KB` : `${(b / 1024 / 1024).toFixed(1).replace('.', ',')} MB`)
+const formatSize = (b: number) =>
+  b < 1024 * 1024 ? `${Math.max(1, Math.round(b / 1024))} KB` : `${(b / 1024 / 1024).toFixed(1).replace('.', ',')} MB`
 
 export function OfferInquiryButton({
   companyId,
@@ -184,8 +203,9 @@ export function OfferInquiryButton({
             <DialogDescription>
               {description ?? (
                 <>
-              Wklej e-mail od klienta i/lub dodaj załączniki z zapytaniem (PDF, zdjęcie, Word, Excel, przedmiar albo cały e-mail z Outlooka .msg / .eml z załącznikami). AI rozpozna klienta, dobierze
-              pozycje z Twojego cennika i policzy ilości. Powstanie szkic, do klienta nic nie wychodzi.
+                  Wklej e-mail od klienta i/lub dodaj załączniki z zapytaniem (PDF, zdjęcie, Word, Excel, przedmiar albo
+                  cały e-mail z Outlooka .msg / .eml z załącznikami). AI rozpozna klienta, dobierze pozycje z Twojego
+                  cennika i policzy ilości. Powstanie szkic, do klienta nic nie wychodzi.
                 </>
               )}
             </DialogDescription>
@@ -201,9 +221,12 @@ export function OfferInquiryButton({
             <div className="space-y-1.5">
               <Label>Treść e-maila</Label>
               <Textarea
+                aria-label="Treść e-maila"
                 rows={9}
                 value={text}
-                placeholder={'np. Dzień dobry, proszę o wycenę remontu łazienki 2,2 × 1,8 m, wys. 2,5 m: skucie starych płytek, nowe płytki na ściany i podłogę, wymiana WC na podwieszane…'}
+                placeholder={
+                  'np. Dzień dobry, proszę o wycenę remontu łazienki 2,2 × 1,8 m, wys. 2,5 m: skucie starych płytek, nowe płytki na ściany i podłogę, wymiana WC na podwieszane…'
+                }
                 onChange={e => setText(e.target.value)}
               />
             </div>
@@ -223,7 +246,11 @@ export function OfferInquiryButton({
                 <Loader2 className="h-4 w-4 animate-spin" /> Pobieram ogłoszenie i pliki przetargu…
               </p>
             )}
-            {note && <p className="rounded-md border border-amber-300/60 bg-amber-50 p-2 text-xs text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">{note}</p>}
+            {note && (
+              <p className="rounded-md border border-amber-300/60 bg-amber-50 p-2 text-xs text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
+                {note}
+              </p>
+            )}
             {remote.length > 0 && (
               <div className="space-y-1.5">
                 <p className="text-xs font-medium text-muted-foreground">Pobrane automatycznie: {remote.length}</p>
@@ -235,7 +262,13 @@ export function OfferInquiryButton({
                         {f.file_name}
                       </span>
                       <span className="shrink-0 text-xs text-muted-foreground">{formatSize(f.size)}</span>
-                      <Button size="sm" variant="ghost" aria-label={`Usuń załącznik ${f.file_name}`} onClick={() => setRemote(list => list.filter(x => x !== f))} disabled={busy}>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        aria-label={`Usuń załącznik ${f.file_name}`}
+                        onClick={() => setRemote(list => list.filter(x => x !== f))}
+                        disabled={busy}
+                      >
                         <X className="h-4 w-4" />
                       </Button>
                     </li>
@@ -250,7 +283,10 @@ export function OfferInquiryButton({
                 </p>
                 <ul className="max-h-40 space-y-1.5 overflow-y-auto">
                   {files.map(f => (
-                    <li key={`${f.name}-${f.size}`} className="flex items-center gap-2 rounded-md border px-3 py-1.5 text-sm">
+                    <li
+                      key={`${f.name}-${f.size}`}
+                      className="flex items-center gap-2 rounded-md border px-3 py-1.5 text-sm"
+                    >
                       <Paperclip className="h-4 w-4 shrink-0" />
                       <span className="min-w-0 flex-1 truncate" title={f.name}>
                         {f.name}
@@ -277,10 +313,13 @@ export function OfferInquiryButton({
               className="flex w-full items-center justify-center gap-2 rounded-md border border-dashed p-3 text-sm text-muted-foreground hover:bg-muted/50 disabled:opacity-50"
             >
               <Paperclip className="h-4 w-4" />
-              {files.length ? 'Dodaj kolejne pliki albo przeciągnij je tutaj' : 'Dodaj załączniki albo przeciągnij je tutaj (można kilka naraz)'}
+              {files.length
+                ? 'Dodaj kolejne pliki albo przeciągnij je tutaj'
+                : 'Dodaj załączniki albo przeciągnij je tutaj (można kilka naraz)'}
             </button>
             <p className="text-xs text-muted-foreground">
-              {busy ? 'Długi przedmiar AI czyta do 2–3 minut, nie zamykaj okna. ' : ''}Im pełniejszy cennik, tym mniej pozycji „do wyceny”. To samo zrobisz na WhatsApp: wyślij zapytanie z dopiskiem „przygotuj ofertę”.
+              {busy ? 'Długi przedmiar AI czyta do 2–3 minut, nie zamykaj okna. ' : ''}Im pełniejszy cennik, tym mniej
+              pozycji „do wyceny”. To samo zrobisz na WhatsApp: wyślij zapytanie z dopiskiem „przygotuj ofertę”.
             </p>
           </div>
           <DialogFooter>

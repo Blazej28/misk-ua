@@ -1,0 +1,18 @@
+Dodaj firmę klienta	Add a client’s company	Mandantenfirma hinzufügen	Добавить компанию клиента	Додати компанію клієнта
+Będziesz w tej firmie Księgową. Właścicielem jest klient. Swoją firmę dodasz przyciskiem „Dodaj własną firmę”. Wprowadź NIP, aby pobrać dane z CEIDG/GUS.	You will be the accountant in this company. The client is the owner. Add your own company with the “Add own company” button. Enter the NIP to fetch data from CEIDG/GUS.	Sie sind in dieser Firma Buchhalter/in. Inhaber ist der Mandant. Ihre eigene Firma fügen Sie mit „Eigene Firma hinzufügen“ hinzu. Geben Sie die NIP ein, um Daten aus CEIDG/GUS abzurufen.	В этой компании вы будете бухгалтером. Владелец — клиент. Свою компанию добавьте кнопкой «Добавить свою компанию». Введите NIP, чтобы получить данные из CEIDG/GUS.	У цій компанії ви будете бухгалтером. Власник — клієнт. Свою компанію додайте кнопкою «Додати власну компанію». Введіть NIP, щоб отримати дані з CEIDG/GUS.
+Dodaj własną firmę	Add own company	Eigene Firma hinzufügen	Добавить свою компанию	Додати власну компанію
+Zaproś klienta	Invite a client	Mandanten einladen	Пригласить клиента	Запросити клієнта
+Zaproś właściciela	Invite the owner	Inhaber einladen	Пригласить владельца	Запросити власника
+(nieobowiązkowe, możesz też później z karty klienta). Dostanie link do założenia konta w MiSK.	(optional, you can also do it later from the client’s page). They will get a link to create a MiSK account.	(freiwillig, auch später über die Mandantenseite möglich). Er erhält einen Link zum Anlegen eines MiSK-Kontos.	(необязательно, можно и позже на странице клиента). Он получит ссылку для создания аккаунта в MiSK.	(необов’язково, можна й пізніше на сторінці клієнта). Він отримає посилання для створення акаунта в MiSK.
+Telefon (WhatsApp)	Phone (WhatsApp)	Telefon (WhatsApp)	Телефон (WhatsApp)	Телефон (WhatsApp)
+Klient bez konta	Client without an account	Mandant ohne Konto	Клиент без аккаунта	Клієнт без акаунта
+Klient dodany	Client added	Mandant hinzugefügt	Клиент добавлен	Клієнта додано
+Klient dodany, zaproszenie dla właściciela wysłane	Client added, invitation sent to the owner	Mandant hinzugefügt, Einladung an den Inhaber gesendet	Клиент добавлен, приглашение владельцу отправлено	Клієнта додано, запрошення власнику надіслано
+Klient dodany, ale zaproszenie nie zostało wysłane	Client added, but the invitation was not sent	Mandant hinzugefügt, aber die Einladung wurde nicht gesendet	Клиент добавлен, но приглашение не отправлено	Клієнта додано, але запрошення не надіслано
+Jesteś w tej firmie Księgową. Właściciela zaprosisz z karty klienta.	You are the accountant in this company. You can invite the owner from the client’s page.	Sie sind in dieser Firma Buchhalter/in. Den Inhaber laden Sie über die Mandantenseite ein.	В этой компании вы бухгалтер. Владельца можно пригласить на странице клиента.	У цій компанії ви бухгалтер. Власника можна запросити на сторінці клієнта.
+Wyślij je z karty klienta.	Send it from the client’s page.	Senden Sie sie über die Mandantenseite.	Отправьте его со страницы клиента.	Надішліть його зі сторінки клієнта.
+Karta klienta	Client’s page	Mandantenseite	Страница клиента	Сторінка клієнта
+Linki dla klientów	Links for clients	Links für Mandanten	Ссылки для клиентов	Посилання для клієнтів
+Nowy link dla klientów	New link for clients	Neuer Link für Mandanten	Новая ссылка для клиентов	Нове посилання для клієнтів
+Link został utworzony	Link created	Link erstellt	Ссылка создана	Посилання створено
+Klienci, którzy zarejestrowali się przez Twoje linki	Clients who signed up through your links	Mandanten, die sich über Ihre Links registriert haben	Клиенты, зарегистрировавшиеся по вашим ссылкам	Клієнти, які зареєструвалися за вашими посиланнями

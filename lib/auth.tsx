@@ -1,5 +1,6 @@
 'use client'
 
+import { sameFlags } from '@/lib/feature-flags/core'
 import { createContext, useContext, useState, useCallback, useEffect, useRef, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
 import { mockUsers, getUserCompanies } from './mock-data'
@@ -7,6 +8,9 @@ import type { User } from './types'
 import { disablePush } from './push/client'
 import { installSessionExpiryHandler, isPublicPage, loginUrlFor } from './auth/session-expiry'
 import { bindViewModeUser } from './view-mode'
+import { clearAnnex1Drafts } from '@/lib/hr/legalization/annex1-drafts'
+import { clearAllAnalyses } from './file-analysis/saved'
+import { resetSessionMemory } from './session-reset'
 import { defaultViewMode } from './auth/landing'
 
 /**
@@ -28,12 +32,27 @@ const LS_USER = 'auth_user_id'
 const LS_SOURCE = 'auth_user_source'
 const LS_EXPIRES = 'auth_expires_at'
 
+/** Wynik logowania; przy drugim kroku (2FA / klucz dostępu) serwer podaje dostępne sposoby i opcje dla urządzenia. */
+export interface LoginResult {
+  success: boolean
+  error?: string
+  code?: string
+  methods?: { totp: boolean; passkey: boolean }
+  passkeyOptions?: unknown
+}
+
 interface AuthContextType {
   isAuthenticated: boolean
   isLoading: boolean
   currentUser: User | null
   userType: 'accountant' | 'client' | null
-  login: (email: string, password: string, remember?: RememberOption, code?: string) => Promise<{ success: boolean; error?: string; code?: string }>
+  login: (
+    email: string,
+    password: string,
+    remember?: RememberOption,
+    code?: string,
+    passkey?: unknown,
+  ) => Promise<LoginResult>
   logout: () => void
   clearSession: () => void
   /** Ponownie czyta sesję z serwera (np. po „Zostań księgową tej firmy”), żeby przełącznik trybów od razu się zmienił. */
@@ -74,9 +93,13 @@ function toUser(u: Partial<User> & { id: string; avatar?: string | null; has_com
     client_companies: u.client_companies,
     has_personal: u.has_personal,
     is_demo: u.is_demo,
+    features: u.features,
     protocol_writer: u.protocol_writer,
     investor: u.investor,
+    service_operator: u.service_operator,
+    service_company_id: u.service_company_id ?? null,
     preview_by: u.preview_by ?? null,
+    superAdminNeeds2fa: u.superAdminNeeds2fa === true,
     id: u.id,
     email: u.email ?? '',
     name: u.name ?? '',
@@ -172,15 +195,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const userType = currentUser ? defaultViewMode(currentUser, null) : null
 
   const login = useCallback(
-    async (email: string, password: string, remember: RememberOption = 'session', code?: string) => {
+    async (
+      email: string,
+      password: string,
+      remember: RememberOption = 'session',
+      code?: string,
+      passkey?: unknown,
+    ): Promise<LoginResult> => {
       const cleanEmail = email.trim().toLowerCase()
-      let serverError: { error?: string; code?: string } | null = null
+      let serverError: Omit<LoginResult, 'success'> | null = null
 
       try {
         const res = await fetch('/api/auth/login', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ email: cleanEmail, password, remember, ...(code ? { code } : {}) }),
+          body: JSON.stringify({
+            email: cleanEmail,
+            password,
+            remember,
+            ...(code ? { code } : {}),
+            ...(passkey ? { passkey } : {}),
+          }),
         })
         const data = await res.json().catch(() => ({}))
         if (res.ok && data.user) {
@@ -195,8 +230,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           return { success: true }
         }
         // Serwer niedostępny (np. wstrzymany hosting, błąd 5xx, odpowiedź nie-JSON): nie udajemy złego hasła
-        serverError = { error: data.error ?? (res.status === 401 || res.status === 400 ? undefined : `Сервер тимчасово недоступний. Спробуйте за кілька хвилин. (${res.status})`), code: data.code }
-        if (res.status === 429 || data.code === 'no_company' || data.code === 'weak_password' || data.code === 'totp_required' || data.code === 'totp_invalid') {
+        serverError = {
+          error:
+            data.error ??
+            (res.status === 401 || res.status === 400
+              ? undefined
+              : `Сервер тимчасово недоступний. Спробуйте за кілька хвилин. (${res.status})`),
+          code: data.code,
+          ...(data.methods ? { methods: data.methods } : {}),
+          ...(data.passkey_options ? { passkeyOptions: data.passkey_options } : {}),
+        }
+        if (
+          res.status === 429 ||
+          data.code === 'no_company' ||
+          data.code === 'weak_password' ||
+          data.code === 'totp_required' ||
+          data.code === 'totp_invalid' ||
+          data.code === 'passkey_unavailable'
+        ) {
           return { success: false, ...serverError }
         }
       } catch {
@@ -247,7 +298,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         prev.has_companies === fresh.has_companies &&
         prev.protocol_writer === fresh.protocol_writer &&
         prev.investor === fresh.investor &&
-        prev.role === fresh.role
+        prev.service_operator === fresh.service_operator &&
+        prev.service_company_id === fresh.service_company_id &&
+        prev.superAdminNeeds2fa === fresh.superAdminNeeds2fa &&
+        prev.role === fresh.role &&
+        sameFlags(prev.features, fresh.features)
           ? prev
           : fresh,
       )
@@ -260,6 +315,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setCurrentUser(null)
     bindViewModeUser(null)
     clearStored()
+    clearAllAnalyses()
+    clearAnnex1Drafts()
+    resetSessionMemory()
     fetch('/api/auth/logout', { method: 'POST' }).catch(() => undefined)
   }, [])
 
@@ -268,9 +326,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setCurrentUser(null)
     bindViewModeUser(null)
     clearStored()
-    disablePush()
+    clearAllAnalyses()
+    clearAnnex1Drafts()
+    resetSessionMemory()
+    // Najwyżej 1,5 s na odpięcie powiadomień, żeby wylogowanie nie czekało na wolny serwer push
+    Promise.race([disablePush(), new Promise(r => setTimeout(r, 1500))])
       .catch(() => undefined)
-      .finally(() => fetch('/api/auth/logout', { method: 'POST' }).catch(() => undefined))
+      .then(() => fetch('/api/auth/logout', { method: 'POST' }))
+      .catch(() => undefined)
+      // Pełne przeładowanie: w pamięci karty nie zostaje nic po poprzedniej osobie (audyt SEC-20)
+      .finally(() => {
+        if (window.location.pathname === '/login') window.location.reload()
+        else window.location.assign('/login')
+      })
   }, [])
 
   return (

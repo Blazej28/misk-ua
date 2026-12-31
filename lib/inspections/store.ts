@@ -15,7 +15,10 @@ import {
   type ItemStatus,
   type LinkedRecord,
   type SourceKey,
+  SOURCE_AREA,
 } from './core'
+import { canView } from '@/lib/team'
+import type { CompanyAccess } from '@/lib/auth/company-access'
 import { collectSources, loadManualDocs, type Collected } from './collect'
 import { ITEMS, TEMPLATES } from './texts'
 
@@ -170,6 +173,31 @@ export async function createInspection(
   return { row: toRow(data as Record<string, unknown>) }
 }
 
+/**
+ * Zmiana stanu pozycji kontroli z warunkiem wersji (updated_at): dwie równoczesne zmiany
+ * (np. prośba do klienta i dołączenie dokumentu) nie nadpiszą się nawzajem (przegląd 15.12, B-13).
+ */
+export async function updateItemState(
+  db: Supa,
+  id: string,
+  mutate: (state: InspectionRow['item_state']) => InspectionRow['item_state'],
+): Promise<{ ok: true } | { error: string }> {
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const { data: cur, error: e1 } = await db.from(TABLE).select('item_state, updated_at').eq('id', id).maybeSingle()
+    if (e1 || !cur) return { error: e1?.message ?? 'not found' }
+    const next = JSON.parse(JSON.stringify(mutate({ ...((cur.item_state ?? {}) as InspectionRow['item_state']) })))
+    const { data, error } = await db
+      .from(TABLE)
+      .update({ item_state: next, updated_at: new Date().toISOString() })
+      .eq('id', id)
+      .eq('updated_at', cur.updated_at as string)
+      .select('id')
+    if (error) return { error: error.message }
+    if (data?.length) return { ok: true }
+  }
+  return { error: 'Ktoś właśnie zmienił tę kontrolę – spróbuj ponownie.' }
+}
+
 export async function updateInspection(
   db: Supa,
   id: string,
@@ -187,8 +215,23 @@ export async function updateInspection(
   return { row: toRow(data as Record<string, unknown>) }
 }
 
+/** Które źródła kontroli ta osoba może zobaczyć (wg obszarów programu, jak w menu) – B-04, przegląd 15.12. */
+export function inspectionSourcesFor(access: CompanyAccess): (k: SourceKey) => boolean {
+  if (access.isSuperAdmin) return () => true
+  return k => canView(access.role, access.permissions, SOURCE_AREA[k])
+}
+
 /** Kontrola z pozycjami: co jest (z programu i dołączone ręcznie), czego brakuje. */
-export async function buildView(db: Supa, row: InspectionRow, opts: { all?: boolean } = {}) {
+export async function buildView(
+  db: Supa,
+  row: InspectionRow,
+  opts: {
+    all?: boolean
+    allowed?: (k: SourceKey) => boolean
+    /** Dokumenty płacowe ukryte przed osobą bez Kadr (lib/documents/hr-only.ts) */
+    hidden?: ReadonlySet<string>
+  } = {},
+) {
   const tpl = templateOf(row.kind)
   const items = inspectionItems(tpl, ITEMS, row.extra_items)
   const active = items.filter(i => !row.item_state[i.key]?.na)
@@ -201,6 +244,7 @@ export async function buildView(db: Supa, row: InspectionRow, opts: { all?: bool
       to: row.period_to,
       sources: activeSources,
       all: opts.all,
+      allowed: opts.allowed,
     }),
     loadManualDocs(db, row.company_id, manualIds),
   ])
@@ -209,7 +253,8 @@ export async function buildView(db: Supa, row: InspectionRow, opts: { all?: bool
     const parts = (def.sources ?? []).map(s => collected[s]).filter(Boolean) as NonNullable<Collected[SourceKey]>[]
     const records = parts.flatMap(p => p.records)
     const found = parts.reduce((a, p) => a + p.count, 0)
-    const man = (state.docs ?? []).map(id => manual.get(id)).filter((x): x is LinkedRecord => !!x)
+    const attached = (state.docs ?? []).filter(id => manual.has(id))
+    const man = attached.filter(id => !opts.hidden?.has(id)).map(id => manual.get(id) as LinkedRecord)
     return {
       ...def,
       state,
@@ -217,7 +262,8 @@ export async function buildView(db: Supa, row: InspectionRow, opts: { all?: bool
       records: opts.all ? records : records.slice(0, RECORDS_ON_SCREEN),
       listHref: parts[0]?.listHref ?? null,
       manual: man,
-      status: itemStatus(state, found + man.length),
+      // ukryty dokument nadal się liczy: pozycja jest skompletowana, tylko tej osobie go nie pokazujemy
+      status: itemStatus(state, found + attached.length),
     }
   })
   return {

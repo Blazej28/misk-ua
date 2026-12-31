@@ -10,7 +10,7 @@ vi.mock('ai', () => ({
   }),
 }))
 
-import { generateText, withAiPrivacy, isZdrUnavailable } from '@/lib/ai/private'
+import { generateText, withAiPrivacy, withThinkingRoom, THINKING_ROOM, isZdrUnavailable } from '@/lib/ai/private'
 
 describe('prywatność zapytań AI', () => {
   beforeEach(() => {
@@ -56,5 +56,18 @@ describe('prywatność zapytań AI', () => {
     failFirstWith = new Error('timeout')
     await expect(generateText({ model: 'm', prompt: 'x' })).rejects.toThrow('timeout')
     expect(isZdrUnavailable(new Error('rate limit'))).toBe(false)
+  })
+})
+
+describe('zapas na myślenie modelu', () => {
+  it('Claude 5.x dostaje zapas ponad limit odpowiedzi', async () => {
+    calls.length = 0
+    failFirstWith = null
+    await generateText({ model: 'anthropic/claude-sonnet-5.5', prompt: 'x', maxOutputTokens: 700 })
+    expect((calls[0] as { maxOutputTokens: number }).maxOutputTokens).toBe(700 + THINKING_ROOM)
+  })
+  it('inne modele i brak limitu bez zmian', () => {
+    expect(withThinkingRoom({ model: 'openai/gpt-4o', maxOutputTokens: 500 }).maxOutputTokens).toBe(500)
+    expect(withThinkingRoom({ model: 'anthropic/claude-haiku-5.5' })).toEqual({ model: 'anthropic/claude-haiku-5.5' })
   })
 })

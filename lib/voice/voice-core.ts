@@ -82,7 +82,11 @@ export function isWriteIntent(intent: VoiceIntent): boolean {
  * Intencja nagrania. `known` to wyniki istniejących rozpoznań (router intencji podatkowych,
  * prośba o fakturę, prefiks „do księgowej”) – używamy ich, zamiast budować drugi router.
  */
-export function detectVoiceIntent(normalized: string, L: VoiceLocale, known: { accountant: boolean; invoice: boolean; tax: boolean; purchaseNotice?: boolean }): VoiceIntent {
+export function detectVoiceIntent(
+  normalized: string,
+  L: VoiceLocale,
+  known: { accountant: boolean; invoice: boolean; tax: boolean; purchaseNotice?: boolean },
+): VoiceIntent {
   const t = normalized.trim()
   if (!t) return 'other'
   if (known.accountant || L.intents.accountant.test(t)) return 'accountant'
@@ -116,7 +120,10 @@ const NUM = String.raw`\d{1,3}(?:[  ]\d{3})+(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})
 
 /** Kwoty z walutą („500 zł”, „1 200,50 PLN”, „€ 30”). */
 export function findAmounts(normalized: string, L: VoiceLocale): { value: number; text: string }[] {
-  const re = new RegExp(String.raw`(?:^|[^\d])(${NUM})\s*(?:${L.currencyWords})(?![\p{L}])|(?:${L.currencyWords})\s*(${NUM})`, 'gu')
+  const re = new RegExp(
+    String.raw`(?:^|[^\d])(${NUM})\s*(?:${L.currencyWords})(?![\p{L}])|(?:${L.currencyWords})\s*(${NUM})`,
+    'gu',
+  )
   const out: { value: number; text: string }[] = []
   for (const m of normalized.matchAll(re)) {
     const raw = m[1] ?? m[2]
@@ -154,26 +161,39 @@ export function findSensitive(text: string, normalized: string, L: VoiceLocale):
       add('personal', L.labels.phone, raw.trim())
       continue
     }
-    const id = L.idNumbers.find(n => n.digits === digits.length && (!n.before || n.before.test(withoutIban.slice(Math.max(0, (m.index ?? 0) - 30), m.index))))
+    const id = L.idNumbers.find(
+      n =>
+        n.digits === digits.length &&
+        (!n.before || n.before.test(withoutIban.slice(Math.max(0, (m.index ?? 0) - 30), m.index))),
+    )
     if (id) add('id_number', id.label, digits)
     else if (digits.length === 9) add('personal', L.labels.phone, raw.trim())
   }
   // numery dokumentów: FV/12/2026, 12/11/2026, F-2026-0012, nr 145
-  for (const m of text.matchAll(/\b(?:[A-Za-zА-Яа-яІіЇїЄєҐґ]{1,6}[ ]?[\/-][ ]?)?\d{1,6}(?:[ ]?[\/-][ ]?[A-Za-z0-9]{1,6}){1,3}\b/g)) {
+  for (const m of text.matchAll(
+    /\b(?:[A-Za-zА-Яа-яІіЇїЄєҐґ]{1,6}[ ]?[\/-][ ]?)?\d{1,6}(?:[ ]?[\/-][ ]?[A-Za-z0-9]{1,6}){1,3}\b/g,
+  )) {
     if (/^\d{1,2}[./-]\d{1,2}[./-]\d{2,4}$/.test(m[0]) && !/\//.test(m[0])) continue
     add('document_number', L.labels.document_number, m[0].replace(/\s+/g, ''))
   }
   // kontrahent: 1–4 słowa z wielkiej litery po „dla”, „od”, „na rzecz”…
-  const cre = new RegExp(String.raw`(?:^|\s)(?:${L.contractorBefore.source})\s+((?:[\p{Lu}][\p{L}\-.&]*\.?(?:\s+|$)){1,4})`, 'gu')
+  const cre = new RegExp(
+    String.raw`(?:^|\s)(?:${L.contractorBefore.source})\s+((?:[\p{Lu}][\p{L}\-.&]*\.?(?:\s+|$)){1,4})`,
+    'gu',
+  )
   for (const m of text.matchAll(cre)) {
     // bez etykiet numerów, które stoją zaraz po nazwie („Kowalski Budownictwo NIP …”)
-    const words = m[1].trim().replace(/[.,;:]$/, '').split(/\s+/)
+    const words = m[1]
+      .trim()
+      .replace(/[.,;:]$/, '')
+      .split(/\s+/)
     const labels = new Set([...L.idNumbers.map(n => n.label.toLowerCase()), 'iban', 'nr'])
     while (words.length && labels.has(words[words.length - 1].toLowerCase().replace(/[.:]$/, ''))) words.pop()
     const name = words.join(' ')
     if (name.length >= 2) add('contractor', L.labels.contractor, name)
   }
-  if (/\[\?\]|\(\?\)/.test(text)) add('unclear', L.labels.unclear, text.match(/[^.?!\n]*\[\?\][^.?!\n]*/)?.[0]?.trim() || '[?]')
+  if (/\[\?\]|\(\?\)/.test(text))
+    add('unclear', L.labels.unclear, text.match(/[^.?!\n]*\[\?\][^.?!\n]*/)?.[0]?.trim() || '[?]')
   return out
 }
 
@@ -188,7 +208,12 @@ export interface VoiceAssessment {
  * Potwierdzenie przed wykonaniem: akcja zapisująca dane i w nagraniu są kwoty, numery, kontrahent,
  * dane osobowe albo niewyraźny fragment; także gdy osoba ma kilka firm i nie powiedziała której.
  */
-export function assessVoice(opts: { intent: VoiceIntent; findings: VoiceFinding[]; companiesCount: number; companyNamed: boolean }): VoiceAssessment {
+export function assessVoice(opts: {
+  intent: VoiceIntent
+  findings: VoiceFinding[]
+  companiesCount: number
+  companyNamed: boolean
+}): VoiceAssessment {
   const write = isWriteIntent(opts.intent)
   const doubtful = opts.findings.length > 0
   const companyUnclear = opts.companiesCount > 1 && !opts.companyNamed
@@ -196,14 +221,25 @@ export function assessVoice(opts: { intent: VoiceIntent; findings: VoiceFinding[
 }
 
 /** Treść prośby o potwierdzenie (WhatsApp). `companies[0]` to firma domyślna (TAK). */
-export function confirmationText(opts: { transcript: string; findings: VoiceFinding[]; companies: { name: string }[]; companyNamed: boolean }, L: VoiceLocale): string {
+export function confirmationText(
+  opts: { transcript: string; findings: VoiceFinding[]; companies: { name: string }[]; companyNamed: boolean },
+  L: VoiceLocale,
+): string {
   const lines = [L.texts.header, `„${opts.transcript.trim()}”`]
   if (opts.findings.length) {
     lines.push('', L.texts.check)
     for (const f of opts.findings.slice(0, 8)) lines.push(`• ${f.label}: ${f.value}`)
   }
   if (opts.companies.length > 1 && !opts.companyNamed) {
-    lines.push('', L.texts.pickCompany(opts.companies.slice(0, 9).map((c, i) => `${i + 1} – ${c.name}`).join('\n')))
+    lines.push(
+      '',
+      L.texts.pickCompany(
+        opts.companies
+          .slice(0, 9)
+          .map((c, i) => `${i + 1} – ${c.name}`)
+          .join('\n'),
+      ),
+    )
   } else if (opts.companies[0]) {
     lines.push('', `${L.texts.company} ${opts.companies[0].name}`)
   }
@@ -221,7 +257,11 @@ export function panelHint(findings: VoiceFinding[], otherCompany: string | null,
 export type ConfirmationReply = { kind: 'yes' } | { kind: 'no' } | { kind: 'company'; index: number }
 
 /** Odpowiedź na prośbę o potwierdzenie: TAK, NIE albo numer firmy z listy; null = nowa wiadomość (poprawka). */
-export function parseConfirmationReply(normalized: string, L: VoiceLocale, companiesCount: number): ConfirmationReply | null {
+export function parseConfirmationReply(
+  normalized: string,
+  L: VoiceLocale,
+  companiesCount: number,
+): ConfirmationReply | null {
   const t = normalized.trim().replace(/[.!👍✅\s]+$/u, '')
   if (!t) return null
   const num = t.match(/^(\d{1,2})$/)
@@ -235,7 +275,11 @@ export function parseConfirmationReply(normalized: string, L: VoiceLocale, compa
 }
 
 /** Koszt do projektu z polecenia („dodaj koszt 500 zł do projektu Remont za farby”). */
-export function parseProjectCost(text: string, normalized: string, L: VoiceLocale): { amount: number | null; title: string } {
+export function parseProjectCost(
+  text: string,
+  normalized: string,
+  L: VoiceLocale,
+): { amount: number | null; title: string } {
   const amounts = findAmounts(normalized, L)
   let amount: number | null = amounts[0]?.value ?? null
   if (amount === null) {
@@ -247,7 +291,10 @@ export function parseProjectCost(text: string, normalized: string, L: VoiceLocal
   let title = tm ? tm[1] : ''
   // tytuł z oryginalnego tekstu (z wielkimi literami i znakami), ta sama długość od końca
   if (title && text.length === normalized.length) title = text.slice(text.length - title.length)
-  title = title.replace(new RegExp(String.raw`\s*(?:${NUM})\s*(?:${L.currencyWords})?\s*$`, 'u'), '').replace(/[.!]+$/, '').trim()
+  title = title
+    .replace(new RegExp(String.raw`\s*(?:${NUM})\s*(?:${L.currencyWords})?\s*$`, 'u'), '')
+    .replace(/[.!]+$/, '')
+    .trim()
   if (!title || L.projectWord.test(title.toLowerCase())) title = text.trim().slice(0, 120)
   return { amount, title: title.slice(0, 300) }
 }

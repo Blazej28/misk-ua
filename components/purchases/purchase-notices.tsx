@@ -21,7 +21,13 @@ export interface NoticeView {
   project_id: string | null
   project_name: string | null
   project_text: string | null
-  splits: { item: string; amount: number | null; project_id: string | null; project_text: string | null; project_name: string | null }[]
+  splits: {
+    item: string
+    amount: number | null
+    project_id: string | null
+    project_text: string | null
+    project_name: string | null
+  }[]
   status: 'pending' | 'suggested' | 'matched' | 'cancelled'
   invoice_id: string | null
   matched_auto: boolean
@@ -30,7 +36,11 @@ export interface NoticeView {
 }
 
 export async function noticeAction(id: string, action: 'confirm' | 'reject' | 'undo' | 'cancel') {
-  const res = await fetch(`/api/purchases/notices/${id}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action }) })
+  const res = await fetch(`/api/purchases/notices/${id}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action }),
+  })
   const j = (await res.json().catch(() => ({}))) as { error?: string }
   if (!res.ok) throw new Error(j.error ?? U.error)
 }
@@ -42,7 +52,12 @@ function Splits({ n }: { n: NoticeView }) {
   if (!n.splits.length) return null
   return (
     <span className="block text-xs text-muted-foreground">
-      {U.splitLabel} {n.splits.map(s => U.splitTo(s.item, s.amount != null ? U.money(s.amount) : null, s.project_name ?? s.project_text ?? '?')).join('; ')}
+      {U.splitLabel}{' '}
+      {n.splits
+        .map(s =>
+          U.splitTo(s.item, s.amount != null ? U.money(s.amount) : null, s.project_name ?? s.project_text ?? '?'),
+        )
+        .join('; ')}
     </span>
   )
 }
@@ -54,7 +69,9 @@ export function PurchaseNoticesCard({ companyId }: { companyId: string }) {
   const [open, setOpen] = useState<string | null>(null)
   const load = useCallback(async () => {
     try {
-      const res = await fetch(`/api/purchases/notices?companyId=${encodeURIComponent(companyId)}`, { cache: 'no-store' })
+      const res = await fetch(`/api/purchases/notices?companyId=${encodeURIComponent(companyId)}`, {
+        cache: 'no-store',
+      })
       setRows(res.ok ? (((await res.json()) as { notices: NoticeView[] }).notices ?? []) : [])
     } catch {
       setRows([])
@@ -67,7 +84,11 @@ export function PurchaseNoticesCard({ companyId }: { companyId: string }) {
   const rematch = async () => {
     setBusy('rematch')
     try {
-      const res = await fetch('/api/purchases/notices', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ companyId, action: 'rematch' }) })
+      const res = await fetch('/api/purchases/notices', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ companyId, action: 'rematch' }),
+      })
       const j = (await res.json().catch(() => ({}))) as { matched?: number; error?: string }
       if (!res.ok) throw new Error(j.error ?? U.error)
       toast.success(U.refreshed(j.matched ?? 0))
@@ -100,7 +121,11 @@ export function PurchaseNoticesCard({ companyId }: { companyId: string }) {
           <Mic className="h-4 w-4" /> {U.cardTitle} <Badge variant="secondary">{rows.length}</Badge>
         </h3>
         <Button size="sm" variant="outline" disabled={!!busy} onClick={rematch}>
-          {busy === 'rematch' ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-1 h-4 w-4" />}
+          {busy === 'rematch' ? (
+            <Loader2 className="mr-1 h-4 w-4 animate-spin" />
+          ) : (
+            <RefreshCw className="mr-1 h-4 w-4" />
+          )}
           {U.refresh}
         </Button>
       </div>
@@ -113,7 +138,8 @@ export function PurchaseNoticesCard({ companyId }: { companyId: string }) {
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="min-w-0 flex-1">
                   <p className="truncate font-medium">
-                    {n.seller ?? '?'} · {amountOf(n)} · {U.day(n.purchase_date)} → {n.project_name ?? n.project_text ?? U.noProject}
+                    {n.seller ?? '?'} · {amountOf(n)} · {U.day(n.purchase_date)} →{' '}
+                    {n.project_name ?? n.project_text ?? U.noProject}
                     {n.status === 'suggested' ? (
                       <Badge className="ml-2" variant="outline">
                         {U.suggested}
@@ -126,7 +152,9 @@ export function PurchaseNoticesCard({ companyId }: { companyId: string }) {
                   </p>
                   <Splits n={n} />
                   <p className="truncate text-xs text-muted-foreground">{U.from(n.user_name, n.channel)}</p>
-                  {open === n.id && <p className="mt-1 whitespace-pre-wrap rounded bg-muted/50 p-2 text-xs">„{n.transcript}”</p>}
+                  {open === n.id && (
+                    <p className="mt-1 whitespace-pre-wrap rounded bg-muted/50 p-2 text-xs">„{n.transcript}”</p>
+                  )}
                 </div>
                 <div className="flex flex-wrap gap-2">
                   <Button size="sm" variant="ghost" onClick={() => setOpen(open === n.id ? null : n.id)}>
@@ -137,7 +165,13 @@ export function PurchaseNoticesCard({ companyId }: { companyId: string }) {
                       <Link href={`/ksef/${n.invoice_id}?from=invoices`}>{U.openInvoice}</Link>
                     </Button>
                   )}
-                  <Button size="sm" variant="outline" disabled={busy === n.id} onClick={() => cancel(n)} title={U.cancel}>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={busy === n.id}
+                    onClick={() => cancel(n)}
+                    title={U.cancel}
+                  >
                     {busy === n.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <X className="h-4 w-4" />}
                     <span className="sr-only sm:not-sr-only sm:ml-1">{U.cancel}</span>
                   </Button>
@@ -152,13 +186,25 @@ export function PurchaseNoticesCard({ companyId }: { companyId: string }) {
 }
 
 /** Karta faktury zakupowej: opis z zapowiedzi („Cofnij”) albo podpowiedź do potwierdzenia („Tak, to ta” / „To nie ta”). */
-export function PurchaseNoticeBanner({ invoiceId, onLoaded, onDone }: { invoiceId: string; onLoaded?: (status: NoticeView['status'] | null) => void; onDone: () => void }) {
+export function PurchaseNoticeBanner({
+  invoiceId,
+  onLoaded,
+  onDone,
+}: {
+  invoiceId: string
+  onLoaded?: (status: NoticeView['status'] | null) => void
+  onDone: () => void
+}) {
   const [data, setData] = useState<{ notice: NoticeView | null; doubts: string[]; can_edit: boolean } | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const load = useCallback(async () => {
     try {
-      const res = await fetch(`/api/purchases/notices?invoiceId=${encodeURIComponent(invoiceId)}`, { cache: 'no-store' })
-      const j = res.ok ? ((await res.json()) as { notice: NoticeView | null; doubts?: string[]; can_edit?: boolean }) : { notice: null }
+      const res = await fetch(`/api/purchases/notices?invoiceId=${encodeURIComponent(invoiceId)}`, {
+        cache: 'no-store',
+      })
+      const j = res.ok
+        ? ((await res.json()) as { notice: NoticeView | null; doubts?: string[]; can_edit?: boolean })
+        : { notice: null }
       setData({ notice: j.notice, doubts: j.doubts ?? [], can_edit: !!j.can_edit })
       onLoaded?.(j.notice?.status ?? null)
     } catch {
@@ -217,7 +263,8 @@ export function PurchaseNoticeBanner({ invoiceId, onLoaded, onDone }: { invoiceI
         <Mic className="h-4 w-4" /> {U.suggestTitle}
       </p>
       <p className="text-muted-foreground">
-        {U.suggestBody({ who: n.user_name, date: n.purchase_date, seller: n.seller, amount: amountOf(n) })} → <b className="text-foreground">{target}</b>
+        {U.suggestBody({ who: n.user_name, date: n.purchase_date, seller: n.seller, amount: amountOf(n) })} →{' '}
+        <b className="text-foreground">{target}</b>
       </p>
       <Splits n={n} />
       <p className="text-xs italic text-muted-foreground">„{n.transcript}”</p>
@@ -232,11 +279,19 @@ export function PurchaseNoticeBanner({ invoiceId, onLoaded, onDone }: { invoiceI
       {data.can_edit && (
         <div className="flex flex-wrap gap-2">
           <Button size="sm" disabled={!!busy} onClick={() => run('confirm', U.confirmedToast)}>
-            {busy === 'confirm' ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <CheckCircle2 className="mr-1 h-4 w-4" />}
+            {busy === 'confirm' ? (
+              <Loader2 className="mr-1 h-4 w-4 animate-spin" />
+            ) : (
+              <CheckCircle2 className="mr-1 h-4 w-4" />
+            )}
             {U.confirm}
           </Button>
           <Button size="sm" variant="outline" disabled={!!busy} onClick={() => run('reject', U.rejectedToast)}>
-            {busy === 'reject' ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <XCircle className="mr-1 h-4 w-4" />}
+            {busy === 'reject' ? (
+              <Loader2 className="mr-1 h-4 w-4 animate-spin" />
+            ) : (
+              <XCircle className="mr-1 h-4 w-4" />
+            )}
             {U.reject}
           </Button>
         </div>

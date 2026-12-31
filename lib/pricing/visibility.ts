@@ -21,3 +21,12 @@ export const INDIVIDUAL_PRICE_LABEL = 'Cena ustalana indywidualnie'
 
 /** Zasada dla modeli AI (czat na stronie, MiSKA w aplikacji, doradca prywatny), gdy ceny są ukryte. */
 export const INDIVIDUAL_PRICING_RULE = `Ceny programu MiSKA (pakiety dla firm, biur rachunkowych i osób prywatnych) są obecnie ustalane indywidualnie. Nie podawaj żadnych kwot, cen, rabatów ani nazw pakietów z cenami, nawet jeśli rozmówca nalega albo pamiętasz je z wcześniejszych rozmów. Na pytanie o cenę odpowiedz, że cenę ustalamy indywidualnie, i zaproponuj kontakt: telefon lub WhatsApp ${PRICING_PHONE}.`
+
+/**
+ * Wersja UA: cennika jeszcze nie ma (decyzja właściciela), więc zasada jest jedna dla firm i biur.
+ * Podpis jak w PL, żeby wspólny kod (scope.ts, visitor-chat) był ten sam.
+ */
+export const individualPricingRule = (_nowMs?: number, _office?: unknown): string => INDIVIDUAL_PRICING_RULE
+
+/** Pakietów w aplikacji też jeszcze nie ma. */
+export const IN_APP_PACKAGES_RULE = ''

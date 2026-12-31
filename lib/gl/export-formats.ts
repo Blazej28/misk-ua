@@ -9,12 +9,17 @@
  */
 
 import type { JpkKrEntry } from './jpk-kr-pd'
+import { noFormula } from '@/lib/security/csv-safe'
+import { todayInCountry } from '@/lib/today'
 
 const money = (n: number) => (Math.round(n * 100) / 100).toFixed(2)
 
 /** Pole sekcji AMS: bez znaków nowej linii i klamer, które psują strukturę pliku. */
 function amsValue(v: unknown, max?: number): string {
-  let t = String(v ?? '').replace(/[\r\n\t]+/g, ' ').replace(/[{}]/g, '').trim()
+  let t = String(v ?? '')
+    .replace(/[\r\n\t]+/g, ' ')
+    .replace(/[{}]/g, '')
+    .trim()
   if (max) t = t.slice(0, max)
   return t
 }
@@ -34,7 +39,7 @@ function symfoniaKind(journal: string): { rodzaj: string; jak: string } {
  * w Symfonii robi się je jej własnymi funkcjami.
  */
 export function symfoniaAms(entries: JpkKrEntry[]): string {
-  const out: string[] = [`// Eksport z MiSK – Moja Interaktywna Super Księgowa, ${new Date().toISOString().slice(0, 10)}`]
+  const out: string[] = [`// Eksport z MiSK – Moja Interaktywna Super Księgowa, ${todayInCountry()}`]
   for (const e of entries) {
     if (e.journal === 'BO' || e.journal === 'ZAM' || !e.lines.length) continue
     const { rodzaj, jak } = symfoniaKind(e.journal)
@@ -66,11 +71,50 @@ export function symfoniaAms(entries: JpkKrEntry[]): string {
 
 // Windows-1250: znaki polskie i kilka typowych; reszta ASCII albo „?”.
 const CP1250: Record<string, number> = {
-  'ą': 0xb9, 'ć': 0xe6, 'ę': 0xea, 'ł': 0xb3, 'ń': 0xf1, 'ó': 0xf3, 'ś': 0x9c, 'ź': 0x9f, 'ż': 0xbf,
-  'Ą': 0xa5, 'Ć': 0xc6, 'Ę': 0xca, 'Ł': 0xa3, 'Ń': 0xd1, 'Ó': 0xd3, 'Ś': 0x8c, 'Ź': 0x8f, 'Ż': 0xaf,
-  'ä': 0xe4, 'ö': 0xf6, 'ü': 0xfc, 'Ä': 0xc4, 'Ö': 0xd6, 'Ü': 0xdc, 'ß': 0xdf, 'é': 0xe9, 'É': 0xc9,
-  'č': 0xe8, 'Č': 0xc8, 'ř': 0xf8, 'Ř': 0xd8, 'š': 0x9a, 'Š': 0x8a, 'ž': 0x9e, 'Ž': 0x8e, 'ý': 0xfd, 'á': 0xe1, 'í': 0xed,
-  '„': 0x84, '”': 0x94, '–': 0x96, '—': 0x97, '§': 0xa7, '°': 0xb0,
+  ą: 0xb9,
+  ć: 0xe6,
+  ę: 0xea,
+  ł: 0xb3,
+  ń: 0xf1,
+  ó: 0xf3,
+  ś: 0x9c,
+  ź: 0x9f,
+  ż: 0xbf,
+  Ą: 0xa5,
+  Ć: 0xc6,
+  Ę: 0xca,
+  Ł: 0xa3,
+  Ń: 0xd1,
+  Ó: 0xd3,
+  Ś: 0x8c,
+  Ź: 0x8f,
+  Ż: 0xaf,
+  ä: 0xe4,
+  ö: 0xf6,
+  ü: 0xfc,
+  Ä: 0xc4,
+  Ö: 0xd6,
+  Ü: 0xdc,
+  ß: 0xdf,
+  é: 0xe9,
+  É: 0xc9,
+  č: 0xe8,
+  Č: 0xc8,
+  ř: 0xf8,
+  Ř: 0xd8,
+  š: 0x9a,
+  Š: 0x8a,
+  ž: 0x9e,
+  Ž: 0x8e,
+  ý: 0xfd,
+  á: 0xe1,
+  í: 0xed,
+  '„': 0x84,
+  '”': 0x94,
+  '–': 0x96,
+  '—': 0x97,
+  '§': 0xa7,
+  '°': 0xb0,
 }
 export function toCp1250(text: string): Buffer {
   const bytes: number[] = []
@@ -83,15 +127,32 @@ export function toCp1250(text: string): Buffer {
 }
 
 const csvCell = (v: unknown) => {
-  const t = String(v ?? '')
+  const t = typeof v === 'number' ? String(v) : noFormula(String(v ?? ''))
   return /[;"\n\r]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t
 }
-const csv = (rows: unknown[][]) => '﻿' + rows.map(r => r.map(csvCell).join(';')).join('\r\n') + '\r\n'
+export const csv = (rows: unknown[][]) => '﻿' + rows.map(r => r.map(csvCell).join(';')).join('\r\n') + '\r\n'
 const plMoney = (n: number) => money(n).replace('.', ',')
 
 /** CSV dekretów: jeden wiersz na zapis (dowód, daty, dziennik, konto, strona, kwota, kontrahent, KSeF). */
 export function entriesCsv(entries: JpkKrEntry[]): string {
-  const rows: unknown[][] = [['Lp. dowodu', 'Dziennik', 'Numer dowodu', 'Data dowodu', 'Data operacji', 'Data księgowania', 'Opis dowodu', 'Konto', 'Strona', 'Kwota', 'Opis zapisu', 'NIP kontrahenta', 'Kontrahent', 'Numer KSeF']]
+  const rows: unknown[][] = [
+    [
+      'Lp. dowodu',
+      'Dziennik',
+      'Numer dowodu',
+      'Data dowodu',
+      'Data operacji',
+      'Data księgowania',
+      'Opis dowodu',
+      'Konto',
+      'Strona',
+      'Kwota',
+      'Opis zapisu',
+      'NIP kontrahenta',
+      'Kontrahent',
+      'Numer KSeF',
+    ],
+  ]
   for (const e of entries) {
     for (const l of e.lines) {
       rows.push([
@@ -127,7 +188,16 @@ export interface ExportContractor {
 export function contractorCode(c: ExportContractor): string {
   const nip = (c.nip ?? '').replace(/\D/g, '')
   if (nip) return nip
-  return c.name.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/ł/g, 'l').replace(/Ł/g, 'L').replace(/[^A-Za-z0-9]+/g, '').toUpperCase().slice(0, 20) || 'KONTRAHENT'
+  return (
+    c.name
+      .normalize('NFD')
+      .replace(/[̀-ͯ]/g, '')
+      .replace(/ł/g, 'l')
+      .replace(/Ł/g, 'L')
+      .replace(/[^A-Za-z0-9]+/g, '')
+      .toUpperCase()
+      .slice(0, 20) || 'KONTRAHENT'
+  )
 }
 
 /** CSV kontrahentów: kod, nazwa, NIP, adres, miejscowość, e-mail. */
@@ -147,7 +217,10 @@ export function contractorsCsv(list: ExportContractor[]): string {
 export function contractorsFromEntries(entries: JpkKrEntry[]): ExportContractor[] {
   const map = new Map<string, ExportContractor>()
   for (const e of entries) {
-    const pairs = [[e.counterparty_nip, e.counterparty_name], ...e.lines.map(l => [l.counterparty_nip, l.counterparty_name])]
+    const pairs = [
+      [e.counterparty_nip, e.counterparty_name],
+      ...e.lines.map(l => [l.counterparty_nip, l.counterparty_name]),
+    ]
     for (const [nip, name] of pairs) {
       if (!name) continue
       const n = (nip ?? '').replace(/\D/g, '')

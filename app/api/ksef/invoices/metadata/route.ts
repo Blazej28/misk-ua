@@ -1,4 +1,8 @@
-import { getRequestUser, hasCompanyAccess } from '@/lib/session'
+import { rowsIn } from '@/lib/supabase/fetch-all'
+import { apiError } from '@/lib/http/api-errors'
+import { ksefEnvironment } from '@/lib/ksef/environment'
+import { canAccessCompany } from '@/lib/auth/company-access'
+import { getRequestUser } from '@/lib/session'
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
@@ -7,7 +11,7 @@ import { KsefRateLimitError } from '@/lib/ksef/metadata'
 import { NO_PERMISSION_MESSAGE } from '@/lib/ksef/sync-company'
 import type { KsefInvoiceMetadataRequest, KsefInvoiceMetadataResponse } from '@/lib/types'
 import { openKsefTokens, sealKsefTokens } from '@/lib/ksef/token-at-rest'
-import { safeErrorText } from '@/lib/security/safe-error'
+import { safeErrorStatus, safeErrorText } from '@/lib/security/safe-error'
 
 export const maxDuration = 60
 
@@ -16,7 +20,7 @@ export async function POST(request: NextRequest) {
     const supabase = createServiceRoleClient()
 
     const user = await getRequestUser(supabase)
-    if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    if (!user) return apiError(401, 'login')
 
     const body: KsefInvoiceMetadataRequest = await request.json()
     const { dateFrom, dateTo, subjectType = 'Both', page = 1, pageSize = 10000, companyId: reqCompanyId } = body
@@ -25,41 +29,39 @@ export async function POST(request: NextRequest) {
     if (dateFrom && dateTo) {
       const diffDays = (new Date(dateTo).getTime() - new Date(dateFrom).getTime()) / 86400000
       if (diffDays > 92) {
-        return NextResponse.json({
-          error: 'KSeF przyjmuje okres najwyżej 3 miesięcy. Dłuższy okres pobierz przyciskiem „Pobierz wszystko (zakres dat)”.',
-        }, { status: 400 })
+        return NextResponse.json(
+          {
+            error:
+              'KSeF przyjmuje okres najwyżej 3 miesięcy. Dłuższy okres pobierz przyciskiem „Pobierz wszystko (zakres dat)”.',
+          },
+          { status: 400 },
+        )
       }
     }
 
     // Get companyId
     let companyId = reqCompanyId
     if (!companyId) {
-      const { data: cu } = await supabase
-        .from('company_users')
-        .select('company_id')
-        .eq('user_id', user.id)
-        .limit(1)
-      if (!cu?.length) return NextResponse.json({ error: 'Brak firmy' }, { status: 403 })
+      const { data: cu } = await supabase.from('company_users').select('company_id').eq('user_id', user.id).limit(1)
+      if (!cu?.length) return apiError(403, 'company_missing')
       companyId = cu[0].company_id
     }
 
-    if (!companyId || !(await hasCompanyAccess(user.id, companyId, user.role, 'ksef'))) {
-      return NextResponse.json({ error: 'Brak dostępu do firmy' }, { status: 403 })
+    if (!companyId || !(await canAccessCompany(user, companyId, { permission: 'ksef', write: true }))) {
+      return apiError(403, 'company_forbidden')
     }
 
     // Get company NIP
     const serviceSupabase = createServiceRoleClient()
-    const { data: company } = await serviceSupabase
-      .from('companies')
-      .select('nip')
-      .eq('id', companyId)
-      .single()
+    const { data: company } = await serviceSupabase.from('companies').select('nip').eq('id', companyId).single()
 
-    console.log('[KSeF] metadata: NIP:', company?.nip, 'company_id:', companyId)
     if (!company?.nip) {
-      return NextResponse.json({ 
-        error: 'Firma nie ma NIP — uzupełnij dane firmy' 
-      }, { status: 400 })
+      return NextResponse.json(
+        {
+          error: 'Firma nie ma NIP — uzupełnij dane firmy',
+        },
+        { status: 400 },
+      )
     }
 
     // Get saved tokens
@@ -71,25 +73,32 @@ export async function POST(request: NextRequest) {
     const integration = openKsefTokens(storedIntegration)
 
     if (!integration) {
-      return NextResponse.json({
-        error: 'KSeF nie jest skonfigurowany dla tej firmy. Kliknij „Sprawdź połączenie” na stronie Integracja KSeF.',
-      }, { status: 409 })
+      return NextResponse.json(
+        {
+          error: 'KSeF nie jest skonfigurowany dla tej firmy. Kliknij „Sprawdź połączenie” na stronie Integracja KSeF.',
+        },
+        { status: 409 },
+      )
     }
 
     if (integration.connection_status !== 'connected') {
-      return NextResponse.json({
-        error: integration.connection_status === 'no_permission'
-          ? NO_PERMISSION_MESSAGE
-          : 'Brak aktywnego połączenia z KSeF. Kliknij „Sprawdź połączenie” na stronie Integracja KSeF.',
-        noPermission: integration.connection_status === 'no_permission',
-      }, { status: 409 })
+      return NextResponse.json(
+        {
+          error:
+            integration.connection_status === 'no_permission'
+              ? NO_PERMISSION_MESSAGE
+              : 'Brak aktywnego połączenia z KSeF. Kliknij „Sprawdź połączenie” na stronie Integracja KSeF.',
+          noPermission: integration.connection_status === 'no_permission',
+        },
+        { status: 409 },
+      )
     }
 
     // Create KsefClient with saved tokens — it auto-refreshes when expired
     const client = createKsefClient({
       companyId,
       nip: company.nip,
-      environment: 'production',
+      environment: ksefEnvironment(),
       authMethod: 'certificate',
       canReceiveInvoices: true,
       canSendInvoices: true,
@@ -99,13 +108,12 @@ export async function POST(request: NextRequest) {
       client.setTokens(
         integration.access_token,
         integration.refresh_token ?? '',
-        integration.token_valid_until ?? new Date(Date.now() + 900000).toISOString()
+        integration.token_valid_until ?? new Date(Date.now() + 900000).toISOString(),
       )
     }
 
     // If token expired or missing — do full XAdES auth
     if (!client.isTokenValid()) {
-      console.log('[KSeF] metadata: token expired, doing full XAdES auth')
       try {
         const tokens = await client.authenticateXades(company.nip)
         // Save fresh tokens
@@ -121,19 +129,20 @@ export async function POST(request: NextRequest) {
           .eq('company_id', companyId)
       } catch (authErr: any) {
         const noPerm = authErr?.noPermissions || authErr?.statusCode === 415
-        return NextResponse.json({
-          error: noPerm
-            ? NO_PERMISSION_MESSAGE
-            : `Nie udało się zalogować do KSeF: ${authErr.message}. Kliknij „Sprawdź połączenie” na stronie Integracja KSeF.`,
-          noPermission: !!noPerm,
-        }, { status: noPerm ? 403 : 502 })
+        return NextResponse.json(
+          {
+            error: noPerm
+              ? NO_PERMISSION_MESSAGE
+              : `Nie udało się zalogować do KSeF: ${authErr.message}. Kliknij „Sprawdź połączenie” na stronie Integracja KSeF.`,
+            noPermission: !!noPerm,
+          },
+          { status: noPerm ? 403 : 502 },
+        )
       }
     }
 
     // Fetch invoices from KSeF
-    const subjectTypes = subjectType === 'Both'
-      ? ['Subject1', 'Subject2']
-      : [subjectType]
+    const subjectTypes = subjectType === 'Both' ? ['Subject1', 'Subject2'] : [subjectType]
 
     const results = await client.fetchInvoiceMetadata(company.nip, {
       dateFrom: dateFrom ?? undefined,
@@ -180,21 +189,26 @@ export async function POST(request: NextRequest) {
         invoiceType: inv.invoiceType,
         subject_type: r.subjectType as 'Subject1' | 'Subject2',
         isAlreadyImported: false,
-      }))
+      })),
     )
 
     // Check which are already imported
     if (allInvoices.length > 0) {
-      const { data: imported } = await serviceSupabase
-        .from('ksef_imported_invoices')
-        .select('ksef_number')
-        .eq('company_id', companyId)
-        .in('ksef_number', allInvoices.map(i => i.ksefNumber))
+      const { data: imported, error: importedError } = await rowsIn(
+        allInvoices.map(i => i.ksefNumber),
+        numbers =>
+          serviceSupabase
+            .from('ksef_imported_invoices')
+            .select('ksef_number')
+            .eq('company_id', companyId)
+            .in('ksef_number', numbers),
+      )
+      if (importedError) throw new Error(importedError.message)
       const importedSet = new Set(imported?.map(i => i.ksef_number) ?? [])
-      allInvoices.forEach(inv => { inv.isAlreadyImported = importedSet.has(inv.ksefNumber) })
+      allInvoices.forEach(inv => {
+        inv.isAlreadyImported = importedSet.has(inv.ksefNumber)
+      })
     }
-
-    console.log('[KSeF] metadata: got', allInvoices.length, 'invoices for', company.nip)
 
     const start = (page - 1) * pageSize
     const response: KsefInvoiceMetadataResponse = {
@@ -206,7 +220,6 @@ export async function POST(request: NextRequest) {
     }
 
     return NextResponse.json(response)
-
   } catch (err: any) {
     console.error('[KSeF] metadata error:', err.message)
     if (err?.noPermissions || err?.statusCode === 415) {
@@ -219,6 +232,6 @@ export async function POST(request: NextRequest) {
     if (detail) {
       return NextResponse.json({ error: detail.exceptionDescription }, { status: 502 })
     }
-    return NextResponse.json({ error: safeErrorText(err?.message) }, { status: 500 })
+    return NextResponse.json({ error: safeErrorText(err?.message) }, { status: safeErrorStatus(err?.message) })
   }
 }

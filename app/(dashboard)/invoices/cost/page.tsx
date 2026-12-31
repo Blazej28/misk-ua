@@ -1,5 +1,6 @@
 'use client'
 
+import { APP_LOCALE } from '@/lib/country'
 import { useRef, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
@@ -10,12 +11,20 @@ import { useApp } from '@/lib/context'
 import { toast } from 'sonner'
 import { appendUploadFile } from '@/lib/storage/staged-upload'
 import { MAX_UPLOAD_MB } from '@/lib/storage/upload-limits'
-import { InfoTip } from '@/components/personal/info-tip'
 import { goBackInApp } from '@/lib/nav-back'
+import { InfoTip } from '@/components/personal/info-tip'
 
 /** Te same formaty, które przyjmuje /api/documents/upload i odczyt AI faktur. */
-const ACCEPT = '.pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp'
-const MIME_BY_EXT: Record<string, string> = { pdf: 'application/pdf', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp' }
+const ACCEPT =
+  '.pdf,.jpg,.jpeg,.png,.webp,.xml,application/pdf,image/jpeg,image/png,image/webp,application/xml,text/xml'
+const MIME_BY_EXT: Record<string, string> = {
+  pdf: 'application/pdf',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  png: 'image/png',
+  webp: 'image/webp',
+  xml: 'application/xml',
+}
 const MAX_MB = MAX_UPLOAD_MB
 
 interface UploadedDoc {
@@ -36,14 +45,24 @@ interface UploadedDoc {
 type Result = { name: string; doc?: UploadedDoc; duplicate?: string; error?: string }
 
 const money = (v: number | string | null, c: string | null) =>
-  v === null || v === '' ? '—' : new Intl.NumberFormat('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(v)) + ' ' + (c || 'UAH')
-const fmtDate = (d: string | null) => (d ? new Date(d.length === 10 ? d + 'T12:00:00' : d).toLocaleDateString('pl-PL') : '—')
+  v === null || v === ''
+    ? '—'
+    : new Intl.NumberFormat(APP_LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(v)) +
+      ' ' +
+      (c || 'UAH')
+const fmtDate = (d: string | null) =>
+  d ? new Date(d.length === 10 ? d + 'T12:00:00' : d).toLocaleDateString(APP_LOCALE) : '—'
 
 /** Typ pliku: przeglądarka czasem podaje pusty (np. przeciągnięcie z niektórych folderów) — wtedy z rozszerzenia. */
 function withMime(file: File): File | null {
-  const ext = file.name.split('.').pop()?.toLowerCase() ?? ''
-  const mime = Object.values(MIME_BY_EXT).includes(file.type) ? file.type : MIME_BY_EXT[ext]
-  if (!mime) return null
+  const ext = file.name.includes('.') ? file.name.split('.').pop()!.toLowerCase() : ''
+  const mime = Object.values(MIME_BY_EXT).includes(file.type)
+    ? file.type
+    : file.type === 'text/xml'
+      ? 'application/xml'
+      : MIME_BY_EXT[ext]
+  // Faktura pobrana z portalu bez rozszerzenia albo z ogólnym typem: serwer rozpozna format po zawartości
+  if (!mime) return !ext || !file.type || file.type === 'application/octet-stream' ? file : null
   return mime === file.type ? file : new File([file], file.name, { type: mime, lastModified: file.lastModified })
 }
 
@@ -69,7 +88,7 @@ export default function AddCostPage() {
     for (const raw of files) {
       const file = withMime(raw)
       if (!file) {
-        out.push({ name: raw.name, error: 'Nieobsługiwany format. Wyślij PDF albo zdjęcie (JPG, PNG).' })
+        out.push({ name: raw.name, error: 'Nieobsługiwany format. Wyślij PDF, zdjęcie (JPG, PNG) albo e-fakturę XML.' })
         continue
       }
       if (file.size > MAX_MB * 1024 * 1024) {
@@ -83,11 +102,26 @@ export default function AddCostPage() {
         fd.append('companyId', activeCompany.id)
         fd.append('documentType', 'cost_invoice')
         const res = await fetch('/api/documents/upload', { method: 'POST', body: fd })
-        const j = (await res.json().catch(() => ({}))) as { success?: boolean; error?: string; document?: UploadedDoc; duplicate?: boolean; message?: string }
+        const j = (await res.json().catch(() => ({}))) as {
+          success?: boolean
+          error?: string
+          document?: UploadedDoc
+          duplicate?: boolean
+          message?: string
+          bundle?: { count: number }
+        }
         if (!res.ok || !j.success) out.push({ name: file.name, error: j.error || 'Nie udało się przesłać pliku.' })
+        // Plik zbiorczy: faktury rozdzielone, odczyt w tle (sprzedaż albo zakupy wg NIP firmy)
+        else if (j.bundle) toast.success(j.message, { duration: 15000 })
         else out.push({ name: file.name, doc: j.document, duplicate: j.duplicate ? j.message : undefined })
       } catch (e) {
-        out.push({ name: file.name, error: e instanceof Error && e.message && !/fetch/i.test(e.message) ? e.message : 'Brak połączenia. Spróbuj ponownie.' })
+        out.push({
+          name: file.name,
+          error:
+            e instanceof Error && e.message && !/fetch/i.test(e.message)
+              ? e.message
+              : 'Brak połączenia. Spróbuj ponownie.',
+        })
       }
     }
     setBusy(null)
@@ -138,7 +172,12 @@ export default function AddCostPage() {
           <ArrowLeft className="h-4 w-4" />
         </Button>
         <div>
-          <h1 className="text-2xl font-bold sm:text-3xl">Dodaj fakturę kosztową <InfoTip icon="help" label="Co tu widać?">Faktura spoza KSeF: PDF, skan albo zdjęcie</InfoTip></h1>
+          <h1 className="text-2xl font-bold sm:text-3xl">
+            Dodaj fakturę kosztową{' '}
+            <InfoTip icon="help" label="Co tu widać?">
+              Faktura spoza KSeF: PDF, skan albo zdjęcie
+            </InfoTip>
+          </h1>
         </div>
       </div>
 
@@ -147,17 +186,10 @@ export default function AddCostPage() {
           <CardTitle>Prześlij plik faktury</CardTitle>
         </CardHeader>
         <CardContent className="space-y-6">
+          {/* Pole upuszczania klikalne myszą; z klawiatury działa przycisk „Wybierz plik” w środku
+              (pole z role=button nie może zawierać przycisku: axe nested-interactive). */}
           <div
-            role="button"
-            tabIndex={0}
-            aria-label="Wybierz albo przeciągnij plik faktury"
             onClick={openPicker}
-            onKeyDown={e => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault()
-                openPicker()
-              }
-            }}
             onDragEnter={onDragEnter}
             onDragOver={onDragOver}
             onDragLeave={onDragLeave}
@@ -192,7 +224,10 @@ export default function AddCostPage() {
                 <Button type="button" variant="outline" onClick={e => (e.stopPropagation(), openPicker())}>
                   Wybierz plik
                 </Button>
-                <p className="mt-4 text-xs text-gray-400">Obsługiwane: PDF, JPG, PNG (do {MAX_MB} MB, można kilka naraz)</p>
+                <p className="mt-4 text-xs text-gray-400">
+                  Obsługiwane: PDF, JPG, PNG i e-faktury XML, także zagraniczne i z portali (Amazon, Google, Meta…), do{' '}
+                  {MAX_MB} MB, można kilka naraz
+                </p>
               </>
             )}
           </div>
@@ -209,10 +244,18 @@ export default function AddCostPage() {
               ) : r.doc ? (
                 <div className="space-y-3">
                   <div className="flex items-start gap-2 text-sm">
-                    {r.duplicate ? <Info className="mt-0.5 h-4 w-4 shrink-0 text-blue-600" /> : <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-green-600" />}
+                    {r.duplicate ? (
+                      <Info className="mt-0.5 h-4 w-4 shrink-0 text-blue-600" />
+                    ) : (
+                      <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-green-700 dark:text-green-400" />
+                    )}
                     <span>
                       <b>{r.name}</b>
-                      {r.duplicate ? ' — ten plik był już dodany wcześniej.' : r.doc.ksef_invoice_id ? ' — ta faktura jest już w KSeF, połączono ją z plikiem.' : ' — dodana do zakupów.'}
+                      {r.duplicate
+                        ? ' — ten plik był już dodany wcześniej.'
+                        : r.doc.ksef_invoice_id
+                          ? ' — ta faktura jest już w KSeF, połączono ją z plikiem.'
+                          : ' — dodana do zakupów.'}
                     </span>
                   </div>
                   <div className="grid grid-cols-1 gap-3 rounded bg-muted/50 p-3 text-sm sm:grid-cols-2">
@@ -238,7 +281,9 @@ export default function AddCostPage() {
                     </div>
                   </div>
                   {r.doc.verification_status === 'to_verify' && r.doc.verification_note && (
-                    <p className="text-xs text-amber-700 dark:text-amber-400">Do sprawdzenia: {r.doc.verification_note}</p>
+                    <p className="text-xs text-amber-700 dark:text-amber-400">
+                      Do sprawdzenia: {r.doc.verification_note}
+                    </p>
                   )}
                 </div>
               ) : null}

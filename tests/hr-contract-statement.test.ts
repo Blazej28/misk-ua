@@ -1,5 +1,14 @@
 import { describe, it, expect } from 'vitest'
-import { builtinTemplate, contractValues, fillTemplate, parseContract, statementEffect, statementText, withStatement, type ZusStatement } from '@/lib/hr/contracts/templates'
+import {
+  builtinTemplate,
+  contractValues,
+  fillTemplate,
+  parseContract,
+  statementEffect,
+  statementText,
+  withStatement,
+  type ZusStatement,
+} from '@/lib/hr/contracts/templates'
 
 const base: ZusStatement = { mode: 'new' }
 const data = {
@@ -24,8 +33,18 @@ describe('oświadczenie zleceniobiorcy', () => {
   })
   it('odpowiedzi z kartoteki są pogrubione, bez przypisu gdy wszystko zaznaczone', () => {
     const t = statementText({
-      mode: 'new', other_employment: 'yes', other_employer: 'ABC {{x}}', other_employment_min: 'yes', other_civil: 'no', business: 'no',
-      student: 'no', pension: 'none', disability: 'none', unemployed: 'no', parental: 'no', sickness: 'yes',
+      mode: 'new',
+      other_employment: 'yes',
+      other_employer: 'ABC {{x}}',
+      other_employment_min: 'yes',
+      other_civil: 'no',
+      business: 'no',
+      student: 'no',
+      pension: 'none',
+      disability: 'none',
+      unemployed: 'no',
+      parental: 'no',
+      sickness: 'yes',
     })
     expect(t).toContain('innego pracodawcy: **TAK**. Pracodawca: ABC x;')
     expect(t).toContain('dobrowolnym ubezpieczeniem chorobowym z tytułu tej umowy: **TAK**')

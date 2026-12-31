@@ -48,7 +48,11 @@ export default function NimdaOnboardingPage() {
   const list = useMemo(() => {
     const s = q.trim().toLowerCase()
     return (items ?? []).filter(
-      i => !s || i.company.name.toLowerCase().includes(s) || (i.company.nip ?? '').includes(s) || (i.analysis?.industryLabel ?? '').toLowerCase().includes(s),
+      i =>
+        !s ||
+        i.company.name.toLowerCase().includes(s) ||
+        (i.company.nip ?? '').includes(s) ||
+        (i.analysis?.industryLabel ?? '').toLowerCase().includes(s),
     )
   }, [items, q])
 
@@ -68,13 +72,15 @@ export default function NimdaOnboardingPage() {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <Button asChild variant="ghost" size="sm">
-            <Link href="/nimda">
+            <Link aria-label="Wstecz" href="/nimda">
               <ArrowLeft className="h-4 w-4" />
             </Link>
           </Button>
           <div>
             <h1 className="text-xl font-semibold text-white">Onboarding firm</h1>
-            <p className="text-sm text-zinc-400">Opis działalności, analiza MiSKI, moduły każdej firmy i zbiorczy raport potrzeb</p>
+            <p className="text-sm text-zinc-400">
+              Opis działalności, analiza MiSKi, moduły każdej firmy i zbiorczy raport potrzeb
+            </p>
           </div>
         </div>
         <div className="flex gap-1 rounded-lg border border-zinc-800 p-1" role="tablist">
@@ -98,7 +104,12 @@ export default function NimdaOnboardingPage() {
         </div>
         {tab === 'firms' && (
           <div className="flex gap-2">
-            <Input placeholder="Szukaj: firma, NIP, branża" value={q} onChange={e => setQ(e.target.value)} className="w-56" />
+            <Input
+              placeholder="Szukaj: firma, NIP, branża"
+              value={q}
+              onChange={e => setQ(e.target.value)}
+              className="w-56"
+            />
             <Button variant="outline" size="icon" onClick={load} aria-label="Odśwież">
               <RefreshCw className="h-4 w-4" />
             </Button>
@@ -125,8 +136,10 @@ export default function NimdaOnboardingPage() {
                   {i.company.nip && <span className="text-xs text-zinc-400">NIP {i.company.nip}</span>}
                   {i.analysis && <Badge variant="secondary">{i.analysis.industryLabel}</Badge>}
                   <Badge variant="outline">{STATUS[i.status] ?? i.status}</Badge>
-                  {i.required && i.status !== 'completed' && <Badge className="bg-amber-500/20 text-amber-300">panel zablokowany</Badge>}
-                  {!i.required && <span className="text-xs text-zinc-500">dobrowolny</span>}
+                  {i.required && i.status !== 'completed' && (
+                    <Badge className="bg-amber-500/20 text-amber-300">panel zablokowany</Badge>
+                  )}
+                  {!i.required && <span className="text-xs text-zinc-400">dobrowolny</span>}
                 </button>
                 {open === i.company_id && (
                   <div className="space-y-4 border-t border-zinc-800 p-3">
@@ -135,7 +148,13 @@ export default function NimdaOnboardingPage() {
                       <p className="text-sm font-medium text-white">Moduły firmy (zmiana działa od razu)</p>
                       <ModulesSettings
                         companyId={i.company_id}
-                        access={{ isSuperAdmin: true, role: null, permissions: [], view: {} as MyCompanyAccess['view'], modules: i.modules }}
+                        access={{
+                          isSuperAdmin: true,
+                          role: null,
+                          permissions: [],
+                          view: {} as MyCompanyAccess['view'],
+                          modules: i.modules,
+                        }}
                       />
                     </div>
                     {i.status !== 'completed' && (

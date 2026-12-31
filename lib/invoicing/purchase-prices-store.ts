@@ -1,12 +1,26 @@
+import { APP_LOCALE } from '@/lib/country'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { parseFaXml } from '@/lib/ksef/fa-xml'
 import { loadCostingSettings } from './costing-store'
 import { recomputeKitProducts } from './materials-store'
-import { isMaterialLine, lineUnitNet, linkRuleFor, materialCategory, materialName, parsePackage, purchaseKey } from './purchase-materials'
+import {
+  isMaterialLine,
+  lineUnitNet,
+  linkRuleFor,
+  materialCategory,
+  materialName,
+  parsePackage,
+  purchaseKey,
+} from './purchase-materials'
+import { round2 } from '@/lib/utils'
+import { allRows } from '@/lib/supabase/fetch-all'
 
 export const purchasesMissing = (m: string) =>
-  /costing_material_purchases|costing_purchase_scans|costing_purchase_links|purchase_key|pending_price|pending_ref|last_purchase_ref/.test(m) && /does not exist|schema cache|Could not find/i.test(m)
-export const PURCHASES_SQL_HINT = 'Uruchom w Supabase skrypty scripts/079-ceny-materialow-z-faktur.sql i scripts/081-wspolne-ceny-materialow.sql'
+  /costing_material_purchases|costing_purchase_scans|costing_purchase_links|purchase_key|pending_price|pending_ref|last_purchase_ref/.test(
+    m,
+  ) && /does not exist|schema cache|Could not find/i.test(m)
+export const PURCHASES_SQL_HINT =
+  'Uruchom w Supabase skrypty scripts/079-ceny-materialow-z-faktur.sql i scripts/081-wspolne-ceny-materialow.sql'
 
 export interface PurchaseCoverage {
   /** Faktury zakupowe w KSeF */
@@ -25,14 +39,31 @@ export interface PurchaseCoverage {
 
 export async function purchaseCoverage(companyId: string): Promise<PurchaseCoverage> {
   const supabase = createServiceRoleClient()
-  const base = () => supabase.from('ksef_imported_invoices').select('id', { count: 'exact', head: true }).eq('company_id', companyId).eq('subject_type', 'Subject2')
+  const base = () =>
+    supabase
+      .from('ksef_imported_invoices')
+      .select('id', { count: 'exact', head: true })
+      .eq('company_id', companyId)
+      .eq('subject_type', 'Subject2')
   const [all, xml, scans, lines, mats, pend] = await Promise.all([
     base(),
     base().not('xml_content', 'is', null),
-    supabase.from('costing_purchase_scans').select('ksef_invoice_id', { count: 'exact', head: true }).eq('company_id', companyId),
-    supabase.from('costing_material_purchases').select('id', { count: 'exact', head: true }).eq('company_id', companyId),
-    supabase.from('costing_purchase_links').select('material_id').eq('company_id', companyId).limit(20000),
-    supabase.from('costing_materials').select('id', { count: 'exact', head: true }).eq('company_id', companyId).not('pending_price', 'is', null),
+    supabase
+      .from('costing_purchase_scans')
+      .select('ksef_invoice_id', { count: 'exact', head: true })
+      .eq('company_id', companyId),
+    supabase
+      .from('costing_material_purchases')
+      .select('id', { count: 'exact', head: true })
+      .eq('company_id', companyId),
+    allRows(supabase.from('costing_purchase_links').select('material_id').eq('company_id', companyId), {
+      key: ['company_id', 'purchase_key'],
+    }),
+    supabase
+      .from('costing_materials')
+      .select('id', { count: 'exact', head: true })
+      .eq('company_id', companyId)
+      .not('pending_price', 'is', null),
   ])
   for (const r of [all, xml, scans, lines, mats, pend]) if (r.error) throw new Error(r.error.message)
   return {
@@ -45,27 +76,34 @@ export async function purchaseCoverage(companyId: string): Promise<PurchaseCover
   }
 }
 
-const pl = (n: number) => n.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+const pl = (n: number) => n.toLocaleString(APP_LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 const r4 = (x: number) => Math.round(x * 10000) / 10000
 
 /**
  * Przegląda faktury zakupowe z treścią XML, których jeszcze nie przejrzano (po `limit` naraz),
  * zapisuje pozycje z materiałami i aktualizuje ceny materiałów (propozycje na czerwono).
  */
-export async function scanPurchaseInvoices(companyId: string, limit = 150): Promise<{ scanned: number; lines: number; created: number; pending: number; remaining: number }> {
+export async function scanPurchaseInvoices(
+  companyId: string,
+  limit = 150,
+): Promise<{ scanned: number; lines: number; created: number; pending: number; remaining: number }> {
   const supabase = createServiceRoleClient()
-  const { data: done, error: de } = await supabase.from('costing_purchase_scans').select('ksef_invoice_id').eq('company_id', companyId)
+  const { data: done, error: de } = await allRows(
+    supabase.from('costing_purchase_scans').select('ksef_invoice_id').eq('company_id', companyId),
+    { key: 'ksef_invoice_id' },
+  )
   if (de) throw new Error(de.message)
   const doneIds = new Set((done ?? []).map(d => d.ksef_invoice_id as string))
 
-  const { data: ids, error: ie } = await supabase
-    .from('ksef_imported_invoices')
-    .select('id')
-    .eq('company_id', companyId)
-    .eq('subject_type', 'Subject2')
-    .not('xml_content', 'is', null)
-    .order('issue_date', { ascending: true })
-    .limit(10000)
+  const { data: ids, error: ie } = await allRows(
+    supabase
+      .from('ksef_imported_invoices')
+      .select('id')
+      .eq('company_id', companyId)
+      .eq('subject_type', 'Subject2')
+      .not('xml_content', 'is', null)
+      .order('issue_date', { ascending: true }),
+  )
   if (ie) throw new Error(ie.message)
   const todo = (ids ?? []).map(r => r.id as string).filter(id => !doneIds.has(id))
   const batch = todo.slice(0, limit)
@@ -120,11 +158,15 @@ export async function scanPurchaseInvoices(companyId: string, limit = 150): Prom
       lines += count
     }
     if (purchases.length) {
-      const { error: pe } = await supabase.from('costing_material_purchases').upsert(purchases, { onConflict: 'ksef_invoice_id,line_no' })
+      const { error: pe } = await supabase
+        .from('costing_material_purchases')
+        .upsert(purchases, { onConflict: 'ksef_invoice_id,line_no' })
       if (pe) throw new Error(pe.message)
     }
     if (scans.length) {
-      const { error: se } = await supabase.from('costing_purchase_scans').upsert(scans, { onConflict: 'ksef_invoice_id' })
+      const { error: se } = await supabase
+        .from('costing_purchase_scans')
+        .upsert(scans, { onConflict: 'ksef_invoice_id' })
       if (se) throw new Error(se.message)
     }
   }
@@ -159,13 +201,15 @@ interface MatRow {
 }
 
 const ref = (r: PurchaseRow) => `${r.ksef_invoice_id}:${r.line_no}`
-const r2 = (x: number) => Math.round(x * 100) / 100
 
 /** Cena za opakowanie materiału z pozycji faktury: cena za jednostkę (kg, l, m²…) · ilość w opakowaniu materiału. */
-export function priceForMaterial(p: Pick<PurchaseRow, 'unit_net' | 'package_qty' | 'package_unit'>, m: Pick<MatRow, 'unit' | 'package_qty'>): number | null {
+export function priceForMaterial(
+  p: Pick<PurchaseRow, 'unit_net' | 'package_qty' | 'package_unit'>,
+  m: Pick<MatRow, 'unit' | 'package_qty'>,
+): number | null {
   if (p.package_unit !== m.unit) return null
   const q = Number(p.package_qty) || 1
-  return r2((Number(p.unit_net) / q) * (Number(m.package_qty) || 1))
+  return round2((Number(p.unit_net) / q) * (Number(m.package_qty) || 1))
 }
 
 /** Opis zakupu przy materiale: ostatnia faktura, liczba zakupów, rozpiętość cen. */
@@ -195,13 +239,16 @@ export interface PurchaseSummary {
 
 async function loadPurchases(companyId: string): Promise<PurchaseRow[]> {
   const supabase = createServiceRoleClient()
-  const { data, error } = await supabase
-    .from('costing_material_purchases')
-    .select('ksef_invoice_id, line_no, invoice_number, seller_name, issue_date, line_name, purchase_key, unit, unit_net, package_qty, package_unit')
-    .eq('company_id', companyId)
-    .order('issue_date', { ascending: true })
-    .order('created_at', { ascending: true })
-    .limit(20000)
+  const { data, error } = await allRows(
+    supabase
+      .from('costing_material_purchases')
+      .select(
+        'ksef_invoice_id, line_no, invoice_number, seller_name, issue_date, line_name, purchase_key, unit, unit_net, package_qty, package_unit',
+      )
+      .eq('company_id', companyId)
+      .order('issue_date', { ascending: true })
+      .order('created_at', { ascending: true }),
+  )
   if (error) throw new Error(error.message)
   // opakowanie liczymy na nowo z nazwy (reguły odczytu mogły się poprawić od czasu przejrzenia faktury)
   return ((data ?? []) as (PurchaseRow & { unit: string | null })[]).map(r => {
@@ -215,8 +262,10 @@ export async function purchaseSummaries(companyId: string): Promise<Record<strin
   const supabase = createServiceRoleClient()
   const [rows, links, mats] = await Promise.all([
     loadPurchases(companyId),
-    supabase.from('costing_purchase_links').select('purchase_key, material_id').eq('company_id', companyId),
-    supabase.from('costing_materials').select('id, unit, package_qty').eq('company_id', companyId),
+    allRows(supabase.from('costing_purchase_links').select('purchase_key, material_id').eq('company_id', companyId), {
+      key: ['company_id', 'purchase_key'],
+    }),
+    allRows(supabase.from('costing_materials').select('id, unit, package_qty').eq('company_id', companyId)),
   ])
   if (links.error) throw new Error(links.error.message)
   if (mats.error) throw new Error(mats.error.message)
@@ -257,12 +306,29 @@ export async function syncPurchaseMaterials(companyId: string): Promise<{ create
   const supabase = createServiceRoleClient()
   const [rows, linksRes, matsRes, kitItemsRes] = await Promise.all([
     loadPurchases(companyId),
-    supabase.from('costing_purchase_links').select('purchase_key, material_id').eq('company_id', companyId),
-    supabase.from('costing_materials').select('id, name, unit, package_qty, price_net, source, last_purchase_ref, pending_ref').eq('company_id', companyId),
-    supabase.from('costing_kit_items').select('material_id, costing_kits!inner(company_id)').eq('costing_kits.company_id', companyId),
+    allRows(supabase.from('costing_purchase_links').select('purchase_key, material_id').eq('company_id', companyId), {
+      key: ['company_id', 'purchase_key'],
+    }),
+    allRows(
+      supabase
+        .from('costing_materials')
+        .select('id, name, unit, package_qty, price_net, source, last_purchase_ref, pending_ref')
+        .eq('company_id', companyId),
+    ),
+    allRows(
+      supabase
+        .from('costing_kit_items')
+        .select('material_id, costing_kits!inner(company_id)')
+        .eq('costing_kits.company_id', companyId),
+    ),
   ])
   for (const r of [linksRes, matsRes, kitItemsRes]) if (r.error) throw new Error(r.error.message)
-  const mats = new Map(((matsRes.data ?? []) as unknown as MatRow[]).map(m => [m.id, { ...m, package_qty: Number(m.package_qty), price_net: Number(m.price_net) }]))
+  const mats = new Map(
+    ((matsRes.data ?? []) as unknown as MatRow[]).map(m => [
+      m.id,
+      { ...m, package_qty: Number(m.package_qty), price_net: Number(m.price_net) },
+    ]),
+  )
   const byName = new Map([...mats.values()].map(m => [m.name, m]))
   const inKits = new Set((kitItemsRes.data ?? []).map(i => i.material_id as string))
   const link = new Map((linksRes.data ?? []).map(l => [l.purchase_key as string, l.material_id as string]))
@@ -278,12 +344,18 @@ export async function syncPurchaseMaterials(companyId: string): Promise<{ create
   for (const [key, g] of groups) {
     const last = g[g.length - 1]
     const rule = linkRuleFor(last.line_name)
-    const target = rule ? byName.get(rule.material) ?? (rule.rename ? byName.get(rule.rename) : undefined) : undefined
+    const target = rule ? (byName.get(rule.material) ?? (rule.rename ? byName.get(rule.rename) : undefined)) : undefined
     const current = link.get(key)
     const currentMat = current ? mats.get(current) : undefined
     if (currentMat) {
       // produkt podpięty wcześniej do osobnego materiału „z faktury”, a teraz jest dla niego ogólny materiał: przepinamy
-      if (target && target.id !== currentMat.id && currentMat.source === 'faktura' && !inKits.has(currentMat.id) && target.unit === last.package_unit) {
+      if (
+        target &&
+        target.id !== currentMat.id &&
+        currentMat.source === 'faktura' &&
+        !inKits.has(currentMat.id) &&
+        target.unit === last.package_unit
+      ) {
         link.set(key, target.id)
         newLinks.push({ company_id: companyId, purchase_key: key, material_id: target.id })
         if (![...link.values()].includes(currentMat.id)) dropMaterials.push(currentMat.id)
@@ -304,7 +376,7 @@ export async function syncPurchaseMaterials(companyId: string): Promise<{ create
         brand: null,
         package_qty: pkgQty,
         unit: last.package_unit,
-        price_net: r2(Number(last.unit_net)),
+        price_net: round2(Number(last.unit_net)),
         category: materialCategory(last.line_name),
         source: 'faktura',
         proposal: true,
@@ -316,7 +388,7 @@ export async function syncPurchaseMaterials(companyId: string): Promise<{ create
       .select('id, name, unit, package_qty, price_net, source, last_purchase_ref, pending_ref')
       .single()
     if (ce) throw new Error(ce.message)
-    const m = { ...(ins as unknown as MatRow), package_qty: pkgQty, price_net: r2(Number(last.unit_net)) }
+    const m = { ...(ins as unknown as MatRow), package_qty: pkgQty, price_net: round2(Number(last.unit_net)) }
     mats.set(m.id, m)
     byName.set(m.name, m)
     link.set(key, m.id)
@@ -325,7 +397,9 @@ export async function syncPurchaseMaterials(companyId: string): Promise<{ create
     created++
   }
   if (newLinks.length) {
-    const { error } = await supabase.from('costing_purchase_links').upsert(newLinks, { onConflict: 'company_id,purchase_key' })
+    const { error } = await supabase
+      .from('costing_purchase_links')
+      .upsert(newLinks, { onConflict: 'company_id,purchase_key' })
     if (error) throw new Error(error.message)
   }
   if (dropMaterials.length) {
@@ -356,7 +430,11 @@ export async function syncPurchaseMaterials(companyId: string): Promise<{ create
         : {
             pending_price: price,
             pending_ref: rf,
-            pending_note: `Faktura ${last.invoice_number ?? ''} (${last.seller_name ?? 'dostawca'}, ${last.issue_date ?? ''}): „${last.line_name}”`.slice(0, 500),
+            pending_note:
+              `Faktura ${last.invoice_number ?? ''} (${last.seller_name ?? 'dostawca'}, ${last.issue_date ?? ''}): „${last.line_name}”`.slice(
+                0,
+                500,
+              ),
             pending_at: new Date().toISOString(),
             pending_invoice_id: last.ksef_invoice_id,
           }
@@ -371,11 +449,19 @@ export async function syncPurchaseMaterials(companyId: string): Promise<{ create
  * Decyzja o nowej cenie z faktury: „accept” wpisuje ją do materiału (i przelicza zestawy oraz cennik dla nowych ofert),
  * „skip” ją pomija (wróci dopiero przy kolejnym zakupie).
  */
-export async function resolvePendingPrice(companyId: string, materialIds: string[] | 'all', action: 'accept' | 'skip'): Promise<number> {
+export async function resolvePendingPrice(
+  companyId: string,
+  materialIds: string[] | 'all',
+  action: 'accept' | 'skip',
+): Promise<number> {
   const supabase = createServiceRoleClient()
-  let q = supabase.from('costing_materials').select('id, pending_price, pending_ref, pending_note').eq('company_id', companyId).not('pending_price', 'is', null)
+  let q = supabase
+    .from('costing_materials')
+    .select('id, pending_price, pending_ref, pending_note')
+    .eq('company_id', companyId)
+    .not('pending_price', 'is', null)
   if (materialIds !== 'all') q = q.in('id', materialIds)
-  const { data, error } = await q
+  const { data, error } = await allRows(q)
   if (error) throw new Error(error.message)
   const now = new Date().toISOString()
   for (const m of data ?? []) {
@@ -408,17 +494,25 @@ export async function resolvePendingPrice(companyId: string, materialIds: string
 export async function mergeMaterial(companyId: string, fromId: string, toId: string): Promise<void> {
   if (fromId === toId) throw new Error('Wybierz inny materiał')
   const supabase = createServiceRoleClient()
-  const { data: ms, error } = await supabase.from('costing_materials').select('id, unit').eq('company_id', companyId).in('id', [fromId, toId])
+  const { data: ms, error } = await supabase
+    .from('costing_materials')
+    .select('id, unit')
+    .eq('company_id', companyId)
+    .in('id', [fromId, toId])
   if (error) throw new Error(error.message)
   const from = ms?.find(m => m.id === fromId)
   const to = ms?.find(m => m.id === toId)
   if (!from || !to) throw new Error('Nie znaleziono materiału')
-  if (from.unit !== to.unit) throw new Error(`Materiały mają różne jednostki (${from.unit} i ${to.unit}), nie da się ich połączyć`)
+  if (from.unit !== to.unit)
+    throw new Error(`Materiały mają różne jednostki (${from.unit} i ${to.unit}), nie da się ich połączyć`)
   for (const [table, col] of [
     ['costing_purchase_links', 'material_id'],
     ['costing_kit_items', 'material_id'],
   ] as const) {
-    const { error: ue } = await supabase.from(table).update({ [col]: toId }).eq(col, fromId)
+    const { error: ue } = await supabase
+      .from(table)
+      .update({ [col]: toId })
+      .eq(col, fromId)
     if (ue) throw new Error(ue.message)
   }
   const { error: de } = await supabase.from('costing_materials').delete().eq('id', fromId)

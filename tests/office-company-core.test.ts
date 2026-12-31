@@ -15,7 +15,9 @@ describe('firma biura', () => {
     expect(resolveOfficeCompany([m('biuro', 'company_owner'), m('k', 'accountant')], null)).toBe('biuro')
   })
   it('bez wyboru i kilku firm Właściciela: żadna nie znika z klientów', () => {
-    expect(resolveOfficeCompany([m('a', 'company_owner'), m('b', 'company_owner'), m('k', 'accountant')], null)).toBeNull()
+    expect(
+      resolveOfficeCompany([m('a', 'company_owner'), m('b', 'company_owner'), m('k', 'accountant')], null),
+    ).toBeNull()
   })
   it('rola księgowej z firm, nie z konta', () => {
     expect(accountantRoleOf([m('a', 'company_owner'), m('b', 'accountant')])).toBe('accountant')

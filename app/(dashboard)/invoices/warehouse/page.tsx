@@ -1,8 +1,23 @@
 'use client'
 
+import { APP_LOCALE } from '@/lib/country'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
-import { ArrowDownToLine, ArrowUpFromLine, ClipboardCheck, ClipboardList, Link2, Loader2, PackagePlus, Pencil, Plus, RefreshCw, Search, Settings2, Undo2 } from 'lucide-react'
+import {
+  ArrowDownToLine,
+  ArrowUpFromLine,
+  ClipboardCheck,
+  ClipboardList,
+  Link2,
+  Loader2,
+  PackagePlus,
+  Pencil,
+  Plus,
+  RefreshCw,
+  Search,
+  Settings2,
+  Undo2,
+} from 'lucide-react'
 import { toast } from 'sonner'
 import { useApp } from '@/lib/context'
 import { Button } from '@/components/ui/button'
@@ -11,8 +26,15 @@ import { Label } from '@/components/ui/label'
 import { Card, CardContent } from '@/components/ui/card'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { api } from '@/components/invoicing/api'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
+import { api } from '@/lib/http/client'
 import { ListHeader } from '@/components/invoicing/list-layout'
 import { LegacyWarehouse } from '@/components/warehouse/legacy-warehouse'
 import { ProductCardView } from '@/components/warehouse/product-card-view'
@@ -22,13 +44,17 @@ import { nameSimilarity } from '@/lib/warehouse/product-card'
 import { matchesSearch } from '@/lib/search-text'
 import type { WarehouseCoverage, WarehouseItem, WarehouseMove } from '@/lib/warehouse/store'
 import { cn } from '@/lib/utils'
-import { AddWarehouseCategoryDialog, useWarehouseCategories } from '@/components/warehouse/warehouse-categories-settings'
+import {
+  AddWarehouseCategoryDialog,
+  useWarehouseCategories,
+} from '@/components/warehouse/warehouse-categories-settings'
 import { categoryOrder, mergeCategoryLists } from '@/lib/warehouse/categories-core'
+import { todayInCountry } from '@/lib/today'
 
-const money = (v: number) => v.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-const qty = (v: number) => v.toLocaleString('pl-PL', { maximumFractionDigits: 3 })
+const money = (v: number) => v.toLocaleString(APP_LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+const qty = (v: number) => v.toLocaleString(APP_LOCALE, { maximumFractionDigits: 3 })
 const red = 'text-red-600 dark:text-red-400'
-const today = () => new Date().toISOString().slice(0, 10)
+const today = () => todayInCountry()
 
 interface Data {
   enabled: boolean
@@ -52,7 +78,14 @@ export default function WarehousePage() {
   const [scanning, setScanning] = useState(false)
   const [autoScanned, setAutoScanned] = useState<string | null>(null)
   const [issue, setIssue] = useState<WarehouseItem | null>(null)
-  const [issueForm, setIssueForm] = useState({ qty: '', target: '', date: today(), note: '', project_id: '', loss_reason: '' })
+  const [issueForm, setIssueForm] = useState({
+    qty: '',
+    target: '',
+    date: today(),
+    note: '',
+    project_id: '',
+    loss_reason: '',
+  })
   const [projects, setProjects] = useState<{ id: string; name: string; status?: string }[]>([])
   const [count, setCount] = useState<WarehouseItem | null>(null)
   const [counted, setCounted] = useState('')
@@ -92,7 +125,8 @@ export default function WarehousePage() {
   }, [companyId])
 
   const post = useCallback(
-    <T,>(body: Record<string, unknown>) => api<T>('/api/invoicing/warehouse', { method: 'POST', body: JSON.stringify({ company_id: companyId, ...body }) }),
+    <T,>(body: Record<string, unknown>) =>
+      api<T>('/api/invoicing/warehouse', { method: 'POST', body: JSON.stringify({ company_id: companyId, ...body }) }),
     [companyId],
   )
 
@@ -126,7 +160,14 @@ export default function WarehousePage() {
   }, [companyId, data, scanning, autoScanned, scan])
 
   const items = data?.items ?? []
-  const categories = useMemo(() => mergeCategoryLists(cats.data?.categories ?? [], items.map(i => i.category ?? 'Inne')), [items, cats.data])
+  const categories = useMemo(
+    () =>
+      mergeCategoryLists(
+        cats.data?.categories ?? [],
+        items.map(i => i.category ?? 'Inne'),
+      ),
+    [items, cats.data],
+  )
   const shown = items.filter(
     i =>
       (!onlyStock || i.stock > 0) &&
@@ -139,7 +180,8 @@ export default function WarehousePage() {
       name: (a, b) => a.name.localeCompare(b.name, 'pl'),
       stock: (a, b) => b.stock - a.stock || a.name.localeCompare(b.name, 'pl'),
       value: (a, b) => value(b) - value(a) || a.name.localeCompare(b.name, 'pl'),
-      last: (a, b) => (b.last_purchase_at ?? '').localeCompare(a.last_purchase_at ?? '') || a.name.localeCompare(b.name, 'pl'),
+      last: (a, b) =>
+        (b.last_purchase_at ?? '').localeCompare(a.last_purchase_at ?? '') || a.name.localeCompare(b.name, 'pl'),
     }
     const m = new Map<string, WarehouseItem[]>()
     // wybrana (np. dopiero dodana) kategoria pokazuje się także pusta
@@ -165,14 +207,21 @@ export default function WarehousePage() {
   }
   const openEdit = (i: WarehouseItem) => {
     setEdit(i)
-    setEditForm({ name: i.name, category: i.category ?? 'Inne', min_qty: i.min_qty == null ? '' : String(i.min_qty).replace('.', ',') })
+    setEditForm({
+      name: i.name,
+      category: i.category ?? 'Inne',
+      min_qty: i.min_qty == null ? '' : String(i.min_qty).replace('.', ','),
+    })
   }
   const visible = items
   const totalValue = visible.reduce((s, i) => s + Math.max(0, i.stock) * (i.last_price ?? 0), 0)
   const belowMin = visible.filter(i => i.min_qty != null && i.stock < i.min_qty).length
 
   // „nowa” = pojawiła się w dostawie po pierwszym wczytaniu magazynu (nie w pierwszym imporcie), w ostatnich 30 dniach
-  const firstImport = useMemo(() => items.reduce((m, i) => (i.created_at && (!m || i.created_at < m) ? i.created_at : m), ''), [items])
+  const firstImport = useMemo(
+    () => items.reduce((m, i) => (i.created_at && (!m || i.created_at < m) ? i.created_at : m), ''),
+    [items],
+  )
   const isNew = (i: WarehouseItem) =>
     !!i.created_at &&
     !!firstImport &&
@@ -185,7 +234,12 @@ export default function WarehousePage() {
   }
   const mergeCandidates = merge
     ? items
-        .filter(i => i.id !== merge.id && i.unit === merge.unit && matchesSearch([i.name, i.category, ...(i.aliases ?? [])], mergeQ))
+        .filter(
+          i =>
+            i.id !== merge.id &&
+            i.unit === merge.unit &&
+            matchesSearch([i.name, i.category, ...(i.aliases ?? [])], mergeQ),
+        )
         .map(i => ({ ...i, score: nameSimilarity(merge.name, i.name) }))
         .sort((a, b) => b.score - a.score || a.name.localeCompare(b.name, 'pl'))
         .slice(0, 60)
@@ -195,7 +249,9 @@ export default function WarehousePage() {
     setHistory(it)
     setMoves(null)
     try {
-      setMoves((await api<{ moves: WarehouseMove[] }>(`/api/invoicing/warehouse/${it.id}?company_id=${companyId}`)).moves)
+      setMoves(
+        (await api<{ moves: WarehouseMove[] }>(`/api/invoicing/warehouse/${it.id}?company_id=${companyId}`)).moves,
+      )
     } catch (e) {
       toast.error((e as Error).message)
       setMoves([])
@@ -236,15 +292,19 @@ export default function WarehousePage() {
         subtitle="Stany i ceny z faktur zakupu (KSeF). Przyjęcia wchodzą z faktur. Faktura (albo pozycja) przypisana do budowy schodzi na nią sama, a z kategorią „Na magazyn” zostaje na stanie, dopóki nie wydasz jej tu na budowę."
         actions={
           <div className="flex flex-wrap gap-2">
-          <Button variant="outline" asChild>
-            <Link href="/invoices/warehouse/remanent">
-              <ClipboardList className="mr-1.5 h-4 w-4" /> Remanent
-            </Link>
-          </Button>
-          <Button variant="outline" disabled={scanning || !data?.enabled} onClick={() => scan(false)}>
-            {scanning ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-1.5 h-4 w-4" />}
-            {scanning ? 'Sprawdzam faktury…' : 'Sprawdź nowe faktury'}
-          </Button>
+            <Button variant="outline" asChild>
+              <Link href="/invoices/warehouse/remanent">
+                <ClipboardList className="mr-1.5 h-4 w-4" /> Remanent
+              </Link>
+            </Button>
+            <Button variant="outline" disabled={scanning || !data?.enabled} onClick={() => scan(false)}>
+              {scanning ? (
+                <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />
+              ) : (
+                <RefreshCw className="mr-1.5 h-4 w-4" />
+              )}
+              {scanning ? 'Sprawdzam faktury…' : 'Sprawdź nowe faktury'}
+            </Button>
           </div>
         }
       />
@@ -280,16 +340,24 @@ export default function WarehousePage() {
 
           {data.coverage && (
             <p className="text-sm text-muted-foreground">
-              Przejrzano {data.coverage.scanned} z {data.coverage.withXml} faktur zakupu z pobraną treścią (wszystkich faktur zakupu w KSeF: {data.coverage.invoices}).
-              {data.coverage.withXml < data.coverage.invoices && ' Kolejne dojdą same, gdy KSeF pobierze ich treść.'} Stany liczone są od pierwszej faktury, więc na start
-              ustaw rzeczywiste ilości przyciskiem „Inwentaryzacja”.
+              Przejrzano {data.coverage.scanned} z {data.coverage.withXml} faktur zakupu z pobraną treścią (wszystkich
+              faktur zakupu w KSeF: {data.coverage.invoices}).
+              {data.coverage.withXml < data.coverage.invoices &&
+                ' Kolejne dojdą same, gdy KSeF pobierze ich treść.'}{' '}
+              Stany liczone są od pierwszej faktury, więc na start ustaw rzeczywiste ilości przyciskiem
+              „Inwentaryzacja”.
             </p>
           )}
 
           <div className="flex flex-wrap items-center gap-3">
             <div className="relative min-w-[14rem] flex-1">
               <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-              <Input className="pl-9" placeholder="Szukaj, np. „GKBI”, „klej”, „ostrza”…" value={q} onChange={e => setQ(e.target.value)} />
+              <Input
+                className="pl-9"
+                placeholder="Szukaj, np. „GKBI”, „klej”, „ostrza”…"
+                value={q}
+                onChange={e => setQ(e.target.value)}
+              />
             </div>
             <Select value={cat} onValueChange={setCat}>
               <SelectTrigger className="w-[13rem]">
@@ -304,12 +372,24 @@ export default function WarehousePage() {
                 ))}
               </SelectContent>
             </Select>
-            <Button size="icon" variant="outline" title="Nowa kategoria" aria-label="Nowa kategoria" onClick={() => setAdding(true)}>
+            <Button
+              size="icon"
+              variant="outline"
+              title="Nowa kategoria"
+              aria-label="Nowa kategoria"
+              onClick={() => setAdding(true)}
+            >
               <Plus className="h-4 w-4" />
             </Button>
             {cats.data?.can_manage && (
-              <Button size="icon" variant="ghost" title="Kategorie magazynu: nazwy, kolejność, usuwanie" aria-label="Ustawienia kategorii" asChild>
-                <Link href="/settings/program#kategorie-magazynu">
+              <Button
+                size="icon"
+                variant="ghost"
+                title="Kategorie magazynu: nazwy, kolejność, usuwanie"
+                aria-label="Ustawienia kategorii"
+                asChild
+              >
+                <Link aria-label="Ustawienia" href="/settings/program#kategorie-magazynu">
                   <Settings2 className="h-4 w-4" />
                 </Link>
               </Button>
@@ -348,10 +428,16 @@ export default function WarehousePage() {
               <Button
                 size="sm"
                 disabled={saving || !bulkCat}
-                onClick={() => run({ action: 'set_category', item_ids: [...selected], category: bulkCat }, `Przeniesiono do „${bulkCat}”`, () => {
-                  setSelected(new Set())
-                  cats.load()
-                })}
+                onClick={() =>
+                  run(
+                    { action: 'set_category', item_ids: [...selected], category: bulkCat },
+                    `Przeniesiono do „${bulkCat}”`,
+                    () => {
+                      setSelected(new Set())
+                      cats.load()
+                    },
+                  )
+                }
               >
                 Przenieś
               </Button>
@@ -361,7 +447,11 @@ export default function WarehousePage() {
             </div>
           )}
 
-          {grouped.length === 0 && <p className="text-sm text-muted-foreground">{scanning ? 'Przyjmuję pozycje z faktur…' : 'Brak pozycji.'}</p>}
+          {grouped.length === 0 && (
+            <p className="text-sm text-muted-foreground">
+              {scanning ? 'Przyjmuję pozycje z faktur…' : 'Brak pozycji.'}
+            </p>
+          )}
           {grouped.map(([c, list]) => (
             <Card key={c}>
               <CardContent className="p-0">
@@ -371,7 +461,12 @@ export default function WarehousePage() {
                       <Checkbox
                         aria-label={`Zaznacz wszystkie w kategorii ${c}`}
                         checked={list.every(i => selected.has(i.id))}
-                        onCheckedChange={v => toggle(list.map(i => i.id), !!v)}
+                        onCheckedChange={v =>
+                          toggle(
+                            list.map(i => i.id),
+                            !!v,
+                          )
+                        }
                       />
                     )}
                     <h3 className="font-semibold">{c}</h3>
@@ -387,76 +482,104 @@ export default function WarehousePage() {
                   <span />
                 </div>
                 <div className="divide-y">
-                  {list.length === 0 && <p className="px-4 py-3 text-sm text-muted-foreground">Brak pozycji. Zaznacz pozycje w innych kategoriach i przenieś je tutaj.</p>}
+                  {list.length === 0 && (
+                    <p className="px-4 py-3 text-sm text-muted-foreground">
+                      Brak pozycji. Zaznacz pozycje w innych kategoriach i przenieś je tutaj.
+                    </p>
+                  )}
                   {list.map(i => {
                     const low = i.stock < 0 || (i.min_qty != null && i.stock < i.min_qty)
                     return (
-                      <div key={i.id} className={cn('grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 px-4 py-2 text-sm lg:grid-cols-[minmax(0,1fr)_7rem_7rem_7rem_7rem_12rem]')}>
+                      <div
+                        key={i.id}
+                        className={cn(
+                          'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 px-4 py-2 text-sm lg:grid-cols-[minmax(0,1fr)_7rem_7rem_7rem_7rem_12rem]',
+                        )}
+                      >
                         <div className="flex min-w-0 items-start gap-2">
-                          <Checkbox className="mt-0.5" aria-label={`Zaznacz ${i.name}`} checked={selected.has(i.id)} onCheckedChange={v => toggle([i.id], !!v)} />
+                          <Checkbox
+                            className="mt-0.5"
+                            aria-label={`Zaznacz ${i.name}`}
+                            checked={selected.has(i.id)}
+                            onCheckedChange={v => toggle([i.id], !!v)}
+                          />
                           <div className="min-w-0">
-                          <div className="break-words font-medium leading-snug">
-                            <button
-                              type="button"
-                              className="text-left text-primary hover:underline underline-offset-2"
-                              title="Karta produktu: ceny, dostawcy, zużycie, historia"
-                              onClick={() => openHistory(i)}
-                            >
-                              {i.name}
-                            </button>
-                            {isNew(i) && (
+                            <div className="break-words font-medium leading-snug">
                               <button
                                 type="button"
-                                className="ml-2 rounded-full bg-sky-100 px-2 py-0.5 align-middle text-[11px] font-medium text-sky-800 hover:bg-sky-200 dark:bg-sky-950 dark:text-sky-200"
-                                title="Nowa pozycja z dostawy: jeśli to produkt, który już masz, tylko inaczej opisany, dołącz go"
-                                onClick={() => openMerge(i)}
+                                className="text-left text-primary hover:underline underline-offset-2"
+                                title="Karta produktu: ceny, dostawcy, zużycie, historia"
+                                onClick={() => openHistory(i)}
                               >
-                                nowa · to ten sam co…?
+                                {i.name}
                               </button>
-                            )}
-                          </div>
-                          {!!i.aliases?.length && (
-                            <div className="text-[11px] text-muted-foreground" title={i.aliases.join('\n')}>
-                              też jako: {i.aliases.slice(0, 2).join('; ')}
-                              {i.aliases.length > 2 && ` i ${i.aliases.length - 2} inne`}
-                            </div>
-                          )}
-                          <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-                            <span>
-                              przyjęto {qty(i.received)} {i.unit}
-                              {i.issued > 0 && `, wydano ${qty(i.issued)}`}
-                              {i.last_purchase_at && ` · ostatni zakup ${i.last_purchase_at}`}
-                            </span>
-                            {i.material ? (
-                              <Link href="/invoices/price-list/materialy" className="underline underline-offset-2 hover:text-foreground">
-                                · w ofertach: {i.material.name}
-                              </Link>
-                            ) : (
-                              data.costing && (
+                              {isNew(i) && (
                                 <button
                                   type="button"
-                                  className="underline underline-offset-2 hover:text-foreground"
-                                  onClick={() => run({ action: 'to_costing', item_id: i.id }, 'Dodane do materiałów kalkulacji ofert (na czerwono do sprawdzenia)')}
+                                  className="ml-2 rounded-full bg-sky-100 px-2 py-0.5 align-middle text-[11px] font-medium text-sky-800 hover:bg-sky-200 dark:bg-sky-950 dark:text-sky-200"
+                                  title="Nowa pozycja z dostawy: jeśli to produkt, który już masz, tylko inaczej opisany, dołącz go"
+                                  onClick={() => openMerge(i)}
                                 >
-                                  · dodaj do materiałów ofert
+                                  nowa · to ten sam co…?
                                 </button>
-                              )
+                              )}
+                            </div>
+                            {!!i.aliases?.length && (
+                              <div className="text-[11px] text-muted-foreground" title={i.aliases.join('\n')}>
+                                też jako: {i.aliases.slice(0, 2).join('; ')}
+                                {i.aliases.length > 2 && ` i ${i.aliases.length - 2} inne`}
+                              </div>
                             )}
-                          </div>
-                          <div className="mt-1 text-xs tabular-nums text-muted-foreground lg:hidden">
-                            <span className={cn('font-medium text-foreground', low && red)}>
-                              stan {qty(i.stock)} {i.unit}
-                            </span>
-                            {i.last_price != null && ` · ${money(i.last_price)} грн/${i.unit}`}
-                          </div>
+                            <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+                              <span>
+                                przyjęto {qty(i.received)} {i.unit}
+                                {i.issued > 0 && `, wydano ${qty(i.issued)}`}
+                                {i.last_purchase_at && ` · ostatni zakup ${i.last_purchase_at}`}
+                              </span>
+                              {i.material ? (
+                                <Link
+                                  href="/invoices/price-list/materialy"
+                                  className="underline underline-offset-2 hover:text-foreground"
+                                >
+                                  · w ofertach: {i.material.name}
+                                </Link>
+                              ) : (
+                                data.costing && (
+                                  <button
+                                    type="button"
+                                    className="underline underline-offset-2 hover:text-foreground"
+                                    onClick={() =>
+                                      run(
+                                        { action: 'to_costing', item_id: i.id },
+                                        'Dodane do materiałów kalkulacji ofert (na czerwono do sprawdzenia)',
+                                      )
+                                    }
+                                  >
+                                    · dodaj do materiałów ofert
+                                  </button>
+                                )
+                              )}
+                            </div>
+                            <div className="mt-1 text-xs tabular-nums text-muted-foreground lg:hidden">
+                              <span className={cn('font-medium text-foreground', low && red)}>
+                                stan {qty(i.stock)} {i.unit}
+                              </span>
+                              {i.last_price != null && ` · ${money(i.last_price)} грн/${i.unit}`}
+                            </div>
                           </div>
                         </div>
                         <span className={cn('hidden text-right font-medium tabular-nums lg:block', low && red)}>
                           {qty(i.stock)} {i.unit}
                         </span>
-                        <span className="hidden text-right tabular-nums lg:block">{i.last_price != null ? `${money(i.last_price)} грн` : '—'}</span>
-                        <span className="hidden text-right tabular-nums text-muted-foreground lg:block">{i.avg_price != null ? `${money(i.avg_price)} грн` : '—'}</span>
-                        <span className="hidden text-right tabular-nums text-muted-foreground lg:block">{money(Math.max(0, i.stock) * (i.last_price ?? 0))} грн</span>
+                        <span className="hidden text-right tabular-nums lg:block">
+                          {i.last_price != null ? `${money(i.last_price)} грн` : '—'}
+                        </span>
+                        <span className="hidden text-right tabular-nums text-muted-foreground lg:block">
+                          {i.avg_price != null ? `${money(i.avg_price)} грн` : '—'}
+                        </span>
+                        <span className="hidden text-right tabular-nums text-muted-foreground lg:block">
+                          {money(Math.max(0, i.stock) * (i.last_price ?? 0))} грн
+                        </span>
                         <div className="flex justify-end">
                           <Button
                             size="sm"
@@ -464,7 +587,14 @@ export default function WarehousePage() {
                             title="Wydanie na budowę / zlecenie"
                             onClick={() => {
                               setIssue(i)
-                              setIssueForm({ qty: '', target: '', date: today(), note: '', project_id: '', loss_reason: '' })
+                              setIssueForm({
+                                qty: '',
+                                target: '',
+                                date: today(),
+                                note: '',
+                                project_id: '',
+                                loss_reason: '',
+                              })
                             }}
                           >
                             <ArrowUpFromLine className="h-4 w-4" />
@@ -480,10 +610,20 @@ export default function WarehousePage() {
                           >
                             <ClipboardCheck className="h-4 w-4" />
                           </Button>
-                          <Button size="sm" variant="ghost" title="Ten sam produkt inaczej opisany: dołącz do innej pozycji" onClick={() => openMerge(i)}>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            title="Ten sam produkt inaczej opisany: dołącz do innej pozycji"
+                            onClick={() => openMerge(i)}
+                          >
                             <Link2 className="h-4 w-4" />
                           </Button>
-                          <Button size="sm" variant="ghost" title="Zmień nazwę, kategorię, stan minimalny" onClick={() => openEdit(i)}>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            title="Zmień nazwę, kategorię, stan minimalny"
+                            onClick={() => openEdit(i)}
+                          >
                             <Pencil className="h-4 w-4" />
                           </Button>
                         </div>
@@ -514,13 +654,17 @@ export default function WarehousePage() {
           <div className="grid gap-3">
             <div className="space-y-1.5">
               <Label>Nazwa</Label>
-              <Input value={editForm.name} onChange={e => setEditForm({ ...editForm, name: e.target.value })} />
+              <Input
+                aria-label="Nazwa"
+                value={editForm.name}
+                onChange={e => setEditForm({ ...editForm, name: e.target.value })}
+              />
             </div>
             <div className="space-y-1.5">
               <Label>Kategoria</Label>
               <div className="flex gap-2">
                 <Select value={editForm.category} onValueChange={v => setEditForm({ ...editForm, category: v })}>
-                  <SelectTrigger>
+                  <SelectTrigger aria-label="Kategoria">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -531,14 +675,26 @@ export default function WarehousePage() {
                     ))}
                   </SelectContent>
                 </Select>
-                <Button size="icon" variant="outline" title="Nowa kategoria" aria-label="Nowa kategoria" onClick={() => setAdding(true)}>
+                <Button
+                  size="icon"
+                  variant="outline"
+                  title="Nowa kategoria"
+                  aria-label="Nowa kategoria"
+                  onClick={() => setAdding(true)}
+                >
                   <Plus className="h-4 w-4" />
                 </Button>
               </div>
             </div>
             <div className="space-y-1.5">
               <Label>Stan minimalny ({edit?.unit})</Label>
-              <Input inputMode="decimal" placeholder="brak" value={editForm.min_qty} onChange={e => setEditForm({ ...editForm, min_qty: e.target.value })} />
+              <Input
+                aria-label={`Stan minimalny (${edit?.unit})`}
+                inputMode="decimal"
+                placeholder="brak"
+                value={editForm.min_qty}
+                onChange={e => setEditForm({ ...editForm, min_qty: e.target.value })}
+              />
             </div>
           </div>
           <DialogFooter>
@@ -550,7 +706,13 @@ export default function WarehousePage() {
               onClick={() =>
                 edit &&
                 run(
-                  { action: 'update', item_id: edit.id, name: editForm.name, category: editForm.category, min_qty: editForm.min_qty.trim() === '' ? null : editForm.min_qty.replace(',', '.') },
+                  {
+                    action: 'update',
+                    item_id: edit.id,
+                    name: editForm.name,
+                    category: editForm.category,
+                    min_qty: editForm.min_qty.trim() === '' ? null : editForm.min_qty.replace(',', '.'),
+                  },
                   'Zapisano',
                   () => {
                     setEdit(null)
@@ -576,8 +738,17 @@ export default function WarehousePage() {
           <div className="grid gap-3">
             <div className="space-y-1.5">
               <Label>{WL_T.kindLabel}</Label>
-              <Select value={issueForm.loss_reason || 'issue'} onValueChange={v => setIssueForm({ ...issueForm, loss_reason: v === 'issue' ? '' : v, project_id: v === 'issue' ? issueForm.project_id : '' })}>
-                <SelectTrigger>
+              <Select
+                value={issueForm.loss_reason || 'issue'}
+                onValueChange={v =>
+                  setIssueForm({
+                    ...issueForm,
+                    loss_reason: v === 'issue' ? '' : v,
+                    project_id: v === 'issue' ? issueForm.project_id : '',
+                  })
+                }
+              >
+                <SelectTrigger aria-label={WL_T.kindLabel}>
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -593,18 +764,32 @@ export default function WarehousePage() {
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
                 <Label>Ilość ({issue?.unit})</Label>
-                <Input inputMode="decimal" autoFocus value={issueForm.qty} onChange={e => setIssueForm({ ...issueForm, qty: e.target.value })} />
+                <Input
+                  aria-label={`Ilość (${issue?.unit})`}
+                  inputMode="decimal"
+                  autoFocus
+                  value={issueForm.qty}
+                  onChange={e => setIssueForm({ ...issueForm, qty: e.target.value })}
+                />
               </div>
               <div className="space-y-1.5">
                 <Label>Data</Label>
-                <Input type="date" value={issueForm.date} onChange={e => setIssueForm({ ...issueForm, date: e.target.value })} />
+                <Input
+                  aria-label="Data"
+                  type="date"
+                  value={issueForm.date}
+                  onChange={e => setIssueForm({ ...issueForm, date: e.target.value })}
+                />
               </div>
             </div>
             {data?.projects && projects.length > 0 && !issueForm.loss_reason && (
               <div className="space-y-1.5">
                 <Label>Budowa (projekt)</Label>
-                <Select value={issueForm.project_id || 'none'} onValueChange={v => setIssueForm({ ...issueForm, project_id: v === 'none' ? '' : v })}>
-                  <SelectTrigger>
+                <Select
+                  value={issueForm.project_id || 'none'}
+                  onValueChange={v => setIssueForm({ ...issueForm, project_id: v === 'none' ? '' : v })}
+                >
+                  <SelectTrigger aria-label="Budowa (projekt)">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -622,15 +807,42 @@ export default function WarehousePage() {
             )}
             <div className="space-y-1.5">
               <Label>
-                {issueForm.loss_reason === 'return_supplier' ? WL_T.targetLabel.return_supplier : issueForm.loss_reason ? WL_T.targetLabel.loss : issueForm.project_id ? 'Opis (opcjonalnie)' : 'Budowa / zlecenie'}
+                {issueForm.loss_reason === 'return_supplier'
+                  ? WL_T.targetLabel.return_supplier
+                  : issueForm.loss_reason
+                    ? WL_T.targetLabel.loss
+                    : issueForm.project_id
+                      ? 'Opis (opcjonalnie)'
+                      : 'Budowa / zlecenie'}
               </Label>
               <Input
-                placeholder={issueForm.loss_reason === 'return_supplier' ? WL_T.targetPh.return_supplier : issueForm.loss_reason ? WL_T.targetPh.loss : 'np. SOR Gdynia, WITA 77'}
-                value={issueForm.target} onChange={e => setIssueForm({ ...issueForm, target: e.target.value })} />
+                aria-label={
+                  issueForm.loss_reason === 'return_supplier'
+                    ? WL_T.targetLabel.return_supplier
+                    : issueForm.loss_reason
+                      ? WL_T.targetLabel.loss
+                      : issueForm.project_id
+                        ? 'Opis (opcjonalnie)'
+                        : 'Budowa / zlecenie'
+                }
+                placeholder={
+                  issueForm.loss_reason === 'return_supplier'
+                    ? WL_T.targetPh.return_supplier
+                    : issueForm.loss_reason
+                      ? WL_T.targetPh.loss
+                      : 'np. SOR Gdynia, WITA 77'
+                }
+                value={issueForm.target}
+                onChange={e => setIssueForm({ ...issueForm, target: e.target.value })}
+              />
             </div>
             <div className="space-y-1.5">
               <Label>Uwagi</Label>
-              <Input value={issueForm.note} onChange={e => setIssueForm({ ...issueForm, note: e.target.value })} />
+              <Input
+                aria-label="Uwagi"
+                value={issueForm.note}
+                onChange={e => setIssueForm({ ...issueForm, note: e.target.value })}
+              />
             </div>
           </div>
           <DialogFooter>
@@ -639,9 +851,17 @@ export default function WarehousePage() {
             </Button>
             <Button
               disabled={saving || !issueForm.qty}
-              onClick={() => issue && run({ action: 'issue', item_id: issue.id, ...issueForm }, issueForm.loss_reason ? WL_T.savedLoss : 'Wydanie zapisane', () => setIssue(null))}
+              onClick={() =>
+                issue &&
+                run(
+                  { action: 'issue', item_id: issue.id, ...issueForm },
+                  issueForm.loss_reason ? WL_T.savedLoss : 'Wydanie zapisane',
+                  () => setIssue(null),
+                )
+              }
             >
-              {saving && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />} {issueForm.loss_reason ? WL_T.saveLoss : 'Wydaj'}
+              {saving && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />}{' '}
+              {issueForm.loss_reason ? WL_T.saveLoss : 'Wydaj'}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -652,18 +872,30 @@ export default function WarehousePage() {
           <DialogHeader>
             <DialogTitle>Inwentaryzacja</DialogTitle>
             <DialogDescription>
-              {count?.name}. Stan w systemie: {qty(count?.stock ?? 0)} {count?.unit}. Wpisz, ile jest faktycznie, a system zapisze korektę o różnicę.
+              {count?.name}. Stan w systemie: {qty(count?.stock ?? 0)} {count?.unit}. Wpisz, ile jest faktycznie, a
+              system zapisze korektę o różnicę.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-1.5">
             <Label>Policzona ilość ({count?.unit})</Label>
-            <Input inputMode="decimal" autoFocus value={counted} onChange={e => setCounted(e.target.value)} />
+            <Input
+              aria-label={`Policzona ilość (${count?.unit})`}
+              inputMode="decimal"
+              autoFocus
+              value={counted}
+              onChange={e => setCounted(e.target.value)}
+            />
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setCount(null)}>
               Anuluj
             </Button>
-            <Button disabled={saving || counted === ''} onClick={() => count && run({ action: 'count', item_id: count.id, counted }, 'Stan ustawiony', () => setCount(null))}>
+            <Button
+              disabled={saving || counted === ''}
+              onClick={() =>
+                count && run({ action: 'count', item_id: count.id, counted }, 'Stan ustawiony', () => setCount(null))
+              }
+            >
               {saving && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />} Zapisz stan
             </Button>
           </DialogFooter>
@@ -686,83 +918,85 @@ export default function WarehousePage() {
             <p className="text-sm text-muted-foreground">Brak ruchów.</p>
           ) : (
             <>
-            <ProductCardView moves={moves} unit={history?.unit ?? ''} aliases={history?.aliases} />
-            <h4 className="pt-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Historia ruchów</h4>
-            <div className="divide-y text-sm">
-              {moves.map(m => (
-                <div key={m.id} className="flex items-start gap-3 py-2">
-                  {m.kind === 'in' ? (
-                    <ArrowDownToLine className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
-                  ) : m.kind === 'out' ? (
-                    <ArrowUpFromLine className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
-                  ) : (
-                    <PackagePlus className="mt-0.5 h-4 w-4 shrink-0 text-sky-600" />
-                  )}
-                  <div className="min-w-0 flex-1">
-                    <div className="font-medium tabular-nums">
-                      {m.kind === 'in' ? '+' : m.kind === 'out' ? '−' : m.qty >= 0 ? '+' : '−'}
-                      {qty(Math.abs(m.qty))} {history?.unit}
-                      <span className="ml-2 font-normal text-muted-foreground">
-                        {m.kind === 'in'
-                          ? 'przyjęcie z faktury'
-                          : m.kind === 'out'
-                            ? m.loss_reason
-                              ? (WL_T.short[m.loss_reason] ?? m.loss_reason)
-                              : m.auto
-                              ? 'wydanie na budowę (przypisanie faktury)'
-                              : 'wydanie ręczne'
-                            : m.stocktake_id
-                              ? 'remanent'
-                              : 'inwentaryzacja'}{' '}
-                        · {m.move_date}
-                      </span>
+              <ProductCardView moves={moves} unit={history?.unit ?? ''} aliases={history?.aliases} />
+              <h4 className="pt-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                Historia ruchów
+              </h4>
+              <div className="divide-y text-sm">
+                {moves.map(m => (
+                  <div key={m.id} className="flex items-start gap-3 py-2">
+                    {m.kind === 'in' ? (
+                      <ArrowDownToLine className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700 dark:text-emerald-400" />
+                    ) : m.kind === 'out' ? (
+                      <ArrowUpFromLine className="mt-0.5 h-4 w-4 shrink-0 text-amber-700 dark:text-amber-400" />
+                    ) : (
+                      <PackagePlus className="mt-0.5 h-4 w-4 shrink-0 text-sky-700 dark:text-sky-400" />
+                    )}
+                    <div className="min-w-0 flex-1">
+                      <div className="font-medium tabular-nums">
+                        {m.kind === 'in' ? '+' : m.kind === 'out' ? '−' : m.qty >= 0 ? '+' : '−'}
+                        {qty(Math.abs(m.qty))} {history?.unit}
+                        <span className="ml-2 font-normal text-muted-foreground">
+                          {m.kind === 'in'
+                            ? 'przyjęcie z faktury'
+                            : m.kind === 'out'
+                              ? m.loss_reason
+                                ? (WL_T.short[m.loss_reason] ?? m.loss_reason)
+                                : m.auto
+                                  ? 'wydanie na budowę (przypisanie faktury)'
+                                  : 'wydanie ręczne'
+                              : m.stocktake_id
+                                ? 'remanent'
+                                : 'inwentaryzacja'}{' '}
+                          · {m.move_date}
+                        </span>
+                      </div>
+                      <div className="text-xs text-muted-foreground">
+                        {(m.kind === 'in' || m.auto) && m.ksef_invoice_id ? (
+                          <Link href={`/ksef/${m.ksef_invoice_id}`} className="underline underline-offset-2">
+                            faktura {m.invoice_number ?? ''}
+                          </Link>
+                        ) : null}
+                        {m.seller_name ? ` · ${m.seller_name}` : ''}
+                        {m.unit_price != null ? ` · ${money(m.unit_price)} грн/${history?.unit}` : ''}
+                        {m.target ? ` · ${m.target}` : ''}
+                        {m.note ? ` · ${m.note}` : ''}
+                      </div>
+                      {m.kind === 'in' && (
+                        <label className="mt-1 flex items-center gap-2 text-xs text-muted-foreground">
+                          {WL_T.expiry}:
+                          <Input
+                            type="date"
+                            className="h-7 w-40 text-xs"
+                            defaultValue={m.expiry_date ?? ''}
+                            onBlur={e => {
+                              const v = e.target.value || null
+                              if (v === (m.expiry_date ?? null)) return
+                              void run({ action: 'expiry', move_id: m.id, expiry_date: v }, WL_T.expirySaved, () => {
+                                if (history) openHistory(history)
+                              })
+                            }}
+                          />
+                        </label>
+                      )}
                     </div>
-                    <div className="text-xs text-muted-foreground">
-                      {(m.kind === 'in' || m.auto) && m.ksef_invoice_id ? (
-                        <Link href={`/ksef/${m.ksef_invoice_id}`} className="underline underline-offset-2">
-                          faktura {m.invoice_number ?? ''}
-                        </Link>
-                      ) : null}
-                      {m.seller_name ? ` · ${m.seller_name}` : ''}
-                      {m.unit_price != null ? ` · ${money(m.unit_price)} грн/${history?.unit}` : ''}
-                      {m.target ? ` · ${m.target}` : ''}
-                      {m.note ? ` · ${m.note}` : ''}
-                    </div>
-                    {m.kind === 'in' && (
-                      <label className="mt-1 flex items-center gap-2 text-xs text-muted-foreground">
-                        {WL_T.expiry}:
-                        <Input
-                          type="date"
-                          className="h-7 w-40 text-xs"
-                          defaultValue={m.expiry_date ?? ''}
-                          onBlur={e => {
-                            const v = e.target.value || null
-                            if (v === (m.expiry_date ?? null)) return
-                            void run({ action: 'expiry', move_id: m.id, expiry_date: v }, WL_T.expirySaved, () => {
-                              if (history) openHistory(history)
-                            })
-                          }}
-                        />
-                      </label>
+                    {m.kind !== 'in' && !m.auto && !m.stocktake_id && (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        title="Cofnij ten ruch"
+                        onClick={() =>
+                          run({ action: 'undo', move_id: m.id }, 'Ruch cofnięty', () => {
+                            if (history) openHistory(history)
+                          })
+                        }
+                      >
+                        <Undo2 className="h-4 w-4" />
+                      </Button>
                     )}
                   </div>
-                  {m.kind !== 'in' && !m.auto && !m.stocktake_id && (
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      title="Cofnij ten ruch"
-                      onClick={() =>
-                        run({ action: 'undo', move_id: m.id }, 'Ruch cofnięty', () => {
-                          if (history) openHistory(history)
-                        })
-                      }
-                    >
-                      <Undo2 className="h-4 w-4" />
-                    </Button>
-                  )}
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
             </>
           )}
         </DialogContent>
@@ -773,16 +1007,25 @@ export default function WarehousePage() {
           <DialogHeader>
             <DialogTitle>Ten sam produkt, inaczej opisany</DialogTitle>
             <DialogDescription>
-              „{merge?.name}” ({merge?.unit}) dołączę do wybranej pozycji: przejdą do niej przyjęcia, wydania i ceny, a kolejne dostawy z tym opisem będą trafiać już
-              tam. Pokazuję pozycje w tej samej jednostce, najbardziej podobne na górze.
+              „{merge?.name}” ({merge?.unit}) dołączę do wybranej pozycji: przejdą do niej przyjęcia, wydania i ceny, a
+              kolejne dostawy z tym opisem będą trafiać już tam. Pokazuję pozycje w tej samej jednostce, najbardziej
+              podobne na górze.
             </DialogDescription>
           </DialogHeader>
           <div className="relative">
             <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-            <Input className="pl-9" autoFocus placeholder="Szukaj pozycji…" value={mergeQ} onChange={e => setMergeQ(e.target.value)} />
+            <Input
+              className="pl-9"
+              autoFocus
+              placeholder="Szukaj pozycji…"
+              value={mergeQ}
+              onChange={e => setMergeQ(e.target.value)}
+            />
           </div>
           <div className="max-h-[50vh] divide-y overflow-y-auto rounded-md border text-sm">
-            {mergeCandidates.length === 0 && <p className="p-3 text-muted-foreground">Brak pozycji w tej samej jednostce.</p>}
+            {mergeCandidates.length === 0 && (
+              <p className="p-3 text-muted-foreground">Brak pozycji w tej samej jednostce.</p>
+            )}
             {mergeCandidates.map(c => (
               <button
                 key={c.id}
@@ -791,7 +1034,11 @@ export default function WarehousePage() {
                 className="flex w-full items-start gap-2 px-3 py-2 text-left hover:bg-muted/60"
                 onClick={() =>
                   merge &&
-                  run({ action: 'merge', from_id: merge.id, to_id: c.id }, `Połączono z „${c.name}”. Nowe dostawy z tym opisem trafią tutaj.`, () => setMerge(null))
+                  run(
+                    { action: 'merge', from_id: merge.id, to_id: c.id },
+                    `Połączono z „${c.name}”. Nowe dostawy z tym opisem trafią tutaj.`,
+                    () => setMerge(null),
+                  )
                 }
               >
                 <span className="min-w-0 flex-1">

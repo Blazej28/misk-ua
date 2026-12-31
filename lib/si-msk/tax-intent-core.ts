@@ -1,6 +1,6 @@
 /**
  * Rozpoznawanie pytań o podatki i składki (ZUS, VAT, CIT, PIT, PPE…) oraz odpowiedź z danych.
- * Jeden mechanizm dla panelu (czat MiSKA) i WhatsAppa: „ZUS”, „Ile mam VAT?”, „Ile podatków mam do zapłaty?”,
+ * Jeden mechanizm dla panelu (czat MiSKa) i WhatsAppa: „ZUS”, „Ile mam VAT?”, „Ile podatków mam do zapłaty?”,
  * „Ile CIT w tym miesiącu?”, „Ile ZUS we wszystkich moich firmach?”, „Ile VAT w firmie X?”.
  *
  * Bez zależności serwerowych (testowalne). Słowa i teksty kraju są w lib/si-msk/tax-locale.ts –
@@ -10,7 +10,7 @@
  * piszemy to wprost i podpowiadamy, jak przekazać pytanie księgowej – nigdy nie liczymy „na oko”.
  */
 
-// ==================== NORMALIZACJA ====================
+// Normalizacja
 
 /** Małe litery, bez znaków diakrytycznych (ą→a, č→c, й→и), ł→l, interpunkcja → spacja. Działa też dla cyrylicy. */
 export function normalizeTaxText(s: string): string {
@@ -33,7 +33,7 @@ export function words(...alts: string[]): RegExp {
   return new RegExp(`(?<![\\p{L}\\p{N}])(?:${src})(?![\\p{L}\\p{N}])`, 'u')
 }
 
-// ==================== SŁOWNIK KRAJU ====================
+// Słownik kraju
 
 export interface TaxKind {
   /** Klucz rodzaju, np. 'ZUS' */
@@ -88,7 +88,7 @@ export interface TaxLocale {
   general: RegExp
   /** Słowa pytania o kwotę / płatność („ile”, „do zapłaty”, „termin”) */
   ask: RegExp
-  /** Pytania, na które odpowiada MiSKA, a nie zestawienie (przepisy, „dlaczego”, faktury, przychody…) */
+  /** Pytania, na które odpowiada MiSKa, a nie zestawienie (przepisy, „dlaczego”, faktury, przychody…) */
   explain: RegExp
   /** „we wszystkich firmach” */
   allCompanies: RegExp
@@ -105,7 +105,7 @@ export interface TaxLocale {
   texts: TaxTexts
 }
 
-// ==================== ROZPOZNANIE ====================
+// Rozpoznanie
 
 export type TaxPeriod =
   | { mode: 'open' } // wszystko nieopłacone (domyślnie)
@@ -128,7 +128,7 @@ const MAX_SHORT_WORDS = 4
  * Czy wiadomość pyta o podatki / składki do zapłaty. `today` = RRRR-MM-DD (strefa kraju).
  * Pojedyncze słowo („ZUS”, „VAT?”) i krótkie hasło („ZUS listopad”) wystarczą; dłuższe zdanie musi pytać
  * o kwotę lub płatność („ile”, „do zapłaty”, „termin”). Pytania o przepisy, „dlaczego”, faktury czy przychody
- * zostają dla MiSKI.
+ * zostają dla MiSKi.
  */
 export function detectTaxIntent(text: string, locale: TaxLocale, today: string): TaxIntent | null {
   const n = normalizeTaxText(text)
@@ -140,7 +140,12 @@ export function detectTaxIntent(text: string, locale: TaxLocale, today: string):
   const count = n.split(' ').length
   if (count > MAX_SHORT_WORDS && !locale.ask.test(n)) return null
   const dbTypes = kinds.length ? [...new Set(kinds.flatMap(k => k.dbTypes))] : null
-  return { kinds: kinds.map(k => k.key), dbTypes, period: parsePeriod(n, locale, today), allCompanies: locale.allCompanies.test(n) }
+  return {
+    kinds: kinds.map(k => k.key),
+    dbTypes,
+    period: parsePeriod(n, locale, today),
+    allCompanies: locale.allCompanies.test(n),
+  }
 }
 
 function addMonths(month: string, d: number): string {
@@ -168,7 +173,7 @@ export function parsePeriod(n: string, locale: TaxLocale, today: string): TaxPer
   return { mode: 'open' }
 }
 
-// ==================== ODPOWIEDŹ ====================
+// Odpowiedź
 
 export interface TaxRow {
   company_id: string
@@ -200,7 +205,8 @@ export function rowMatches(r: TaxRow, intent: TaxIntent, locale: TaxLocale): boo
 const isApproved = (r: TaxRow) => !!r.sent_at || !!r.approved
 const left = (r: TaxRow) => Math.max(0, Number(r.amount || 0) - Number(r.paid_amount || 0))
 const isPaid = (r: TaxRow) => r.status === 'paid' || (Number(r.amount || 0) > 0 && left(r) === 0)
-const fmtDate = (d: string | null) => (d && /^\d{4}-\d{2}-\d{2}/.test(d) ? `${d.slice(8, 10)}.${d.slice(5, 7)}.${d.slice(0, 4)}` : '–')
+const fmtDate = (d: string | null) =>
+  d && /^\d{4}-\d{2}-\d{2}/.test(d) ? `${d.slice(8, 10)}.${d.slice(5, 7)}.${d.slice(0, 4)}` : '–'
 const fmtPeriod = (m: string) => (/^\d{4}-\d{2}/.test(m) ? `${m.slice(5, 7)}.${m.slice(0, 4)}` : m)
 
 function rowLine(r: TaxRow, locale: TaxLocale, today: string, showDraftAmounts: boolean): string {
@@ -258,7 +264,9 @@ export function buildTaxAnswer(input: TaxAnswerInput): TaxAnswer {
   let missing = false
   for (const c of companies) {
     const all = input.rows.filter(r => r.company_id === c.id && rowMatches(r, intent, locale))
-    const sorted = [...all].sort((a, b) => (a.due_date ?? '').localeCompare(b.due_date ?? '') || a.tax_type.localeCompare(b.tax_type))
+    const sorted = [...all].sort(
+      (a, b) => (a.due_date ?? '').localeCompare(b.due_date ?? '') || a.tax_type.localeCompare(b.tax_type),
+    )
     // Domyślnie: tylko to, co jeszcze do zapłaty (i rozliczenia w przygotowaniu)
     const shown = p.mode === 'open' ? sorted.filter(r => !isPaid(r)) : sorted
     const lines = shown.map(r => rowLine(r, locale, today, input.showDraftAmounts))
@@ -269,8 +277,12 @@ export function buildTaxAnswer(input: TaxAnswerInput): TaxAnswer {
       if (p.mode === 'open' && sorted.length) {
         // Wszystko zapłacone: pokazujemy ostatnie rozliczenie każdego rodzaju (z danych, nie z głowy)
         const last = new Map<string, TaxRow>()
-        for (const r of [...sorted].sort((a, b) => b.month.localeCompare(a.month))) if (!last.has(r.tax_type)) last.set(r.tax_type, r)
-        lines.push(`- ${t.nothingOpen}. ${t.lastSettled}:`, ...[...last.values()].slice(0, 4).map(r => '  ' + rowLine(r, locale, today, input.showDraftAmounts)))
+        for (const r of [...sorted].sort((a, b) => b.month.localeCompare(a.month)))
+          if (!last.has(r.tax_type)) last.set(r.tax_type, r)
+        lines.push(
+          `- ${t.nothingOpen}. ${t.lastSettled}:`,
+          ...[...last.values()].slice(0, 4).map(r => '  ' + rowLine(r, locale, today, input.showDraftAmounts)),
+        )
       } else {
         missing = true
         lines.push(`- ${t.noData}`)
@@ -278,14 +290,23 @@ export function buildTaxAnswer(input: TaxAnswerInput): TaxAnswer {
     } else if (shown.length > 1 || multi) {
       lines.push(`${t.total}: ${locale.money(sum)}`)
     }
-    blocks.push(multi ? `${channel === 'whatsapp' ? '*' : '**'}${c.name}${channel === 'whatsapp' ? '*' : '**'}\n${lines.join('\n')}` : `${c.name}:\n${lines.join('\n')}`)
+    blocks.push(
+      multi
+        ? `${channel === 'whatsapp' ? '*' : '**'}${c.name}${channel === 'whatsapp' ? '*' : '**'}\n${lines.join('\n')}`
+        : `${c.name}:\n${lines.join('\n')}`,
+    )
   }
 
   const out = [header, '', blocks.join('\n\n')]
-  if (multi) out.push('', `${t.totalAll(companies.length)}: ${locale.money(grand)}${anyWaiting ? ` (${t.withoutWaiting})` : ''}`)
+  if (multi)
+    out.push('', `${t.totalAll(companies.length)}: ${locale.money(grand)}${anyWaiting ? ` (${t.withoutWaiting})` : ''}`)
   if (missing) {
     out.push('', t.noDataNote(what))
-    out.push(channel === 'whatsapp' ? t.forwardWhatsApp(input.question.trim().slice(0, 300)) : t.forwardApp(`${input.appUrl}/messages`))
+    out.push(
+      channel === 'whatsapp'
+        ? t.forwardWhatsApp(input.question.trim().slice(0, 300))
+        : t.forwardApp(`${input.appUrl}/messages`),
+    )
   }
   return { text: out.join('\n').trim(), missing }
 }

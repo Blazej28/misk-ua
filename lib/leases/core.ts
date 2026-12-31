@@ -2,7 +2,9 @@
  * Leasingi (auta, maszyny, sprzęt): czyste funkcje (bez bazy) — odczyt faktury leasingowej z KSeF,
  * dopasowanie faktury do umowy/auta, postęp spłaty i wskazówki podatkowe (limit kosztów osobówek, VAT 50/100%).
  */
+import { APP_LOCALE } from '@/lib/country'
 import { daysBetween, findRegistrationInText } from '@/lib/vehicles/core'
+import { round2 } from '@/lib/utils'
 
 export const SUBJECT_KINDS = ['vehicle', 'machine', 'it', 'other'] as const
 export type SubjectKind = (typeof SUBJECT_KINDS)[number]
@@ -65,7 +67,6 @@ export const num = (v: number | string | null | undefined): number | null => {
   const x = typeof v === 'number' ? v : Number(v ?? NaN)
   return v === null || v === undefined || v === '' || !Number.isFinite(x) ? null : x
 }
-const r2 = (x: number) => Math.round(x * 100) / 100
 
 // ─── Faktura leasingowa ────────────────────────────────────────────────────────
 
@@ -130,9 +131,10 @@ export function parseLeaseInvoice(xml: string | null | undefined, fallbackText =
         : /opłat\w* leasingow|\brat[ay]\b|czynsz leasingow|okresowa opłata/.test(t)
           ? 'installment'
           : 'other'
-  const no = /\brata\s*(?:nr\.?\s*)?:?\s*(\d{1,3})\b/i.exec(text) ?? /opłata leasingowa\s*nr\.?\s*:?\s*(\d{1,3})\b/i.exec(text)
-  const capital = amount(/kapita[łl]\w*\s*:?\s*([\d\s]+[.,]?\d*)\s*(?:pln|zł)?/i.exec(text)?.[1])
-  const interest = amount(/odsetk\w*\s*:?\s*([\d\s]+[.,]?\d*)\s*(?:pln|zł)?/i.exec(text)?.[1])
+  const no =
+    /\brata\s*(?:nr\.?\s*)?:?\s*(\d{1,3})\b/i.exec(text) ?? /opłata leasingowa\s*nr\.?\s*:?\s*(\d{1,3})\b/i.exec(text)
+  const capital = amount(/kapita[łl]\w*\s*:?\s*([\d\s]+[.,]?\d*)\s*(?:грн|₴|uah|pln|zł)?/i.exec(text)?.[1])
+  const interest = amount(/odsetk\w*\s*:?\s*([\d\s]+[.,]?\d*)\s*(?:грн|₴|uah|pln|zł)?/i.exec(text)?.[1])
   return { text, kind, number: no ? Number(no[1]) : null, capital, interest }
 }
 
@@ -142,7 +144,10 @@ const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
 /** Czy numer umowy występuje w tekście (separatory dowolne, bez dopasowania wewnątrz dłuższego numeru). */
 export function contractInText(contract: string | null | undefined, text: string): boolean {
-  const chunks = (contract ?? '').toUpperCase().split(/[^A-Z0-9]+/).filter(Boolean)
+  const chunks = (contract ?? '')
+    .toUpperCase()
+    .split(/[^A-Z0-9]+/)
+    .filter(Boolean)
   if (chunks.join('').length < 4) return false
   const re = new RegExp(`(?<![A-Z0-9])${chunks.map(escape).join('[\\s/\\-._]*')}(?![A-Z0-9])`)
   return re.test(text.toUpperCase())
@@ -182,19 +187,28 @@ export function matchLeaseInvoice(
   const upper = inv.text.toUpperCase()
   const byVin = cars.filter(c => c.vin && c.vin.length === 17 && upper.includes(c.vin.toUpperCase()))
   const active = cars.filter(c => !c.archived_at)
-  const car = byVin.length === 1 ? byVin[0] : byVin.length === 0 ? (findRegistrationInText(inv.text, active) ?? findRegistrationInText(inv.text, cars)) : null
+  const car =
+    byVin.length === 1
+      ? byVin[0]
+      : byVin.length === 0
+        ? (findRegistrationInText(inv.text, active) ?? findRegistrationInText(inv.text, cars))
+        : null
   if (car) {
-    const own = leases.filter(l => l.vehicle_id === car.id && (!nip || !digits(l.lessor_nip) || digits(l.lessor_nip) === nip))
+    const own = leases.filter(
+      l => l.vehicle_id === car.id && (!nip || !digits(l.lessor_nip) || digits(l.lessor_nip) === nip),
+    )
     return { leaseId: own.length === 1 ? own[0].id : null, vehicleId: car.id, by: 'vehicle' }
   }
 
   if (nip) {
     const sameLessor = leases.filter(l => digits(l.lessor_nip) === nip)
-    const pick = sameLessor.length === 1 ? sameLessor : sameLessor.filter(l => inv.vehicle_id && l.vehicle_id === inv.vehicle_id)
+    const pick =
+      sameLessor.length === 1 ? sameLessor : sameLessor.filter(l => inv.vehicle_id && l.vehicle_id === inv.vehicle_id)
     if (pick.length === 1) return { leaseId: pick[0].id, vehicleId: pick[0].vehicle_id, by: 'nip' }
     // Kilka umów u jednego leasingodawcy: aktywna (bez wykupu), jeśli tylko jedna
     const active = sameLessor.filter(l => !l.bought_out_at)
-    if (!inv.vehicle_id && active.length === 1 && sameLessor.length > 1) return { leaseId: active[0].id, vehicleId: active[0].vehicle_id, by: 'nip' }
+    if (!inv.vehicle_id && active.length === 1 && sameLessor.length > 1)
+      return { leaseId: active[0].id, vehicleId: active[0].vehicle_id, by: 'nip' }
   }
   return { leaseId: null, vehicleId: null, by: null }
 }
@@ -268,21 +282,31 @@ export function leaseProgress(l: Lease, invoices: LeaseInvoiceRow[], today: stri
           ? 'ending'
           : 'active'
   const count = l.installments_count
-  const fromSchedule = l.start_date && count ? Math.max(0, Math.min(count, monthsBetween(l.start_date, today) + 1)) : null
-  const fromInvoices = invoices.reduce<number | null>((mx, i) => (i.parsed.kind === 'installment' && i.parsed.number !== null ? Math.max(mx ?? 0, i.parsed.number) : mx), null)
-  let currentInstallment = fromInvoices !== null && (fromSchedule === null || fromInvoices >= fromSchedule) ? fromInvoices : fromSchedule
+  const fromSchedule =
+    l.start_date && count ? Math.max(0, Math.min(count, monthsBetween(l.start_date, today) + 1)) : null
+  const fromInvoices = invoices.reduce<number | null>(
+    (mx, i) => (i.parsed.kind === 'installment' && i.parsed.number !== null ? Math.max(mx ?? 0, i.parsed.number) : mx),
+    null,
+  )
+  let currentInstallment =
+    fromInvoices !== null && (fromSchedule === null || fromInvoices >= fromSchedule) ? fromInvoices : fromSchedule
   if (status === 'bought_out' && count) currentInstallment = count
   if (currentInstallment !== null && count) currentInstallment = Math.min(currentInstallment, count)
   const installmentsLeft = count && currentInstallment !== null ? Math.max(0, count - currentInstallment) : null
   const rate = num(l.installment_net)
   const buyout = num(l.buyout_net) ?? 0
-  const remainingNet = status === 'bought_out' ? 0 : installmentsLeft !== null && rate !== null ? r2(installmentsLeft * rate + buyout) : null
-  const totalNet = count && rate !== null ? r2((num(l.initial_payment_net) ?? 0) + count * rate + buyout) : null
+  const remainingNet =
+    status === 'bought_out'
+      ? 0
+      : installmentsLeft !== null && rate !== null
+        ? round2(installmentsLeft * rate + buyout)
+        : null
+  const totalNet = count && rate !== null ? round2((num(l.initial_payment_net) ?? 0) + count * rate + buyout) : null
   const invoiced = { count: 0, net: 0, unpaid: 0 }
   for (const i of invoices) {
     const n = num(i.net_amount) ?? 0
     invoiced.count++
-    invoiced.net = r2(invoiced.net + n)
+    invoiced.net = round2(invoiced.net + n)
     if (i.payment_status !== 'paid' && n > 0) invoiced.unpaid++
   }
   return { status, endDate, daysToEnd, currentInstallment, installmentsLeft, remainingNet, totalNet, invoiced }
@@ -292,13 +316,20 @@ export function leaseProgress(l: Lease, invoices: LeaseInvoiceRow[], today: stri
 
 /**
  * Limit wartości osobówki do kosztów (PIT/CIT, art. 23 ust. 1 pkt 47a / art. 16 ust. 1 pkt 49a):
- *   elektryczny/wodorowy 225 000 zł; umowy zawarte przed 2026 r. — 150 000 zł;
- *   od 2026 r.: emisja < 50 g CO₂/km — 150 000 zł, pozostałe — 100 000 zł. Ciężarowe (N1, VAT-1) — bez limitu.
+ *   elektryczny/wodorowy 225 000 zł; opłaty do końca 2025 r. — 150 000 zł;
+ *   od 2026 r.: emisja < 50 g CO₂/km — 150 000 zł, pozostałe — 100 000 zł, także przy umowach operacyjnych zawartych
+ *   wcześniej (odpowiedź MF na interpelację 12100 z 17.09.2025, WSA w Poznaniu z 22.04.2026). Stary limit zostaje
+ *   tylko autom wpisanym do ewidencji środków trwałych do końca 2025 r. (leasing finansowy; art. 30 ustawy z 2.12.2021).
+ *   Ciężarowe (N1, VAT-1) — bez limitu.
  */
-export function leaseCostLimit(l: Pick<Lease, 'subject_kind' | 'car_category' | 'emission' | 'start_date'>): number | null {
+export function leaseCostLimit(
+  l: Pick<Lease, 'subject_kind' | 'car_category' | 'emission' | 'start_date'> & { lease_type?: LeaseType | null },
+  year: string,
+): number | null {
   if (l.subject_kind !== 'vehicle' || l.car_category === 'truck') return null
   if (l.emission === 'electric') return 225_000
-  if (l.start_date && l.start_date < '2026-01-01') return 150_000
+  if (year < '2026') return 150_000
+  if (l.lease_type === 'financial' && l.start_date && l.start_date < '2026-01-01') return 150_000
   return l.emission === 'low' ? 150_000 : 100_000
 }
 
@@ -310,25 +341,36 @@ export interface LeaseTax {
   hints: string[]
 }
 
-const zl = (n: number) => `${n.toLocaleString('pl-PL', { maximumFractionDigits: 0 })} грн`
-const pct = (r: number) => `${(Math.round(r * 1000) / 10).toLocaleString('pl-PL')}%`
+const zl = (n: number) => `${n.toLocaleString('uk-UA', { maximumFractionDigits: 0 })} грн`
+const pct = (r: number) => `${(Math.round(r * 1000) / 10).toLocaleString(APP_LOCALE)}%`
+
+/**
+ * Wartość auta do porównania z limitem: netto i VAT, którego firma nie odlicza (art. 23 ust. 5a PIT, art. 16 ust. 5a CIT).
+ * Przy odliczeniu 50% auto za 150 000 zł netto ma wartość 167 250 zł.
+ */
+export function leaseCarValue(l: Pick<Lease, 'subject_value_net' | 'vat_deduction'>, vatPayer = true): number | null {
+  const net = num(l.subject_value_net)
+  if (!net || net <= 0) return net
+  const share = !vatPayer ? 0 : String(l.vat_deduction) === '50' ? 0.5 : 1
+  return round2(net * (1 + 0.2 * (1 - share)))
+}
 
 export function leaseTax(l: Lease, invoices: LeaseInvoiceRow[], year: string): LeaseTax {
-  const limit = leaseCostLimit(l)
-  const value = num(l.subject_value_net)
+  const limit = leaseCostLimit(l, year)
+  const value = leaseCarValue(l)
   const ratio = limit === null ? 1 : value && value > 0 ? Math.min(1, limit / value) : null
   const y = { capital: 0, interest: 0, other: 0, deductible: null as number | null, withSplit: 0 }
   for (const i of invoices) {
     if (!(i.issue_date ?? '').startsWith(year)) continue
     const net = num(i.net_amount) ?? 0
     if (i.parsed.kind === 'installment' && i.parsed.capital !== null) {
-      y.capital = r2(y.capital + i.parsed.capital)
-      y.interest = r2(y.interest + (i.parsed.interest ?? r2(net - i.parsed.capital)))
+      y.capital = round2(y.capital + i.parsed.capital)
+      y.interest = round2(y.interest + (i.parsed.interest ?? round2(net - i.parsed.capital)))
       y.withSplit++
-    } else if (i.parsed.kind === 'installment' || i.parsed.kind === 'initial') y.capital = r2(y.capital + net)
-    else if (i.parsed.kind !== 'buyout') y.other = r2(y.other + net)
+    } else if (i.parsed.kind === 'installment' || i.parsed.kind === 'initial') y.capital = round2(y.capital + net)
+    else if (i.parsed.kind !== 'buyout') y.other = round2(y.other + net)
   }
-  if (l.lease_type === 'operating' && ratio !== null) y.deductible = r2(y.capital * ratio + y.interest + y.other)
+  if (l.lease_type === 'operating' && ratio !== null) y.deductible = round2(y.capital * ratio + y.interest + y.other)
 
   const hints: string[] = []
   const vehicle = l.subject_kind === 'vehicle'
@@ -339,13 +381,30 @@ export function leaseTax(l: Lease, invoices: LeaseInvoiceRow[], year: string): L
         : 'Przedmiot inny niż samochód osobowy: bez limitu wartości.',
     )
   } else if (l.car_category === 'truck') {
-    hints.push('Auto ciężarowe / N1 z homologacją (VAT-1): bez limitu kosztów, VAT od rat zwykle w 100%, wydatki eksploatacyjne w 100%.')
+    hints.push(
+      'Auto ciężarowe / N1 z homologacją (VAT-1): bez limitu kosztów, VAT od rat zwykle w 100%, wydatki eksploatacyjne w 100%.',
+    )
   } else if (limit !== null) {
     if (value && ratio !== null && ratio < 1)
-      hints.push(`Limit dla tego auta: ${zl(limit)}. Wartość auta ${zl(value)}, więc w koszty idzie ${pct(ratio)} ${l.lease_type === 'operating' ? 'części kapitałowej rat i opłaty wstępnej' : 'odpisów amortyzacyjnych'}. ${l.lease_type === 'operating' ? 'Odsetki są kosztem w całości.' : ''}`.trim())
-    else if (value) hints.push(`Limit dla tego auta: ${zl(limit)}. Wartość auta ${zl(value)} mieści się w limicie, więc ${l.lease_type === 'operating' ? 'raty' : 'amortyzacja'} w całości w kosztach.`)
-    else hints.push(`Limit dla tego auta: ${zl(limit)}. Wpisz wartość auta netto z umowy, a policzę, jaka część rat idzie w koszty.`)
-    if (l.start_date && l.start_date < '2026-01-01' && l.emission !== 'electric') hints.push('Umowa zawarta przed 2026 r.: zostaje limit 150 000 zł do końca umowy.')
+      hints.push(
+        `Limit dla tego auta: ${zl(limit)}. Wartość auta ${zl(value)}, więc w koszty idzie ${pct(ratio)} ${l.lease_type === 'operating' ? 'części kapitałowej rat i opłaty wstępnej' : 'odpisów amortyzacyjnych'}. ${l.lease_type === 'operating' ? 'Odsetki są kosztem w całości.' : ''}`.trim(),
+      )
+    else if (value)
+      hints.push(
+        `Limit dla tego auta: ${zl(limit)}. Wartość auta ${zl(value)} mieści się w limicie, więc ${l.lease_type === 'operating' ? 'raty' : 'amortyzacja'} w całości w kosztach.`,
+      )
+    else
+      hints.push(
+        `Limit dla tego auta: ${zl(limit)}. Wpisz wartość auta netto z umowy, a policzę, jaka część rat idzie w koszty.`,
+      )
+    if (l.start_date && l.start_date < '2026-01-01' && l.emission !== 'electric' && year >= '2026')
+      hints.push(
+        l.lease_type === 'financial'
+          ? 'Auto w ewidencji środków trwałych od przed 2026 r.: zostaje limit 150 000 грн.'
+          : l.emission === 'low'
+            ? 'Emisja poniżej 50 g CO₂/km: limit 150 000 грн także od 2026 r.'
+            : 'Umowa sprzed 2026 r.: dla opłat od 1.01.2026 też obowiązuje limit 100 000 грн (stanowisko Ministerstwa Finansów).',
+      )
     hints.push('Ubezpieczenie AC też idzie w koszty w tej samej proporcji (limit / wartość auta).')
   }
   if (vehicle && l.car_category !== 'truck') {
@@ -356,9 +415,15 @@ export function leaseTax(l: Lease, invoices: LeaseInvoiceRow[], year: string): L
     )
   }
   if (l.lease_type === 'financial') {
-    hints.push(`Leasing finansowy: ${vehicle ? 'auto' : 'przedmiot'} jest Twoim środkiem trwałym (amortyzacja), VAT od całej wartości jest na pierwszej fakturze, w kosztach z rat są tylko odsetki.`)
+    hints.push(
+      `Leasing finansowy: ${vehicle ? 'auto' : 'przedmiot'} jest Twoim środkiem trwałym (amortyzacja), VAT od całej wartości jest na pierwszej fakturze, w kosztach z rat są tylko odsetki.`,
+    )
   } else {
-    hints.push(vehicle ? 'Wykup po leasingu operacyjnym: na firmę — auto do środków trwałych, amortyzacja od ceny wykupu. Wykup na siebie i sprzedaż przed upływem 6 lat od wykupu to w JDG przychód z działalności.' : 'Wykup po leasingu operacyjnym: przedmiot do środków trwałych (amortyzacja od ceny wykupu), a do 10 000 zł netto można go od razu wrzucić w koszty.')
+    hints.push(
+      vehicle
+        ? 'Wykup po leasingu operacyjnym: na firmę — auto do środków trwałych, amortyzacja od ceny wykupu. Wykup na siebie i sprzedaż przed upływem 6 lat od wykupu to w JDG przychód z działalności.'
+        : 'Wykup po leasingu operacyjnym: przedmiot do środków trwałych (amortyzacja od ceny wykupu), a do 10 000 грн netto można go od razu wrzucić w koszty.',
+    )
   }
   hints.push('To wskazówki do rozmowy z księgową, nie zastępują jej decyzji.')
   return { limit, ratio, year: y, hints }

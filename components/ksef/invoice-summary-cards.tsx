@@ -1,5 +1,6 @@
 'use client'
 
+import { APP_LOCALE } from '@/lib/country'
 import { DollarSign, TrendingUp } from 'lucide-react'
 import { Card, CardContent } from '@/components/ui/card'
 
@@ -10,12 +11,7 @@ interface InvoiceSummaryCardsProps {
   totalVat: number
 }
 
-export function InvoiceSummaryCards({
-  totalCount,
-  totalSales,
-  totalPurchases,
-  totalVat,
-}: InvoiceSummaryCardsProps) {
+export function InvoiceSummaryCards({ totalCount, totalSales, totalPurchases, totalVat }: InvoiceSummaryCardsProps) {
   return (
     <div className="grid grid-cols-1 gap-4 md:grid-cols-4">
       <Card>
@@ -36,14 +32,14 @@ export function InvoiceSummaryCards({
             <div>
               <p className="text-sm text-muted-foreground">Sprzedaż</p>
               <p className="text-2xl font-bold">
-                {Number(totalSales ?? 0).toLocaleString('pl-PL', {
+                {Number(totalSales ?? 0).toLocaleString(APP_LOCALE, {
                   minimumFractionDigits: 2,
                   maximumFractionDigits: 2,
-                })}
-                {' '}zł
+                })}{' '}
+                zł
               </p>
             </div>
-            <TrendingUp className="h-8 w-8 text-green-500" />
+            <TrendingUp className="h-8 w-8 text-green-700 dark:text-green-400" />
           </div>
         </CardContent>
       </Card>
@@ -54,11 +50,11 @@ export function InvoiceSummaryCards({
             <div>
               <p className="text-sm text-muted-foreground">Zakupy</p>
               <p className="text-2xl font-bold">
-                {Number(totalPurchases ?? 0).toLocaleString('pl-PL', {
+                {Number(totalPurchases ?? 0).toLocaleString(APP_LOCALE, {
                   minimumFractionDigits: 2,
                   maximumFractionDigits: 2,
-                })}
-                {' '}zł
+                })}{' '}
+                zł
               </p>
             </div>
             <TrendingUp className="h-8 w-8 text-blue-500" />
@@ -72,14 +68,14 @@ export function InvoiceSummaryCards({
             <div>
               <p className="text-sm text-muted-foreground">VAT razem</p>
               <p className="text-2xl font-bold">
-                {Number(totalVat ?? 0).toLocaleString('pl-PL', {
+                {Number(totalVat ?? 0).toLocaleString(APP_LOCALE, {
                   minimumFractionDigits: 2,
                   maximumFractionDigits: 2,
-                })}
-                {' '}zł
+                })}{' '}
+                zł
               </p>
             </div>
-            <DollarSign className="h-8 w-8 text-amber-500" />
+            <DollarSign className="h-8 w-8 text-amber-700 dark:text-amber-400" />
           </div>
         </CardContent>
       </Card>

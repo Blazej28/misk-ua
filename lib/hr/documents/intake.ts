@@ -6,6 +6,7 @@ import { extraFields } from './server'
 import { proposalOf, sanitizeReading } from './privacy'
 import { pickWorker, nameFromCaption } from './intake-core'
 import { DT } from './docs-texts'
+import { allRows } from '@/lib/supabase/fetch-all'
 
 /**
  * Dokument pracownika przysłany WhatsAppem (badania, szkolenie BHP, uprawnienia, certyfikat):
@@ -40,19 +41,37 @@ export async function intakeWorkerDocument(opts: {
   const supabase = createServiceRoleClient()
   const [reading, { data: workers }] = await Promise.all([
     readHrDocument({ bytes: opts.bytes, mime: opts.mime, company: opts.companyName, companyId: opts.companyId }),
-    supabase.from('attendance_workers').select('id, first_name, last_name').eq('company_id', opts.companyId).is('archived_at', null).limit(5000),
+    allRows(
+      supabase
+        .from('attendance_workers')
+        .select('id, first_name, last_name')
+        .eq('company_id', opts.companyId)
+        .is('archived_at', null),
+    ),
   ])
   const hit = pickWorker(opts.caption, reading, workers ?? [])
-  if (!hit) return { ok: false, reason: 'no_worker', name: nameFromCaption(opts.caption, DT.wa.hint) ?? ([reading.first_name, reading.last_name].filter(Boolean).join(' ') || null) }
+  if (!hit)
+    return {
+      ok: false,
+      reason: 'no_worker',
+      name:
+        nameFromCaption(opts.caption, DT.wa.hint) ??
+        ([reading.first_name, reading.last_name].filter(Boolean).join(' ') || null),
+    }
   const w = hit.worker
   const path = `hr/${opts.companyId}/${w.id}/${crypto.randomUUID().slice(0, 8)}/${safeName(opts.fileName)}`
-  const { error: upErr } = await supabase.storage.from(BUCKET).upload(path, opts.bytes, { contentType: opts.mime, upsert: false })
+  const { error: upErr } = await supabase.storage
+    .from(BUCKET)
+    .upload(path, opts.bytes, { contentType: opts.mime, upsert: false })
   if (upErr) {
     console.error('[hr-intake] upload:', upErr.message)
     return { ok: false, reason: 'failed' }
   }
   const kind = reading.ok ? reading.doc_kind : 'other'
-  const clean = sanitizeReading(kind, { summary: reading.ok ? reading.summary : null, actions: reading.ok ? reading.actions : [] })
+  const clean = sanitizeReading(kind, {
+    summary: reading.ok ? reading.summary : null,
+    actions: reading.ok ? reading.actions : [],
+  })
   const pending = isExtraKind(kind) || kind === 'other'
   const { data, error } = await supabase
     .from('attendance_worker_documents')
@@ -79,5 +98,12 @@ export async function intakeWorkerDocument(opts: {
     await supabase.storage.from(BUCKET).remove([path])
     return { ok: false, reason: 'failed' }
   }
-  return { ok: true, documentId: data.id as string, workerName: `${w.first_name} ${w.last_name}`, kind, validUntil: (data.valid_until as string | null) ?? null, pending }
+  return {
+    ok: true,
+    documentId: data.id as string,
+    workerName: `${w.first_name} ${w.last_name}`,
+    kind,
+    validUntil: (data.valid_until as string | null) ?? null,
+    pending,
+  }
 }

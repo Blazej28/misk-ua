@@ -18,17 +18,25 @@ export function MoneyChart({ months }: { months: MonthPoint[] }) {
   return (
     <div className="flex h-full flex-col">
       <div className="flex h-7 shrink-0 items-center justify-between gap-3">
-        <div className="flex items-center gap-4 text-xs text-white/70">
+        <div className="flex min-w-0 items-center gap-2 text-[11px] text-white/70 sm:gap-4 sm:text-xs">
           {legend.map(l => (
             <span key={l.k} className="inline-flex items-center gap-1.5">
-              <span className={l.line ? 'h-0.5 w-4 rounded' : 'h-2.5 w-2.5 rounded-sm'} style={{ background: l.color }} />
+              <span
+                className={l.line ? 'h-0.5 w-4 rounded' : 'h-2.5 w-2.5 rounded-sm'}
+                style={{ background: l.color }}
+              />
               {l.label}
             </span>
           ))}
         </div>
-        <div className="flex rounded-full border border-white/10 p-0.5 text-[11px]">
+        <div className="flex shrink-0 rounded-full border border-white/10 p-0.5 text-[11px]">
           {[false, true].map(v => (
-            <button key={String(v)} type="button" onClick={() => setTable(v)} className={`h-6 w-16 rounded-full ${table === v ? 'bg-white/15 text-white' : 'text-white/50 hover:text-white/80'}`}>
+            <button
+              key={String(v)}
+              type="button"
+              onClick={() => setTable(v)}
+              className={`h-6 w-14 rounded-full sm:w-16 ${table === v ? 'bg-white/15 text-white' : 'text-white/50 hover:text-white/80'}`}
+            >
               {v ? INV_T.tableView : INV_T.chartView}
             </button>
           ))}
@@ -60,10 +68,27 @@ export function MoneyChart({ months }: { months: MonthPoint[] }) {
           </div>
         ) : (
           <ResponsiveContainer width="100%" height="100%">
-            <ComposedChart data={data} margin={{ top: 8, right: 4, bottom: 0, left: 0 }} barGap={2} barCategoryGap="22%">
+            <ComposedChart
+              data={data}
+              margin={{ top: 8, right: 4, bottom: 0, left: 0 }}
+              barGap={2}
+              barCategoryGap="22%"
+            >
               <CartesianGrid stroke="rgba(255,255,255,0.06)" vertical={false} />
-              <XAxis dataKey="label" tick={{ fill: 'rgba(255,255,255,0.5)', fontSize: 11 }} axisLine={false} tickLine={false} interval={0} />
-              <YAxis tick={{ fill: 'rgba(255,255,255,0.4)', fontSize: 11 }} axisLine={false} tickLine={false} width={48} tickFormatter={v => compact(Number(v))} />
+              <XAxis
+                dataKey="label"
+                tick={{ fill: 'rgba(255,255,255,0.5)', fontSize: 11 }}
+                axisLine={false}
+                tickLine={false}
+                interval={0}
+              />
+              <YAxis
+                tick={{ fill: 'rgba(255,255,255,0.4)', fontSize: 11 }}
+                axisLine={false}
+                tickLine={false}
+                width={48}
+                tickFormatter={v => compact(Number(v))}
+              />
               <Tooltip
                 cursor={{ fill: 'rgba(255,255,255,0.05)' }}
                 content={({ active, payload, label }) =>
@@ -88,7 +113,13 @@ export function MoneyChart({ months }: { months: MonthPoint[] }) {
               />
               <Bar dataKey="revenue" fill={C.revenue} radius={[4, 4, 0, 0]} isAnimationActive={false} />
               <Bar dataKey="costs" fill={C.costs} radius={[4, 4, 0, 0]} isAnimationActive={false} />
-              <Line dataKey="result" stroke={C.result} strokeWidth={2} dot={{ r: 4, fill: C.result, stroke: '#0b0b1a', strokeWidth: 2 }} isAnimationActive={false} />
+              <Line
+                dataKey="result"
+                stroke={C.result}
+                strokeWidth={2}
+                dot={{ r: 4, fill: C.result, stroke: '#0b0b1a', strokeWidth: 2 }}
+                isAnimationActive={false}
+              />
             </ComposedChart>
           </ResponsiveContainer>
         )}

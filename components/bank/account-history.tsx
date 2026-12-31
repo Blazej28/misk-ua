@@ -1,6 +1,7 @@
 'use client'
 
 import { HOME_CURRENCY } from '@/lib/invoicing/home-currency'
+
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { FileText, Layers, Link2, Loader2, Paperclip, Receipt, X } from 'lucide-react'
@@ -10,10 +11,19 @@ import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { api } from '@/components/invoicing/api'
+import { api } from '@/lib/http/client'
 import { DOCUMENT_TYPE_LABELS } from '@/lib/types'
 import { money } from '@/components/bank/accounts-shared'
-import { chronological, groupIndex, isTransfer, needsDocument as open, payHref, type Cand, type Doc, type HistoryTx } from '@/lib/bank/history-groups'
+import {
+  chronological,
+  groupIndex,
+  isTransfer,
+  needsDocument as open,
+  payHref,
+  type Cand,
+  type Doc,
+  type HistoryTx,
+} from '@/lib/bank/history-groups'
 import { CATEGORY_ORDER, txCategory, type TxCategory } from '@/lib/bank/tx-category'
 import { CATEGORY_UI, CategoryIcon } from '@/components/bank/tx-category-ui'
 import { TxNoteChip, TxNotesDialog } from '@/components/bank/tx-notes'
@@ -34,8 +44,19 @@ import { useCommentCounts } from '@/components/comments/comment-count'
 type TxFilter = 'all' | 'in' | 'out'
 const docType = (t: string | null) => (t && (DOCUMENT_TYPE_LABELS as Record<string, string>)[t]) || 'Dokument'
 
-export function AccountHistory({ companyId, accountId, onChanged, openTx }: { companyId: string; accountId: string; onChanged?: () => void; openTx?: string | null }) {
+export function AccountHistory({
+  companyId,
+  accountId,
+  onChanged,
+  openTx,
+}: {
+  companyId: string
+  accountId: string
+  onChanged?: () => void
+  openTx?: string | null
+}) {
   const [txs, setTxs] = useState<HistoryTx[] | null>(null)
+  const [total, setTotal] = useState(0)
   const [filter, setFilter] = useState<TxFilter>('all')
   const [cat, setCat] = useState<TxCategory | null>(null)
   const [notesFor, setNotesFor] = useState<HistoryTx | null>(null)
@@ -44,7 +65,10 @@ export function AccountHistory({ companyId, accountId, onChanged, openTx }: { co
 
   const load = useCallback(async () => {
     try {
-      const r = await api<{ transactions: HistoryTx[] }>(`/api/invoicing/bank/transactions?company_id=${companyId}&status=all&bank_account_id=${encodeURIComponent(accountId)}`)
+      const r = await api<{ transactions: HistoryTx[]; total?: number }>(
+        `/api/invoicing/bank/transactions?company_id=${companyId}&status=all&bank_account_id=${encodeURIComponent(accountId)}`,
+      )
+      setTotal(r.total ?? r.transactions.length)
       setTxs(r.transactions.map(t => ({ ...t, amount: Number(t.amount), matched_amount: Number(t.matched_amount) })))
     } catch {
       setTxs([])
@@ -69,7 +93,10 @@ export function AccountHistory({ companyId, accountId, onChanged, openTx }: { co
   }, [openTx, txs])
 
   const catOf = useCallback((t: HistoryTx) => txCategory(t, notes[t.id]?.last?.tag), [notes])
-  const byDir = useMemo(() => (txs ?? []).filter(t => filter === 'all' || (filter === 'in' ? t.amount > 0 : t.amount < 0)), [txs, filter])
+  const byDir = useMemo(
+    () => (txs ?? []).filter(t => filter === 'all' || (filter === 'in' ? t.amount > 0 : t.amount < 0)),
+    [txs, filter],
+  )
   const cats = useMemo(() => {
     const m = new Map<TxCategory, { n: number; sum: number }>()
     for (const t of byDir) {
@@ -114,7 +141,10 @@ export function AccountHistory({ companyId, accountId, onChanged, openTx }: { co
     }
     const n = g.txs.length - g.txs.findIndex(x => x.id === t.id)
     return (
-      <span className="inline-flex items-center gap-1 text-xs text-muted-foreground" title={`${g.txs.length} płatności za jedną fakturę · razem ${money(g.sum, t.currency)}`}>
+      <span
+        className="inline-flex items-center gap-1 text-xs text-muted-foreground"
+        title={`${g.txs.length} płatności za jedną fakturę · razem ${money(g.sum, t.currency)}`}
+      >
         <Layers className="h-3 w-3" /> {`płatność ${n} z ${g.txs.length}`}
       </span>
     )
@@ -126,7 +156,9 @@ export function AccountHistory({ companyId, accountId, onChanged, openTx }: { co
       <div className="min-w-0 flex-1 space-y-1">
         <div className="flex flex-wrap items-center gap-2">
           <span className="tabular-nums text-muted-foreground">{t.booking_date}</span>
-          <span className="truncate font-medium">{t.counterparty_name || (t.title ?? '').split(/\s+/).slice(0, 3).join(' ') || '—'}</span>
+          <span className="truncate font-medium">
+            {t.counterparty_name || (t.title ?? '').split(/\s+/).slice(0, 3).join(' ') || '—'}
+          </span>
           {isTransfer(t) && <Badge variant="secondary">przelew własny</Badge>}
           {t.status === 'ignored' && <Badge variant="outline">pominięta</Badge>}
         </div>
@@ -137,26 +169,52 @@ export function AccountHistory({ companyId, accountId, onChanged, openTx }: { co
               const href = payHref(p)
               const label = `${p.number || 'faktura'}${(t.payments?.length ?? 0) > 1 ? ` · ${money(p.amount, t.currency)}` : ''}`
               return href ? (
-                <Link key={i} href={href} target="_blank" className="inline-flex items-center gap-1 rounded-full border border-emerald-600/30 bg-emerald-50 px-2 py-0.5 text-xs text-emerald-800 hover:bg-emerald-100 dark:bg-emerald-950/40 dark:text-emerald-300" title="Otwórz fakturę w nowej karcie">
+                <Link
+                  key={i}
+                  href={href}
+                  target="_blank"
+                  className="inline-flex items-center gap-1 rounded-full border border-emerald-600/30 bg-emerald-50 px-2 py-0.5 text-xs text-emerald-800 hover:bg-emerald-100 dark:bg-emerald-950/40 dark:text-emerald-300"
+                  title="Otwórz fakturę w nowej karcie"
+                >
                   <FileText className="h-3 w-3" /> {label}
                 </Link>
               ) : (
-                <span key={i} className="text-xs text-emerald-700">{label}</span>
+                <span key={i} className="text-xs text-emerald-700">
+                  {label}
+                </span>
               )
             })}
             {(t.docs ?? []).map(d => (
-              <span key={d.id} className="inline-flex items-center gap-1 rounded-full border border-sky-600/30 bg-sky-50 px-2 py-0.5 text-xs text-sky-800 dark:bg-sky-950/40 dark:text-sky-300">
-                <Link href={`/client/documents?doc=${d.id}`} target="_blank" className="inline-flex items-center gap-1 hover:underline" title="Otwórz dokument w nowej karcie">
+              <span
+                key={d.id}
+                className="inline-flex items-center gap-1 rounded-full border border-sky-600/30 bg-sky-50 px-2 py-0.5 text-xs text-sky-800 dark:bg-sky-950/40 dark:text-sky-300"
+              >
+                <Link
+                  href={`/client/documents?doc=${d.id}`}
+                  target="_blank"
+                  className="inline-flex items-center gap-1 hover:underline"
+                  title="Otwórz dokument w nowej karcie"
+                >
                   <Receipt className="h-3 w-3" /> {docType(d.document_type)}
                   {d.counterparty ? ` · ${d.counterparty}` : ''}
                 </Link>
-                <button type="button" onClick={() => unlinkDoc(d)} className="ml-0.5 rounded-full hover:text-destructive" aria-label="Odepnij dokument" title="Odepnij dokument">
+                <button
+                  type="button"
+                  onClick={() => unlinkDoc(d)}
+                  className="ml-0.5 rounded-full hover:text-destructive"
+                  aria-label="Odepnij dokument"
+                  title="Odepnij dokument"
+                >
                   <X className="h-3 w-3" />
                 </button>
               </span>
             ))}
             {(open(t) || (t.docs?.length ?? 0) > 0) && !isTransfer(t) && (
-              <button type="button" onClick={() => setAttach({ txs: [t], title: t.counterparty_name || t.title || t.booking_date })} className="inline-flex items-center gap-1 rounded-full border border-dashed px-2 py-0.5 text-xs text-muted-foreground hover:border-primary hover:text-foreground">
+              <button
+                type="button"
+                onClick={() => setAttach({ txs: [t], title: t.counterparty_name || t.title || t.booking_date })}
+                className="inline-flex items-center gap-1 rounded-full border border-dashed px-2 py-0.5 text-xs text-muted-foreground hover:border-primary hover:text-foreground"
+              >
                 <Paperclip className="h-3 w-3" /> {open(t) ? 'Dopnij fakturę lub paragon' : 'Dopnij kolejny'}
               </button>
             )}
@@ -165,7 +223,11 @@ export function AccountHistory({ companyId, accountId, onChanged, openTx }: { co
           </div>
         }
       </div>
-      <div className={`shrink-0 font-semibold tabular-nums ${t.amount > 0 ? 'text-emerald-700 dark:text-emerald-400' : ''}`}>{money(t.amount, t.currency)}</div>
+      <div
+        className={`shrink-0 font-semibold tabular-nums ${t.amount > 0 ? 'text-emerald-700 dark:text-emerald-400' : ''}`}
+      >
+        {money(t.amount, t.currency)}
+      </div>
     </div>
   )
 
@@ -212,7 +274,11 @@ export function AccountHistory({ companyId, accountId, onChanged, openTx }: { co
               )
             })}
             {cat && (
-              <button type="button" onClick={() => setCat(null)} className="inline-flex h-7 items-center gap-1 rounded-full px-2 text-xs text-muted-foreground hover:text-foreground">
+              <button
+                type="button"
+                onClick={() => setCat(null)}
+                className="inline-flex h-7 items-center gap-1 rounded-full px-2 text-xs text-muted-foreground hover:text-foreground"
+              >
                 <X className="h-3.5 w-3.5" /> Wszystkie kategorie
               </button>
             )}
@@ -225,20 +291,20 @@ export function AccountHistory({ companyId, accountId, onChanged, openTx }: { co
         ) : items.length === 0 ? (
           <p className="text-sm text-muted-foreground">Brak operacji.</p>
         ) : (
-          <div className="divide-y">
-            {items.map(t => row(t))}
-          </div>
+          <div className="divide-y">{items.map(t => row(t))}</div>
         )}
-        {txs && txs.length >= 300 && (
+        {txs && total > txs.length && (
           <p className="pt-2 text-xs text-muted-foreground">
-            Pokazano 300 najnowszych.{' '}
+            Pokazano {txs.length} najnowszych z {total}.{' '}
             <Link href={`/invoices/bank?account=${accountId}&filter=all`} className="underline">
               Cała historia w Wyciągach bankowych
             </Link>
           </p>
         )}
       </CardContent>
-      {attach && <AttachDialog txs={attach.txs} title={attach.title} onClose={() => setAttach(null)} onDone={refresh} />}
+      {attach && (
+        <AttachDialog txs={attach.txs} title={attach.title} onClose={() => setAttach(null)} onDone={refresh} />
+      )}
       {notesFor && (
         <TxNotesDialog
           txId={notesFor.id}
@@ -263,7 +329,17 @@ interface DocCand {
 }
 
 /** Okno „Dopnij fakturę lub paragon”: pasujące faktury (rozlicza operację) i dokumenty z Moich dokumentów (podpina plik). */
-function AttachDialog({ txs, title, onClose, onDone }: { txs: HistoryTx[]; title: string; onClose: () => void; onDone: () => Promise<void> }) {
+function AttachDialog({
+  txs,
+  title,
+  onClose,
+  onDone,
+}: {
+  txs: HistoryTx[]
+  title: string
+  onClose: () => void
+  onDone: () => Promise<void>
+}) {
   const single = txs.length === 1 ? txs[0] : null
   const total = txs.reduce((s, t) => s + Math.abs(t.amount) - t.matched_amount, 0)
   const [busy, setBusy] = useState<string | null>(null)
@@ -273,17 +349,25 @@ function AttachDialog({ txs, title, onClose, onDone }: { txs: HistoryTx[]; title
   // Faktury: propozycje z wyciągu (przy kilku operacjach – wszystkie faktury, które pasują do którejkolwiek)
   const invoices = useMemo(() => {
     const m = new Map<string, Cand>()
-    for (const t of txs) for (const c of t.candidates ?? []) if (!m.has(`${c.source}:${c.id}`) || m.get(`${c.source}:${c.id}`)!.score < c.score) m.set(`${c.source}:${c.id}`, c)
+    for (const t of txs)
+      for (const c of t.candidates ?? [])
+        if (!m.has(`${c.source}:${c.id}`) || m.get(`${c.source}:${c.id}`)!.score < c.score)
+          m.set(`${c.source}:${c.id}`, c)
     return [...m.values()].sort((a, b) => b.score - a.score).slice(0, 8)
   }, [txs])
 
   useEffect(() => {
     if (!single) return
-    const ctl = setTimeout(() => {
-      api<{ documents: DocCand[] }>(`/api/invoicing/bank/transactions/${single.id}/documents${q ? `?q=${encodeURIComponent(q)}` : ''}`)
-        .then(r => setDocs(r.documents))
-        .catch(() => setDocs([]))
-    }, q ? 300 : 0)
+    const ctl = setTimeout(
+      () => {
+        api<{ documents: DocCand[] }>(
+          `/api/invoicing/bank/transactions/${single.id}/documents${q ? `?q=${encodeURIComponent(q)}` : ''}`,
+        )
+          .then(r => setDocs(r.documents))
+          .catch(() => setDocs([]))
+      },
+      q ? 300 : 0,
+    )
     return () => clearTimeout(ctl)
   }, [single, q])
 
@@ -296,15 +380,24 @@ function AttachDialog({ txs, title, onClose, onDone }: { txs: HistoryTx[]; title
         const free = Math.round((Math.abs(t.amount) - t.matched_amount) * 100) / 100
         const amount = Math.round(Math.min(free, txs.length === 1 ? c.amount : left) * 100) / 100
         if (amount <= 0.005) break
-        await api(`/api/invoicing/bank/transactions/${t.id}`, { method: 'POST', body: JSON.stringify({ action: 'match', parts: [{ source: c.source, id: c.id, amount }] }) })
+        await api(`/api/invoicing/bank/transactions/${t.id}`, {
+          method: 'POST',
+          body: JSON.stringify({ action: 'match', parts: [{ source: c.source, id: c.id, amount }] }),
+        })
         left -= amount
         done++
       }
-      toast.success(txs.length > 1 ? `Rozliczono fakturą ${c.number ?? ''}: ${done} z ${txs.length} płatności` : `Rozliczono fakturą ${c.number ?? ''}`)
+      toast.success(
+        txs.length > 1
+          ? `Rozliczono fakturą ${c.number ?? ''}: ${done} z ${txs.length} płatności`
+          : `Rozliczono fakturą ${c.number ?? ''}`,
+      )
       await onDone()
       onClose()
     } catch (e) {
-      toast.error((e as Error).message, { description: done ? `Rozliczono ${done} z ${txs.length} płatności.` : undefined })
+      toast.error((e as Error).message, {
+        description: done ? `Rozliczono ${done} z ${txs.length} płatności.` : undefined,
+      })
       if (done) await onDone()
     } finally {
       setBusy(null)
@@ -330,7 +423,9 @@ function AttachDialog({ txs, title, onClose, onDone }: { txs: HistoryTx[]; title
     <Dialog open onOpenChange={o => !o && onClose()}>
       <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-xl">
         <DialogHeader>
-          <DialogTitle>{txs.length > 1 ? 'Dopnij jedną fakturę do wszystkich' : 'Dopnij fakturę lub paragon'}</DialogTitle>
+          <DialogTitle>
+            {txs.length > 1 ? 'Dopnij jedną fakturę do wszystkich' : 'Dopnij fakturę lub paragon'}
+          </DialogTitle>
           <DialogDescription>
             {title} · {txs.length > 1 ? `${txs.length} płatności, ` : ''}
             {money(total, txs[0].currency)} do rozliczenia
@@ -340,20 +435,32 @@ function AttachDialog({ txs, title, onClose, onDone }: { txs: HistoryTx[]; title
         <div className="space-y-2">
           <div className="text-sm font-medium">Faktury, które pasują</div>
           {invoices.length === 0 ? (
-            <p className="text-xs text-muted-foreground">Brak pasującej faktury zakupowej ani sprzedaży. Gdy faktura przyjdzie (KSeF, e-mail, zdjęcie), pojawi się tutaj.</p>
+            <p className="text-xs text-muted-foreground">
+              Brak pasującej faktury zakupowej ani sprzedaży. Gdy faktura przyjdzie (KSeF, e-mail, zdjęcie), pojawi się
+              tutaj.
+            </p>
           ) : (
             invoices.map(c => (
-              <div key={`${c.source}:${c.id}`} className="flex items-center justify-between gap-2 rounded-md border p-2 text-sm">
+              <div
+                key={`${c.source}:${c.id}`}
+                className="flex items-center justify-between gap-2 rounded-md border p-2 text-sm"
+              >
                 <div className="min-w-0">
                   <div className="truncate font-medium">
                     {c.number ?? 'bez numeru'} · {c.seller_name ?? c.buyer_name ?? ''}
                   </div>
                   <div className="text-xs text-muted-foreground">
-                    {c.issue_date ?? ''} · brutto {money(c.gross, c.currency)} · zostało {money(c.remaining, c.currency)}
+                    {c.issue_date ?? ''} · brutto {money(c.gross, c.currency)} · zostało{' '}
+                    {money(c.remaining, c.currency)}
                   </div>
                 </div>
                 <Button size="sm" onClick={() => matchInvoice(c)} disabled={!!busy}>
-                  {busy === c.id ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <Link2 className="mr-1 h-4 w-4" />} Dopnij
+                  {busy === c.id ? (
+                    <Loader2 className="mr-1 h-4 w-4 animate-spin" />
+                  ) : (
+                    <Link2 className="mr-1 h-4 w-4" />
+                  )}{' '}
+                  Dopnij
                 </Button>
               </div>
             ))
@@ -363,7 +470,11 @@ function AttachDialog({ txs, title, onClose, onDone }: { txs: HistoryTx[]; title
         {single && (
           <div className="space-y-2 pt-2">
             <div className="text-sm font-medium">Paragony i inne dokumenty z Moich dokumentów</div>
-            <Input placeholder="Szukaj: kontrahent, nazwa pliku albo kwota" value={q} onChange={e => setQ(e.target.value)} />
+            <Input
+              placeholder="Szukaj: kontrahent, nazwa pliku albo kwota"
+              value={q}
+              onChange={e => setQ(e.target.value)}
+            />
             {docs === null ? (
               <Loader2 className="h-4 w-4 animate-spin" />
             ) : docs.length === 0 ? (
@@ -384,7 +495,9 @@ function AttachDialog({ txs, title, onClose, onDone }: { txs: HistoryTx[]; title
                       {d.suggested && <Badge variant="secondary">ta sama kwota</Badge>}
                     </div>
                     <div className="truncate text-xs text-muted-foreground">
-                      {[d.doc_date, d.amount !== null ? money(d.amount, single.currency) : null, d.name].filter(Boolean).join(' · ')}
+                      {[d.doc_date, d.amount !== null ? money(d.amount, single.currency) : null, d.name]
+                        .filter(Boolean)
+                        .join(' · ')}
                     </div>
                   </div>
                   <div className="flex shrink-0 gap-1">
@@ -394,7 +507,12 @@ function AttachDialog({ txs, title, onClose, onDone }: { txs: HistoryTx[]; title
                       </Link>
                     </Button>
                     <Button size="sm" onClick={() => linkDoc(d)} disabled={!!busy || d.linked}>
-                      {busy === d.id ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <Paperclip className="mr-1 h-4 w-4" />} {d.linked ? 'Podpięty' : 'Dopnij'}
+                      {busy === d.id ? (
+                        <Loader2 className="mr-1 h-4 w-4 animate-spin" />
+                      ) : (
+                        <Paperclip className="mr-1 h-4 w-4" />
+                      )}{' '}
+                      {d.linked ? 'Podpięty' : 'Dopnij'}
                     </Button>
                   </div>
                 </div>

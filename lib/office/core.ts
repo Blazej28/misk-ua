@@ -1,4 +1,3 @@
-import { shiftMonth } from '@/lib/months'
 import { accountingScope } from '@/lib/tax-forms'
 
 /**
@@ -10,13 +9,37 @@ export type ObligationType = 'ZUS' | 'ZUS_SPOLKA' | 'PIT4' | 'PPK' | 'VAT' | 'PI
 export type Cycle = 'monthly' | 'quarterly'
 
 /** Pozycje, które biuro może wysyłać klientom: nazwa jak w panelu, domyślny dzień terminu w następnym miesiącu. */
-export const OBLIGATION_TYPES: { type: ObligationType; label: string; hint: string; day: number; account: 'zus' | 'tax' | 'office' }[] = [
-  { type: 'ZUS', label: 'ЄСВ', hint: 'Єдиний соціальний внесок: за себе щокварталу, із зарплати щомісяця', day: 20, account: 'zus' },
+export const OBLIGATION_TYPES: {
+  type: ObligationType
+  label: string
+  hint: string
+  day: number
+  account: 'zus' | 'tax' | 'office'
+}[] = [
+  {
+    type: 'ZUS',
+    label: 'ЄСВ',
+    hint: 'Єдиний соціальний внесок: за себе щокварталу, із зарплати щомісяця',
+    day: 20,
+    account: 'zus',
+  },
   { type: 'ZUS_SPOLKA', label: 'ЄСВ учасників', hint: 'Внески учасників товариства', day: 20, account: 'zus' },
-  { type: 'PIT4', label: 'ПДФО і ВЗ із зарплати', hint: 'Утримано із зарплати працівників, сплата в день виплати', day: 20, account: 'tax' },
+  {
+    type: 'PIT4',
+    label: 'ПДФО і ВЗ із зарплати',
+    hint: 'Утримано із зарплати працівників, сплата в день виплати',
+    day: 20,
+    account: 'tax',
+  },
   { type: 'PPK', label: 'Інші внески', hint: 'Додаткові внески за працівників', day: 20, account: 'office' },
   { type: 'VAT', label: 'ПДВ', hint: 'За декларацією з ПДВ', day: 30, account: 'tax' },
-  { type: 'PIT', label: 'Єдиний податок / ПДФО', hint: 'Податок власника: 3 група до 50 днів після кварталу, перевірте дату', day: 20, account: 'tax' },
+  {
+    type: 'PIT',
+    label: 'Єдиний податок / ПДФО',
+    hint: 'Податок власника: 3 група до 50 днів після кварталу, перевірте дату',
+    day: 20,
+    account: 'tax',
+  },
   { type: 'CIT', label: 'Податок на прибуток', hint: 'За рік або квартал, перевірте дату', day: 20, account: 'tax' },
   { type: 'FEE', label: 'Faktura za księgowość', hint: 'Opłata za usługi biura', day: 10, account: 'office' },
   { type: 'OTHER', label: 'Inne', hint: 'Inna płatność', day: 20, account: 'tax' },
@@ -40,16 +63,16 @@ export function templateApplies(t: Pick<Template, 'cycle' | 'active'>, period: s
   return true
 }
 
-/** Termin pozycji za okres YYYY-MM: dzień w następnym miesiącu (31 w lutym = ostatni dzień lutego). */
-export function dueDateFor(period: string, day: number): string {
-  const next = shiftMonth(period, 1)
-  const [y, m] = next.split('-').map(Number)
-  const last = new Date(Date.UTC(y, m, 0)).getUTCDate()
-  return `${next}-${String(Math.min(Math.max(1, day), last)).padStart(2, '0')}`
-}
+// Termin pozycji: jedna reguła dla wszystkich ekranów (lib/tax/due-dates.ts)
+export { dueDateFor } from '@/lib/tax/due-dates'
 
 /** Domyślne pozycje dla firmy bez szablonu, wg formy prawnej, opodatkowania, VAT i pracowników. */
-export function suggestedTemplates(c: { legal_form?: string | null; tax_form?: string | null; vat_payer?: boolean | null; employees?: boolean }): ObligationType[] {
+export function suggestedTemplates(c: {
+  legal_form?: string | null
+  tax_form?: string | null
+  vat_payer?: boolean | null
+  employees?: boolean
+}): ObligationType[] {
   const sc = accountingScope(c)
   const cit = sc.known && sc.cit
   const out: ObligationType[] = ['ZUS']
@@ -61,7 +84,8 @@ export function suggestedTemplates(c: { legal_form?: string | null; tax_form?: s
 }
 
 const DAY = 86_400_000
-export const daysBetween = (from: string, to: string) => Math.round((Date.parse(to + 'T12:00:00Z') - Date.parse(from + 'T12:00:00Z')) / DAY)
+export const daysBetween = (from: string, to: string) =>
+  Math.round((Date.parse(to + 'T12:00:00Z') - Date.parse(from + 'T12:00:00Z')) / DAY)
 
 export interface ObligationLite {
   amount: number
@@ -84,7 +108,8 @@ export function reminderDue(o: ObligationLite, today: string, days: number | nul
 }
 
 /** Stan pozycji w panelu biura. */
-export type CellState = 'none' | 'draft' | 'sent' | 'client_paid' | 'partial' | 'overdue' | 'paid' | 'todo' | 'in_progress' | 'done' | 'na'
+export type CellState =
+  'none' | 'draft' | 'sent' | 'client_paid' | 'partial' | 'overdue' | 'paid' | 'todo' | 'in_progress' | 'done' | 'na'
 
 export function obligationState(rows: ObligationLite[], today: string): CellState {
   if (!rows.length) return 'none'
@@ -129,7 +154,8 @@ export const MARK_STATES = ['todo', 'in_progress', 'done', 'na'] as const
 export type MarkState = (typeof MARK_STATES)[number]
 
 /** Okres ręcznego oznaczenia: roczne liczone za rok, reszta za miesiąc. */
-export const markPeriod = (kind: BoardKind, month: string) => (kind === 'annual' ? String(Number(month.slice(0, 4)) - 1) : month)
+export const markPeriod = (kind: BoardKind, month: string) =>
+  kind === 'annual' ? String(Number(month.slice(0, 4)) - 1) : month
 
 /** Status kolumny UPO z wygenerowanego JPK (bez UPO = w toku, brak JPK = do zrobienia; bez VAT nie dotyczy). */
 export function upoState(o: { vatPayer: boolean; jpkGenerated: boolean }): CellState {
@@ -156,7 +182,12 @@ export const isDone = (s: CellState) => s === 'paid' || s === 'done' || s === 'n
 export const isAlert = (s: CellState) => s === 'overdue'
 
 /** Przypomnienie o dokumentach: raz w miesiącu, w ciągu 3 dni przed wybranym dniem (najpóźniej w ten dzień). */
-export function documentsReminderDue(o: { day: number | null | undefined; sentMonth: string | null | undefined; today: string; confirmed: boolean }): boolean {
+export function documentsReminderDue(o: {
+  day: number | null | undefined
+  sentMonth: string | null | undefined
+  today: string
+  confirmed: boolean
+}): boolean {
   if (!o.day) return false
   const thisMonth = o.today.slice(0, 7)
   if (o.sentMonth === thisMonth || o.confirmed) return false

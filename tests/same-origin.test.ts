@@ -10,11 +10,23 @@ describe('CSRF: żądania z innej witryny', () => {
     expect(crossSiteBlocked('POST', '/api/x', h({ host: 'pl.misk.work', origin: 'https://pl.misk.work' }))).toBe(false)
     expect(crossSiteBlocked('POST', '/api/x', h({ host: 'pl.misk.work' }))).toBe(false)
   })
+  it('GET z zapisem w bazie: odrzuca otwarcie z cudzej strony (E11)', () => {
+    expect(crossSiteBlocked('GET', '/api/office/zus/kedu', h({ 'sec-fetch-site': 'cross-site' }))).toBe(true)
+    expect(crossSiteBlocked('GET', '/api/office/zus/kedu', h({ 'sec-fetch-site': 'same-origin' }))).toBe(false)
+    expect(crossSiteBlocked('GET', '/api/files/x', h({ 'sec-fetch-site': 'cross-site' }))).toBe(false)
+  })
   it('blokuje obcy Origin, Origin null i Sec-Fetch-Site cross-site', () => {
     expect(crossSiteBlocked('POST', '/api/x', h({ host: 'pl.misk.work', origin: 'https://evil.example' }))).toBe(true)
     expect(crossSiteBlocked('DELETE', '/api/x', h({ host: 'pl.misk.work', origin: 'https://sk.misk.work' }))).toBe(true)
     expect(crossSiteBlocked('POST', '/api/x', h({ host: 'pl.misk.work', origin: 'null' }))).toBe(true)
     expect(crossSiteBlocked('PATCH', '/api/x', h({ 'sec-fetch-site': 'cross-site' }))).toBe(true)
+  })
+  it('formularz agencji na jej własnej stronie: tylko POST na trasę bez sesji', () => {
+    const cross = h({ host: 'pl.misk.work', origin: 'https://agencja.example', 'sec-fetch-site': 'cross-site' })
+    expect(crossSiteBlocked('POST', '/api/public/agencja-pracy/tashir', cross)).toBe(false)
+    expect(crossSiteBlocked('PUT', '/api/public/agencja-pracy/tashir', cross)).toBe(true)
+    expect(crossSiteBlocked('POST', '/api/public/agencja-pracy/tashir/x', cross)).toBe(true)
+    expect(crossSiteBlocked('POST', '/api/agencja-pracy/kandydaci', cross)).toBe(true)
   })
   it('webhooki dostawców bez zmian', () => {
     expect(crossSiteBlocked('POST', '/api/whatsapp/meta-webhook', h({ 'sec-fetch-site': 'cross-site' }))).toBe(false)

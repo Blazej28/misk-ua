@@ -1,7 +1,21 @@
+import { apiError } from '@/lib/http/api-errors'
+import { queueCompanyFilesDeletion } from '@/lib/storage/delete-queue'
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { logCompanyEvent, requireSuperAdmin } from '@/lib/company-lifecycle'
-import { safeErrorText } from '@/lib/security/safe-error'
+import { safeErrorStatus, safeErrorText } from '@/lib/security/safe-error'
+import { APP_TIME_ZONE } from '@/lib/country'
+import { rowsIn } from '@/lib/supabase/fetch-all'
+import { MAX_ATTEMPTS } from '@/lib/events/outbox'
+
+/**
+ * Trwałe usuwanie firm na prośbę właściciela (włączone 22.12.2026, polityka prywatności pkt 7: do 30 dni od prośby).
+ * Usuwa tylko superadmin, ręcznie, po wpisaniu NIP; misk_purge_company (migracja 475) czyści też tabele z company_id
+ * bez klucza obcego. Wyłącznik: zmienna MISK_COMPANY_PURGE_ENABLED inna niż 1.
+ */
+function purgeEnabled(): boolean {
+  return process.env.MISK_COMPANY_PURGE_ENABLED === '1'
+}
 
 /**
  * Panel superadmina: podmioty usunięte przez właścicieli.
@@ -22,23 +36,27 @@ export async function GET() {
     .select('id, name, nip, city, deleted_at, deleted_by, deleted_reason, retain_until')
     .not('deleted_at', 'is', null)
     .order('deleted_at', { ascending: false })
-  if (error) return NextResponse.json({ success: false, error: safeErrorText(error?.message) }, { status: 500 })
+  if (error)
+    return NextResponse.json(
+      { success: false, error: safeErrorText(error?.message) },
+      { status: safeErrorStatus(error?.message) },
+    )
 
   const ids = (companies ?? []).map(c => c.id)
   const userIds = [...new Set((companies ?? []).map(c => c.deleted_by).filter(Boolean))] as string[]
 
-  const [usersRes, membersRes, salesRes, ksefRes, eventsRes] = await Promise.all([
+  const [usersRes, membersRes, salesRes, ksefRes, eventsRes, filesRes] = await Promise.all([
     userIds.length
-      ? supabase.from('users').select('id, name, email').in('id', userIds)
+      ? rowsIn(userIds, part => supabase.from('users').select('id, name, email').in('id', part))
       : Promise.resolve({ data: [] as { id: string; name: string; email: string }[] }),
     ids.length
-      ? supabase.from('company_users').select('company_id').in('company_id', ids)
+      ? rowsIn(ids, part => supabase.from('company_users').select('company_id').in('company_id', part))
       : Promise.resolve({ data: [] as { company_id: string }[] }),
     ids.length
-      ? supabase.from('sales_invoices').select('company_id').in('company_id', ids)
+      ? rowsIn(ids, part => supabase.from('sales_invoices').select('company_id').in('company_id', part))
       : Promise.resolve({ data: [] as { company_id: string }[] }),
     ids.length
-      ? supabase.from('ksef_imported_invoices').select('company_id').in('company_id', ids)
+      ? rowsIn(ids, part => supabase.from('ksef_imported_invoices').select('company_id').in('company_id', part))
       : Promise.resolve({ data: [] as { company_id: string }[] }),
     supabase
       .from('company_admin_events')
@@ -46,6 +64,12 @@ export async function GET() {
       .in('action', ['deleted', 'restored', 'retention_set', 'purged'])
       .order('created_at', { ascending: false })
       .limit(100),
+    supabase
+      .from('domain_events')
+      .select('payload, attempts')
+      .eq('type', 'company.files.delete')
+      .is('processed_at', null)
+      .limit(1000),
   ])
 
   const count = (rows: { company_id: string }[] | null | undefined) => {
@@ -58,6 +82,14 @@ export async function GET() {
   const ksef = count(ksefRes.data)
   const usersById = new Map((usersRes.data ?? []).map(u => [u.id, u]))
 
+  // Pliki trwale usuniętych firm, które czekają jeszcze na usunięcie z magazynu
+  const files = new Map(
+    (filesRes.data ?? []).map(r => [
+      (r.payload as { companyId?: string }).companyId,
+      Number(r.attempts) >= MAX_ATTEMPTS ? 'stuck' : 'pending',
+    ]),
+  )
+
   // Rola osoby, która usunęła firmę (z historii; zapisywana przy usuwaniu)
   const removerRole = new Map<string, string>()
   for (const e of [...(eventsRes.data ?? [])].reverse()) {
@@ -69,13 +101,17 @@ export async function GET() {
     success: true,
     companies: (companies ?? []).map(c => ({
       ...c,
-      deleted_by_user: c.deleted_by ? usersById.get(c.deleted_by) ?? null : null,
+      deleted_by_user: c.deleted_by ? (usersById.get(c.deleted_by) ?? null) : null,
       deleted_by_role: removerRole.get(c.id) ?? null,
       members: members.get(c.id) ?? 0,
       sales_invoices: sales.get(c.id) ?? 0,
       ksef_invoices: ksef.get(c.id) ?? 0,
     })),
-    events: eventsRes.data ?? [],
+    events: (eventsRes.data ?? []).map(e => ({
+      ...e,
+      files: e.action === 'purged' ? (files.get(e.company_id) ?? null) : null,
+    })),
+    purgeEnabled: purgeEnabled(),
   })
 }
 
@@ -84,14 +120,14 @@ export async function POST(request: NextRequest) {
   if (guard.error) return guard.error
   const admin = { id: guard.user.id, name: guard.user.name }
 
-  let body: { action?: string; companyId?: string; retainUntil?: string; confirmNip?: string }
+  let body: { action?: string; companyId?: string; retainUntil?: string; confirmNip?: string; reason?: string }
   try {
     body = await request.json()
   } catch {
-    return NextResponse.json({ success: false, error: 'Nieprawidłowe żądanie' }, { status: 400 })
+    return apiError(400, 'invalid_request')
   }
   const { action, companyId } = body
-  if (!companyId) return NextResponse.json({ success: false, error: 'Brak companyId' }, { status: 400 })
+  if (!companyId) return apiError(400, 'company_missing')
 
   const supabase = createServiceRoleClient()
   const { data: company } = await supabase
@@ -99,13 +135,31 @@ export async function POST(request: NextRequest) {
     .select('id, name, nip, deleted_at, retain_until')
     .eq('id', companyId)
     .maybeSingle()
-  if (!company) return NextResponse.json({ success: false, error: 'Firma nie znaleziona' }, { status: 404 })
+  if (!company) return apiError(404, 'company_not_found')
   if (!company.deleted_at) {
     return NextResponse.json({ success: false, error: 'Ta firma nie jest usunięta' }, { status: 409 })
   }
 
   switch (action) {
     case 'restore': {
+      // NIP może być już zajęty przez nowo założoną firmę (unikalny tylko wśród aktywnych) – czytelny komunikat
+      if (company.nip) {
+        const { data: clash } = await supabase
+          .from('companies')
+          .select('id, name')
+          .eq('nip', company.nip)
+          .is('deleted_at', null)
+          .neq('id', companyId)
+          .limit(1)
+        if (clash?.length)
+          return NextResponse.json(
+            {
+              success: false,
+              error: `NIP ${company.nip} ma już aktywna firma „${clash[0].name}”. Najpierw wyjaśnij, która firma jest właściwa.`,
+            },
+            { status: 409 },
+          )
+      }
       const { error } = await supabase
         .from('companies')
         .update({
@@ -116,7 +170,11 @@ export async function POST(request: NextRequest) {
           updated_at: new Date().toISOString(),
         })
         .eq('id', companyId)
-      if (error) return NextResponse.json({ success: false, error: safeErrorText(error?.message) }, { status: 500 })
+      if (error)
+        return NextResponse.json(
+          { success: false, error: safeErrorText(error?.message) },
+          { status: safeErrorStatus(error?.message) },
+        )
       await logCompanyEvent({ company, action: 'restored', actor: admin })
       return NextResponse.json({ success: true })
     }
@@ -126,13 +184,25 @@ export async function POST(request: NextRequest) {
       if (!d || Number.isNaN(d.getTime())) {
         return NextResponse.json({ success: false, error: 'Podaj poprawną datę' }, { status: 400 })
       }
+      // Data z przeszłości skracała przechowywanie do zera i od razu otwierała trwałe usunięcie (DEL-02, PLT-S02)
+      const today = new Intl.DateTimeFormat('sv-SE', { timeZone: APP_TIME_ZONE }).format(new Date())
+      if (d.toISOString().slice(0, 10) < today) {
+        return NextResponse.json(
+          { success: false, error: 'Termin przechowywania nie może być w przeszłości' },
+          { status: 400 },
+        )
+      }
       // koniec wskazanego dnia
       d.setUTCHours(23, 59, 59, 0)
       const { error } = await supabase
         .from('companies')
         .update({ retain_until: d.toISOString(), updated_at: new Date().toISOString() })
         .eq('id', companyId)
-      if (error) return NextResponse.json({ success: false, error: safeErrorText(error?.message) }, { status: 500 })
+      if (error)
+        return NextResponse.json(
+          { success: false, error: safeErrorText(error?.message) },
+          { status: safeErrorStatus(error?.message) },
+        )
       await logCompanyEvent({
         company,
         action: 'retention_set',
@@ -143,6 +213,15 @@ export async function POST(request: NextRequest) {
     }
 
     case 'purge': {
+      if (!purgeEnabled()) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: 'Trwałe usuwanie firm jest wyłączone w ustawieniach. Dane firmy pozostają bez zmian.',
+          },
+          { status: 423 },
+        )
+      }
       const typed = (body.confirmNip ?? '').replace(/\D/g, '')
       const expected = (company.nip ?? '').replace(/\D/g, '')
       const confirmed = expected ? typed === expected : (body.confirmNip ?? '').trim() === company.name
@@ -152,20 +231,35 @@ export async function POST(request: NextRequest) {
           { status: 400 },
         )
       }
-      // Wpis do historii przed usunięciem (historia nie ma klucza obcego, więc zostaje)
-      await logCompanyEvent({
-        company,
-        action: 'purged',
-        actor: admin,
-        details: { deleted_at: company.deleted_at, retain_until: company.retain_until },
+      // Baza (migracja 415) sprawdza wszystko jeszcze raz w jednej transakcji: miękkie usunięcie, termin
+      // przechowywania, NIP, firmę MiSK i dokumenty w okresie przechowywania ksiąg; zapisuje wpis do historii.
+      // Powiązane tabele mają ON DELETE CASCADE – zwykłe DELETE firmy baza odrzuca.
+      // Zlecenie usunięcia plików powstaje PRZED usunięciem danych: awaria magazynu albo przerwane żądanie nie zostawi
+      // plików bez śladu, dokończy je cron /api/cron/zdarzenia (polityka prywatności obiecuje trwałe usunięcie, C-09)
+      const files = await queueCompanyFilesDeletion(companyId)
+      if (!files.queued) {
+        return NextResponse.json(
+          { success: false, error: 'Nie udało się zlecić usunięcia plików. Nic nie usunięto, spróbuj ponownie.' },
+          { status: 503 },
+        )
+      }
+      const { error } = await supabase.rpc('misk_purge_company', {
+        p_company: companyId,
+        p_actor_id: admin.id,
+        p_actor_name: admin.name ?? null,
+        p_confirm: body.confirmNip ?? '',
+        p_legal_hold_reason: (body.reason ?? '').trim().slice(0, 500) || null,
       })
-      // Powiązane tabele mają ON DELETE CASCADE
-      const { error } = await supabase.from('companies').delete().eq('id', companyId)
-      if (error) return NextResponse.json({ success: false, error: safeErrorText(error?.message) }, { status: 500 })
-      return NextResponse.json({ success: true })
+      if (error) {
+        // Odmowa bazy = firma została. Przy innym błędzie nie wiadomo, więc zlecenie czeka: cron sprawdzi, czy firma jest
+        if (error.code === 'P0001') await files.keep()
+        const status = error.code === 'P0001' ? 409 : 500
+        return NextResponse.json({ success: false, error: safeErrorText(error.message) }, { status })
+      }
+      return NextResponse.json({ success: true, filesPending: !(await files.run()).ok })
     }
 
     default:
-      return NextResponse.json({ success: false, error: 'Nieznana akcja' }, { status: 400 })
+      return apiError(400, 'unknown_action')
   }
 }

@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest'
-import { amountInWordsDe, amountInWordsIn, biLabel, cleanInvoiceLanguage, numberToWordsCs, numberToWordsDe, numberToWordsEn, secondLanguage, type SecondLanguage } from '@/lib/invoicing/bilingual'
+import {
+  amountInWordsDe,
+  amountInWordsIn,
+  biLabel,
+  cleanInvoiceLanguage,
+  numberToWordsCs,
+  numberToWordsDe,
+  numberToWordsEn,
+  secondLanguage,
+  type SecondLanguage,
+} from '@/lib/invoicing/bilingual'
 import { PAYMENT_METHODS } from '@/lib/invoicing/labels'
 import { INVOICE_KIND_LABEL } from '@/components/invoicing/api'
 import { VAT_RATES } from '@/lib/invoicing/vat'
@@ -38,7 +48,9 @@ describe('faktura dwujęzyczna', () => {
     for (const lang of ['de', 'en', 'cs'] as SecondLanguage[]) {
       for (const l of Object.values(INVOICE_KIND_LABEL)) expect(biLabel(l, lang), `${lang}: ${l}`).toContain(' / ')
       for (const l of Object.values(PAYMENT_METHODS)) expect(biLabel(l, lang), `${lang}: ${l}`).toContain(' / ')
-      for (const r of VAT_RATES) if (!/^\d+%$/.test(r.label) && !/^(4|3)%/.test(r.label)) expect(biLabel(r.label, lang), `${lang}: ${r.label}`).toContain(' / ')
+      for (const r of VAT_RATES)
+        if (!/^\d+%$/.test(r.label) && !/^(4|3)%/.test(r.label))
+          expect(biLabel(r.label, lang), `${lang}: ${r.label}`).toContain(' / ')
     }
   })
 

@@ -11,7 +11,11 @@ export const PURCHASE_MONTH_RULES: { value: PurchaseMonthRule; label: string }[]
 
 const day = (d: string | null | undefined) => (d ? String(d).slice(0, 10) : null)
 
-export function defaultBookingDate(rule: string | null | undefined, issueDate: string | null, acquisitionDate: string | null): string | null {
+export function defaultBookingDate(
+  rule: string | null | undefined,
+  issueDate: string | null,
+  acquisitionDate: string | null,
+): string | null {
   if (rule === 'receipt') return day(acquisitionDate) ?? day(issueDate)
   return day(issueDate) ?? day(acquisitionDate)
 }
@@ -34,7 +38,20 @@ export function bookingDateForMonth(month: string, issueDate: string | null, acq
   return `${month}-01`
 }
 
-const MONTH_NAMES = ['styczeń', 'luty', 'marzec', 'kwiecień', 'maj', 'czerwiec', 'lipiec', 'sierpień', 'wrzesień', 'październik', 'listopad', 'grudzień']
+const MONTH_NAMES = [
+  'січень',
+  'лютий',
+  'березень',
+  'квітень',
+  'травень',
+  'червень',
+  'липень',
+  'серпень',
+  'вересень',
+  'жовтень',
+  'листопад',
+  'грудень',
+]
 
 /** 'RRRR-MM' albo data → „listopad 2026”. */
 export function monthLabelPl(d: string | null | undefined): string {

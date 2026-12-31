@@ -52,5 +52,5 @@ export function writeActiveCompanyId(userId: string, companyId: string) {
  */
 export function pickActiveCompany<T extends { id: string }>(companies: T[], rememberedId: string | null): T | null {
   if (companies.length === 0) return null
-  return (rememberedId && companies.find((c) => c.id === rememberedId)) || companies[0]
+  return (rememberedId && companies.find(c => c.id === rememberedId)) || companies[0]
 }

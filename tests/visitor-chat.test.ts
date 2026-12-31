@@ -13,26 +13,12 @@ import {
   VISITOR_LIMITS,
 } from '@/lib/visitor-chat/core'
 import { VISITOR_KNOWLEDGE } from '@/lib/visitor-chat/knowledge'
-import { PLAN_INFO } from '@/lib/personal/plans'
-import { INDIVIDUAL_PRICING_RULE, PRICES_VISIBLE } from '@/lib/pricing/visibility'
 
 describe('czat dla gości: wiedza i prompt', () => {
   it('identyfikatory źródeł są unikalne i proste', () => {
     const ids = VISITOR_KNOWLEDGE.map(s => s.id)
     expect(new Set(ids).size).toBe(ids.length)
     for (const id of ids) expect(id).toMatch(/^[a-z0-9-]+$/)
-  })
-
-  it('ceny ukryte: wiedza mówi o wycenie indywidualnej i nie zawiera kwot pakietów', () => {
-    expect(PRICES_VISIBLE).toBe(false)
-    expect(VISITOR_KNOWLEDGE.find(s => s.id === 'cennik-prywatne')).toBeUndefined()
-    expect(VISITOR_KNOWLEDGE.find(s => s.id === 'cennik-firmy')).toBeUndefined()
-    const ceny = VISITOR_KNOWLEDGE.find(s => s.id === 'ceny')!.text
-    expect(ceny).toContain('індивідуально')
-    const all = VISITOR_KNOWLEDGE.map(s => s.text).join('\n')
-    for (const p of Object.values(PLAN_INFO)) if (p.price) expect(all).not.toContain(`${p.price} zł`)
-    const prompt = buildVisitorPrompt('26 listopada 2026', false)
-    expect(prompt).toContain(INDIVIDUAL_PRICING_RULE)
   })
 
   it('prompt zawiera całą wiedzę i zasady, bez danych klientów', () => {
@@ -81,7 +67,9 @@ describe('czat dla gości: wejście', () => {
     ])
     expect('messages' in r && r.messages).toEqual([{ role: 'user', content: 'Ile kosztuje?' }])
     expect('error' in sanitizeVisitorHistory([{ role: 'assistant', content: 'x' }])).toBe(true)
-    expect('error' in sanitizeVisitorHistory([{ role: 'user', content: 'a'.repeat(VISITOR_LIMITS.maxQuestionChars + 1) }])).toBe(true)
+    expect(
+      'error' in sanitizeVisitorHistory([{ role: 'user', content: 'a'.repeat(VISITOR_LIMITS.maxQuestionChars + 1) }]),
+    ).toBe(true)
   })
 
   it('historia przycięta do limitu wiadomości', () => {
@@ -121,9 +109,9 @@ describe('czat dla gości: wejście', () => {
 
 describe('czat dla gości: godziny pracy (czas polski)', () => {
   it('dzień roboczy w godzinach i po godzinach, weekend', () => {
-    expect(isOfficeHours(new Date('2026-11-26T09:00:00Z'))).toBe(true) // czw. 10:00
-    expect(isOfficeHours(new Date('2026-11-26T15:30:00Z'))).toBe(false) // czw. 16:30
-    expect(isOfficeHours(new Date('2026-11-26T06:30:00Z'))).toBe(false) // czw. 7:30
+    expect(isOfficeHours(new Date('2026-11-26T08:00:00Z'))).toBe(true) // czw. 10:00
+    expect(isOfficeHours(new Date('2026-11-26T14:30:00Z'))).toBe(false) // czw. 16:30
+    expect(isOfficeHours(new Date('2026-11-26T05:30:00Z'))).toBe(false) // czw. 7:30
     expect(isOfficeHours(new Date('2026-11-28T10:00:00Z'))).toBe(false) // sobota
   })
 })

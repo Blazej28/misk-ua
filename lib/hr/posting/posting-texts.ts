@@ -1,12 +1,9 @@
 /**
- * Направлення працівників на роботу за кордон – УСІ тексти й правила, що залежать від країни версії (UA).
- * У PL/SK цей файл інший, решта модуля (core.ts, reminders.ts, екран) спільна.
+ * Delegowanie za granicę – WSZYSTKIE teksty i zasady zależne od kraju wersji (PL). W SK/UA ten plik jest inny,
+ * reszta modułu (core.ts, reminders.ts, ekran) wspólna.
  *
- * Версія UA: Україна не в ЄС, тож довідки A1 немає. Замість неї відстежуємо довідку про застосовне законодавство
- * за двосторонньою угодою про соціальне забезпечення (якщо угода з країною є – видає Пенсійний фонд України)
- * та повідомлення про направлення в країні призначення. Для роботодавця з-поза ЄС у країні призначення зазвичай
- * потрібен ще й дозвіл на роботу для працівників – про це попередження на кожному пакеті.
- * Стан: грудень 2026. Програма готує дані й інструкцію – нічого не надсилає до установ.
+ * Wersja PL: A1 wydaje ZUS (wnioski US-1 / US-3 na PUE eZUS), kraje docelowe: najczęstsze dla polskich firm.
+ * Stan przepisów: grudzień 2026. Program przygotowuje dane i instrukcję – nie wysyła zgłoszeń do urzędów.
  */
 import type { A1Status, DeclarationStatus, PostingAlert, PostingKind, PostingSector } from './core'
 import type { ReminderTier } from '@/lib/hr/documents/tiers'
@@ -31,6 +28,7 @@ export type FieldKey =
 export interface HostRule {
   code: string
   name: string
+  /** Nazwa zgłoszenia, urząd, adres portalu, termin */
   declaration: string
   authority: string
   url: string
@@ -39,12 +37,15 @@ export interface HostRule {
   required: boolean | PostingSector[]
   steps: string[]
   fields: FieldKey[]
+  /** Dokumenty, które muszą być na miejscu pracy albo u osoby kontaktowej */
   onSite: string[]
+  /** Dodatkowe obowiązki w branży (np. budowlanka) */
   extras?: { sector: PostingSector; text: string }[]
+  /** Pracownik spoza UE/EOG */
   thirdCountry?: string
 }
 
-/** Країна, що направляє (версія застосунку). */
+/** Kraj wysyłający (wersja aplikacji) – kto wydaje A1 i jak złożyć wniosek. */
 export const HOME = {
   country: 'UA',
   institution: 'Пенсійний фонд України',
@@ -69,7 +70,6 @@ export const HOME = {
   ],
   noA1Note: '',
 }
-
 const THIRD =
   'Роботодавець з України (поза ЄС): процедура інша, ніж для фірм з ЄС. Для працівників зазвичай потрібен дозвіл на роботу або віза країни призначення – перевірте на офіційному сайті країни перед виїздом.'
 
@@ -87,8 +87,22 @@ const HOST: HostRule[] = [
       'Перевірте на pip.gov.pl, чи потрібно подати «Oświadczenie pracodawcy delegującego pracownika na terytorium RP».',
       'Номер дозволу / підтвердження внесіть сюди.',
     ],
-    fields: ['employer', 'person', 'birth', 'citizenship', 'idDoc', 'jobTitle', 'dates', 'workAddress', 'client', 'contact'],
-    onSite: ['Дозвіл на роботу та документ про право перебування.', 'Договір, табель робочого часу, документи про виплату – на вимогу PIP польською мовою.'],
+    fields: [
+      'employer',
+      'person',
+      'birth',
+      'citizenship',
+      'idDoc',
+      'jobTitle',
+      'dates',
+      'workAddress',
+      'client',
+      'contact',
+    ],
+    onSite: [
+      'Дозвіл на роботу та документ про право перебування.',
+      'Договір, табель робочого часу, документи про виплату – на вимогу PIP польською мовою.',
+    ],
     thirdCountry: THIRD,
   },
   {
@@ -102,18 +116,36 @@ const HOST: HostRule[] = [
     steps: [
       'Створіть обліковий запис фірми на meldeportal-mindestlohn.de.',
       'Оберіть «Anmeldung» для роботодавця з-за кордону та галузь.',
-      'Внесіть працівників (прізвище, ім\'я, дата народження, громадянство), період і місце роботи, замовника.',
+      "Внесіть працівників (прізвище, ім'я, дата народження, громадянство), період і місце роботи, замовника.",
       'Вкажіть уповноваженого на отримання документів у Німеччині та місце зберігання документів.',
       'Надішліть і збережіть підтвердження (PDF) – номер внесіть сюди.',
     ],
-    fields: ['employer', 'person', 'birth', 'citizenship', 'jobTitle', 'dates', 'workAddress', 'client', 'contact', 'docsPlace', 'sector'],
+    fields: [
+      'employer',
+      'person',
+      'birth',
+      'citizenship',
+      'jobTitle',
+      'dates',
+      'workAddress',
+      'client',
+      'contact',
+      'docsPlace',
+      'sector',
+    ],
     onSite: [
       'Довідка про соцстрахування (якщо є угода) і дозвіл на роботу / віза.',
       'Договір, облік робочого часу та документи про виплату – німецькою, у Німеччині весь час роботи.',
       'Копія повідомлення з Meldeportal.',
     ],
-    extras: [{ sector: 'construction', text: 'Будівництво: реєстрація в SOKA-BAU (відпусткова каса) – окремо від Meldeportal.' }],
-    thirdCountry: THIRD,
+    extras: [
+      {
+        sector: 'construction',
+        text: 'Будівництво: реєстрація в SOKA-BAU (відпусткова каса) – окремо від Meldeportal.',
+      },
+    ],
+    thirdCountry:
+      'Працівник з-поза ЄС/ЄЕЗ: для відрядження до Німеччини зазвичай потрібна віза «Vander Elst» або підтвердження з посольства – перевірте перед виїздом.',
   },
   {
     code: 'AT',
@@ -125,12 +157,23 @@ const HOST: HostRule[] = [
     required: true,
     steps: [
       'Відкрийте форму ZKO3 на сайті ZKO (Міністерство фінансів Австрії).',
-      'Внесіть дані фірми, контактної особи в Австрії, замовника, адресу об\'єкта.',
-      'Додайте працівників: прізвище, ім\'я, дата народження, громадянство, період, робочий час, зарплата.',
+      "Внесіть дані фірми, контактної особи в Австрії, замовника, адресу об'єкта.",
+      "Додайте працівників: прізвище, ім'я, дата народження, громадянство, період, робочий час, зарплата.",
       'Для працівників з-поза ЄС потрібен дозвіл AMS (Entsendebewilligung) – уточніть на usp.gv.at.',
       'Надішліть, збережіть підтвердження і внесіть номер сюди.',
     ],
-    fields: ['employer', 'person', 'birth', 'citizenship', 'jobTitle', 'dates', 'workAddress', 'client', 'contact', 'docsPlace'],
+    fields: [
+      'employer',
+      'person',
+      'birth',
+      'citizenship',
+      'jobTitle',
+      'dates',
+      'workAddress',
+      'client',
+      'contact',
+      'docsPlace',
+    ],
     onSite: [
       'Копія повідомлення ZKO3 і дозвіл AMS.',
       'Зарплатні документи німецькою або англійською: договір, розрахункові листи, підтвердження виплати, облік робочого часу.',
@@ -189,8 +232,11 @@ const HOST: HostRule[] = [
       'Для працівників з-поза ЄС перевірте дозвіл на роботу (регіональна служба зайнятості).',
     ],
     fields: ['employer', 'person', 'birth', 'citizenship', 'jobTitle', 'dates', 'workAddress', 'client', 'contact'],
-    onSite: ['Підтвердження Limosa L1.', 'Дозвіл на роботу / віза.', 'Договір, розрахункові листи, облік часу (на вимогу).'],
-    thirdCountry: THIRD,
+    onSite: [
+      'Підтвердження Limosa L1.',
+      'Дозвіл на роботу / віза.',
+      'Договір, розрахункові листи, облік часу (на вимогу).',
+    ],
   },
   {
     code: 'NL',
@@ -224,14 +270,29 @@ const HOST: HostRule[] = [
       'Для працівників з-поза ЄС потрібен дозвіл на роботу у Франції – перевірте до виїзду.',
       'Надішліть і збережіть підтвердження – номер внесіть сюди.',
     ],
-    fields: ['employer', 'person', 'birth', 'citizenship', 'idDoc', 'jobTitle', 'dates', 'workAddress', 'client', 'contact'],
-    onSite: ['Підтвердження SIPSI.', 'Дозвіл на роботу / віза.', 'У представника: договір, розрахункові листи, облік часу – французькою.'],
+    fields: [
+      'employer',
+      'person',
+      'birth',
+      'citizenship',
+      'idDoc',
+      'jobTitle',
+      'dates',
+      'workAddress',
+      'client',
+      'contact',
+    ],
+    onSite: [
+      'Підтвердження SIPSI.',
+      'Дозвіл на роботу / віза.',
+      'У представника: договір, розрахункові листи, облік часу – французькою.',
+    ],
     extras: [{ sector: 'construction', text: 'Будівництво: картка BTP для кожного працівника (www.cartebtp.fr).' }],
     thirdCountry: THIRD,
   },
 ]
 
-/** Інша країна ЄС/ЄЕЗ: офіційні сайти про направлення – на Your Europe. */
+/** Inny kraj UE/EOG: każde państwo ma oficjalną stronę o delegowaniu (lista na Your Europe). */
 const OTHER: HostRule = {
   code: 'XX',
   name: 'Інша країна ЄС/ЄЕЗ',
@@ -254,12 +315,13 @@ export const HOST_RULES: HostRule[] = HOST
 export const hostRule = (code: string): HostRule =>
   HOST.find(h => h.code === code) ?? { ...OTHER, code, name: COUNTRY_NAMES[code] ?? OTHER.name }
 
+/** Czy w tym kraju i branży trzeba złożyć zgłoszenie. */
 export function declarationRequired(rule: HostRule, sector: string | null | undefined) {
   if (Array.isArray(rule.required)) return !!sector && rule.required.includes(sector as PostingSector)
   return rule.required
 }
 
-/** Поля «A1» у версії UA – довідка про соцстрахування за двосторонньою угодою (якщо є). */
+/** A1 dotyczy wyjazdów do UE/EOG/Szwajcarii (w PL zawsze, gdy kraj jest w tej grupie). */
 export const A1_APPLIES = true
 
 export const COUNTRY_NAMES: Record<string, string> = {
@@ -282,7 +344,6 @@ export const COUNTRY_NAMES: Record<string, string> = {
   MT: 'Мальта',
   NL: 'Нідерланди',
   DE: 'Німеччина',
-  PL: 'Польща',
   PT: 'Португалія',
   RO: 'Румунія',
   SK: 'Словаччина',
@@ -294,9 +355,12 @@ export const COUNTRY_NAMES: Record<string, string> = {
   IS: 'Ісландія',
   LI: 'Ліхтенштейн',
   CH: 'Швейцарія',
+  PL: 'Польща',
 }
 
+/** Obywatelstwa spoza listy krajów docelowych (reszta z Legalizacji). */
 export const CITIZENSHIP_NAMES: Record<string, string> = {
+  PL: 'Polska',
   UA: 'Україна',
   MD: 'Молдова',
   GE: 'Грузія',
@@ -307,6 +371,7 @@ export const CITIZENSHIP_NAMES: Record<string, string> = {
   TR: 'Туреччина',
 }
 
+/** Kolejność na liście wyboru: najczęstsze kraje z instrukcją, potem reszta UE/EOG. */
 export const COUNTRY_OPTIONS = [
   ...HOST.map(h => h.code),
   ...Object.keys(COUNTRY_NAMES)
@@ -371,7 +436,7 @@ export const FIELD_LABELS: Record<FieldKey, string> = {
   a1: 'Довідка про соцстрахування',
 }
 
-/** Тексти екрана Кадри → Направлення за кордон. */
+/** Napisy ekranu Kadry → Delegowanie za granicę. */
 export const UI = {
   title: 'Направлення працівників за кордон',
   help: 'Реєстр виїздів працівників на роботу в країни ЄС: довідка про соцстрахування за двосторонньою угодою (якщо є), повідомлення та дозволи в країні призначення. Довідки A1 для роботодавця з України немає – вона лише для фірм з ЄС. MiSK готує дані та інструкцію; документи ви подаєте самі на порталі установи.',
@@ -426,13 +491,15 @@ export const UI = {
   filterAll: 'Усі',
   filterOpen: 'Поточні й заплановані',
   filterProblems: 'Потребують уваги',
-  missingTable: 'У базі немає таблиці направлень – міграція 274-vidriadzhennia-za-kordon.sql запуститься після злиття змін.',
+  missingTable:
+    'У базі немає таблиці направлень – міграція 274-vidriadzhennia-za-kordon.sql запуститься після злиття змін.',
   errors: {
     person: 'Вкажіть працівника',
     country: 'Оберіть країну призначення',
     dates: 'Вкажіть дати: «По» не може бути раніше за «З»',
     notFound: 'Направлення не знайдено',
   },
+  // Pakiet (wydruk)
   docTitle: 'Направлення працівника за кордон – пакет документів',
   docSubtitle: (name: string, country: string) => `${name} → ${country}`,
   docDisclaimer:
@@ -445,7 +512,13 @@ export const UI = {
   onSiteTitle: 'Документи, які мають бути на місці роботи',
   extrasTitle: 'Додатково в цій галузі',
   thirdCountryTitle: 'Роботодавець і працівники з-поза ЄС',
-  employerRows: { name: 'Назва', nip: 'Код ЄДРПОУ / РНОКПП', regon: 'Реєстраційний номер', address: 'Адреса', contact: 'Контакт' },
+  employerRows: {
+    name: 'Назва',
+    nip: 'Код ЄДРПОУ / РНОКПП',
+    regon: 'Реєстраційний номер',
+    address: 'Адреса',
+    contact: 'Контакт',
+  },
   personRows: {
     name: "Прізвище та ім'я",
     pesel: 'РНОКПП',
@@ -472,7 +545,7 @@ export const UI = {
   idDocTypes: { '1': 'Паспорт (ID-картка)', '2': 'Закордонний паспорт' } as Record<string, string>,
   since: 'з',
   declOptional:
-    'У цій галузі повідомлення зазвичай не обов\'язкове – перевірте перелік галузей на порталі й позначте «Не стосується» або «Повідомлено».',
+    "У цій галузі повідомлення зазвичай не обов'язкове – перевірте перелік галузей на порталі й позначте «Не стосується» або «Повідомлено».",
   portal: 'Портал',
   authority: 'Установа',
   deadline: 'Строк',
@@ -483,7 +556,7 @@ export const UI = {
 
 const fmtDate = (d: string) => d.split('-').reverse().join('.')
 
-/** Нагадування (дзвіночок + e-mail особам з доступом до Кадрів). */
+/** Przypomnienia (dzwonek + e-mail do osób z Kadrami). */
 export const REMINDER = {
   a1Expiring: (p: { person: string; country: string; until: string; end: string }, tier: ReminderTier) => ({
     title: `Довідка про соцстрахування закінчується ${tier === 'week' ? 'за тиждень' : tier === 'two_weeks' ? 'за 2 тижні' : 'за місяць'}: ${p.person}`,
@@ -493,7 +566,9 @@ export const REMINDER = {
     title: `Виїзд ${p.person} (${p.country}) ${fmtDate(p.start)} – бракує документів`,
     body: [
       `${p.person} починає роботу в країні: ${p.country} ${fmtDate(p.start)}.`,
-      p.a1 ? 'Немає довідки про соцстрахування – подайте заяву або позначте «Не стосується», якщо угоди з країною немає.' : '',
+      p.a1
+        ? 'Немає довідки про соцстрахування – подайте заяву або позначте «Не стосується», якщо угоди з країною немає.'
+        : '',
       p.declaration ? `Немає: ${p.declaration} – потрібно подати до початку роботи.` : '',
     ]
       .filter(Boolean)
@@ -502,9 +577,9 @@ export const REMINDER = {
   button: 'Відкрити направлення',
 }
 
-// Етап 2: файли, зчитування скану, запитання працівника, інструменти MiSKИ
+// Etap 2: pliki, odczyt skanu, pytania pracownika, polecenia dla MiSKi
 
-/** Види файлів при направленні. */
+/** Rodzaje plików przy delegowaniu. */
 export const FILE_KIND_LABELS: Record<PostingFileKind, string> = {
   a1: 'Довідка про соцстрахування',
   declaration: 'Підтвердження повідомлення',
@@ -513,7 +588,7 @@ export const FILE_KIND_LABELS: Record<PostingFileKind, string> = {
 
 export const FILES = {
   title: 'Файли',
-  help: 'Скан довідки про соцстрахування (ПФУ, за двосторонньою угодою) і підтвердження повідомлення з порталу країни призначення. MiSKA зчитає номер і дати – перевірте й натисніть «Внести дані».',
+  help: 'Скан довідки про соцстрахування (ПФУ, за двосторонньою угодою) і підтвердження повідомлення з порталу країни призначення. MiSKa зчитає номер і дати – перевірте й натисніть «Внести дані».',
   addA1: 'Додати скан довідки',
   addDeclaration: 'Додати підтвердження повідомлення',
   addOther: 'Додати інший файл',
@@ -526,7 +601,7 @@ export const FILES = {
   open: 'Відкрити',
   saveFirst: 'Спершу збережіть направлення, потім додайте файли.',
   proposalTitle: (doc: 'a1' | 'declaration' | 'other') =>
-    doc === 'declaration' ? 'MiSKA зчитала підтвердження повідомлення' : 'MiSKA зчитала довідку',
+    doc === 'declaration' ? 'MiSKa зчитала підтвердження повідомлення' : 'MiSKa зчитала довідку',
   proposalNumber: 'Номер',
   proposalFrom: 'З',
   proposalUntil: 'До',
@@ -542,13 +617,14 @@ export const FILES = {
     tooMany: 'Забагато файлів в одному направленні (максимум 20).',
     noFile: 'Немає файлу',
     notFound: 'Файл не знайдено',
+    busy: 'Хтось щойно змінив файли цього відрядження – спробуйте ще раз.',
   },
   copy: 'Копіювати',
   copied: 'Скопійовано',
   copyHint: 'Натисніть на значення, щоб скопіювати його і вставити у форму на порталі установи.',
 }
 
-/** Інструкція для моделі, що зчитує скан (відповідь лише JSON). */
+/** Polecenie dla modelu odczytującego skan (odpowiedź tylko JSON). */
 export const READ_PROMPT = (company: string) => `Прочитай документ, який додала фірма «${company}».
 Це довідка про застосовне законодавство / соціальне страхування направленого працівника (видає Пенсійний фонд України за двосторонньою угодою, або документ A1 з країни ЄС) – doc "a1",
 підтвердження повідомлення про направлення працівника в іншій країні (Meldeportal-Mindestlohn, ZKO3/ZKO4, Limosa, Meldloket, SIPSI, MPSV, дозвіл на роботу типу E) – doc "declaration",
@@ -556,10 +632,10 @@ export const READ_PROMPT = (company: string) => `Прочитай докумен
 Відповідай лише JSON: {"doc":"a1|declaration|other","number":"номер документа або повідомлення або null","valid_from":"РРРР-ММ-ДД або null","valid_until":"РРРР-ММ-ДД або null","person":"ім'я та прізвище працівника латиницею або як у документі, або null","country":"ISO-код країни роботи (напр. DE) або null","confidence":0-1}.
 Для довідки: valid_from і valid_until – період, на який працівник залишається в українському страхуванні. Для повідомлення: valid_from = дата повідомлення, valid_until = кінець роботи. Не вгадуй – відсутнє = null.`
 
-/** Слова запитань про направлення (текст без діакритики, малими літерами; й → и, ї → і). */
+/** Słowa pytań o delegowanie (tekst bez polskich znaków, małymi literami). */
 export const POSTING_QUESTION =
   /((^|[^\p{L}\d])[aа]1($|[^\p{L}\d])|довідк\p{L}* (пфу|про (соц|застосов))|мо[яю] довідк|направленн\p{L}* (за кордон|на роботу)|відрядженн\p{L}* за кордон|ви[іi]зд\p{L}* (за кордон|на роботу)|meldeportal|limos|\bzko ?3\b)/u
-/** Підпис фото / PDF у WhatsApp: довідка або підтвердження повідомлення. */
+/** Podpis zdjęcia / PDF wysłanego na WhatsApp: zaświadczenie A1 albo potwierdzenie zgłoszenia. */
 export const POSTING_SCAN_CAPTION =
   /((^|[^\p{L}\d])[aа]1($|[^\p{L}\d])|довідк\p{L}* (пфу|про (соц|застосов))|підтвердженн\p{L}* повідомленн|meldeportal|anmeldung|\bzko ?[34]\b|limosa|meldloket|sipsi)/u
 export const DECLARATION_CAPTION = /(підтвердженн|повідомленн|meldeportal|anmeldung|\bzko|limosa|meldloket|sipsi)/u
@@ -571,7 +647,7 @@ const days = (n: number) => {
   return m10 === 1 && m100 !== 11 ? 'день' : m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14) ? 'дні' : 'днів'
 }
 
-/** Відповіді працівникові («де моя довідка, до коли?») – WhatsApp і чат MiSKИ. */
+/** Odpowiedzi dla pracownika („gdzie moje A1, do kiedy?”) – WhatsApp i czat MiSKi. */
 export const SELF = {
   none: (company: string) =>
     `Не бачу вашого виїзду на роботу за кордон у фірмі ${company}. Запитайте відділ кадрів – він вносить направлення в MiSK.`,
@@ -580,7 +656,11 @@ export const SELF = {
   header: (company: string) => `Ваш виїзд на роботу за кордон (${company}):`,
   trip: (o: { country: string; start: string; end: string; phase: 'planned' | 'active' | 'ended'; days: number }) =>
     `🌍 ${o.country}, ${d(o.start)} – ${d(o.end)}` +
-    (o.phase === 'planned' ? ` (виїзд через ${o.days} ${days(o.days)})` : o.phase === 'active' ? ' (триває)' : ' (завершено)'),
+    (o.phase === 'planned'
+      ? ` (виїзд через ${o.days} ${days(o.days)})`
+      : o.phase === 'active'
+        ? ' (триває)'
+        : ' (завершено)'),
   a1: {
     issued: (n: string | null, until: string | null) =>
       `✅ Довідка про соцстрахування є${n ? ` – № ${n}` : ''}${until ? `, діє до ${d(until)}` : ''}. Майте її при собі (у телефоні або роздруковану).`,
@@ -596,7 +676,8 @@ export const SELF = {
     not_needed: 'Довідка про соцстрахування для цього виїзду не потрібна.',
   },
   declaration: {
-    submitted: (name: string, ref: string | null) => `✅ Повідомлення в країні роботи (${name}) подано${ref ? `, № ${ref}` : ''}.`,
+    submitted: (name: string, ref: string | null) =>
+      `✅ Повідомлення в країні роботи (${name}) подано${ref ? `, № ${ref}` : ''}.`,
     missing: (name: string) =>
       `❗ Повідомлення в країні роботи (${name}) ще не подано – відділ кадрів має надіслати його до початку роботи.`,
     not_needed: '',
@@ -607,7 +688,7 @@ export const SELF = {
   hasFile: 'Скан довідки є в MiSK – якщо у вас його немає, попросіть відділ кадрів надіслати.',
 }
 
-/** Результати інструментів MiSKИ (чат у застосунку і WhatsApp). */
+/** Wyniki narzędzi MiSKi (czat w aplikacji i WhatsApp). */
 export const TOOL = {
   link: (id?: string) => `/hr/delegowanie${id ? `?open=${id}` : ''}`,
   noHr: 'Направлення інших осіб бачить лише особа з дозволом «Кадри і зарплата».',
@@ -653,7 +734,7 @@ export const TOOL = {
   } as Record<string, string>,
 }
 
-/** WhatsApp: скан довідки / підтвердження від особи з дозволом «Кадри». */
+/** WhatsApp: skan A1 / potwierdzenia od osoby z Kadr. */
 export const WA = {
   noPermission: (company: string) =>
     `Додавання документів до направлень у фірмі ${company} потребує дозволу «Кадри і зарплата».`,
@@ -669,7 +750,7 @@ export const WA = {
   notRead: (link: string) => `Файл додано до направлення, але дані зчитати не вдалося – внесіть їх вручну: ${link}`,
 }
 
-/** Описи інструментів MiSKИ для моделі (мовою версії). */
+/** Opisy narzędzi MiSKi dla modelu (w języku wersji). */
 export const TOOL_DESC = {
   moje_delegowanie:
     'Виїзд на роботу за кордон особи, яка ПИШЕ (працівника): країна, дати, чи є довідка про соцстрахування (за двосторонньою угодою; в ЄС її називають A1) і до коли діє, чи подано повідомлення в країні роботи, що мати при собі. ' +

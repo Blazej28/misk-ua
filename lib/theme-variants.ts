@@ -3,13 +3,9 @@
  * This is a developer/testing feature to compare UI designs
  */
 
-export type ThemeVariant =
-  | "current"
-  | "premium-navy-gold"
-  | "modern-blue-teal"
-  | "elegant-green-navy"
+export type ThemeVariant = 'current' | 'premium-navy-gold' | 'modern-blue-teal' | 'elegant-green-navy'
 
-export const THEME_STORAGE_KEY = "superksiegowa-theme-variant"
+export const THEME_STORAGE_KEY = 'superksiegowa-theme-variant'
 
 export const themeVariants: {
   id: ThemeVariant
@@ -17,25 +13,25 @@ export const themeVariants: {
   description: string
 }[] = [
   {
-    id: "current",
-    label: "Aktualna",
-    description: "Obecna kolorystyka aplikacji"
+    id: 'current',
+    label: 'Aktualna',
+    description: 'Obecna kolorystyka aplikacji',
   },
   {
-    id: "premium-navy-gold",
-    label: "Opcja 1",
-    description: "Granat + złoto + krem"
+    id: 'premium-navy-gold',
+    label: 'Opcja 1',
+    description: 'Granat + złoto + krem',
   },
   {
-    id: "modern-blue-teal",
-    label: "Opcja 2",
-    description: "Niebieski + turkus + biały"
+    id: 'modern-blue-teal',
+    label: 'Opcja 2',
+    description: 'Niebieski + turkus + biały',
   },
   {
-    id: "elegant-green-navy",
-    label: "Opcja 3",
-    description: "Zieleń + granat + złamana biel"
-  }
+    id: 'elegant-green-navy',
+    label: 'Opcja 3',
+    description: 'Zieleń + granat + złamana biel',
+  },
 ]
 
 export function getThemeVariant(): ThemeVariant {

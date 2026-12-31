@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useParams, useRouter } from 'next/navigation'
 import { ArrowLeft, Camera, Car, FileText, ImagePlus, Loader2, Plus, Printer, Save, Trash2, X } from 'lucide-react'
+import { recordCompany, useFollowCompany } from '@/lib/use-follow-company'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -11,7 +12,7 @@ import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { api } from '@/components/invoicing/api'
+import { api } from '@/lib/http/client'
 import { isStandardVin, type OfferVehicle } from '@/lib/invoicing/offers'
 import {
   MAX_PROTOCOL_PHOTOS,
@@ -23,7 +24,15 @@ import {
   type WorkProtocol,
 } from '@/lib/invoicing/work-protocols'
 
-type VehicleForm = { registration: string; vin: string; make: string; model: string; year: string; color: string; mileage: string }
+type VehicleForm = {
+  registration: string
+  vin: string
+  make: string
+  model: string
+  year: string
+  color: string
+  mileage: string
+}
 const s = (v: unknown) => (v === null || v === undefined ? '' : String(v))
 const toForm = (v: OfferVehicle | null): VehicleForm => ({
   registration: s(v?.registration),
@@ -45,13 +54,25 @@ export default function ProtocolPage() {
   const [offer, setOffer] = useState<{ id: string; number: string; invoice_id: string | null } | null>(null)
   const [works, setWorks] = useState<ProtocolWork[]>([])
   const [photos, setPhotos] = useState<ProtocolPhoto[]>([])
+  // Zmiana firmy w nagłówku zamyka kartę poprzedniej firmy
+  const { mismatch } = useFollowCompany(recordCompany(p), '/invoices/offers/protokoly')
   const [vehicle, setVehicle] = useState<VehicleForm>(toForm(null))
-  const [head, setHead] = useState({ work_date: '', status: 'draft' as ProtocolStatus, buyer_name: '', buyer_phone: '', buyer_email: '', handed_over_to: '', notes: '' })
+  const [head, setHead] = useState({
+    work_date: '',
+    status: 'draft' as ProtocolStatus,
+    buyer_name: '',
+    buyer_phone: '',
+    buyer_email: '',
+    handed_over_to: '',
+    notes: '',
+  })
   const fileRef = useRef<HTMLInputElement>(null)
   const stageRef = useRef<ProtocolPhoto['stage']>('after')
 
   useEffect(() => {
-    api<{ protocol: WorkProtocol; offer: { id: string; number: string; invoice_id: string | null } | null }>(`/api/invoicing/work-protocols/${id}`)
+    api<{ protocol: WorkProtocol; offer: { id: string; number: string; invoice_id: string | null } | null }>(
+      `/api/invoicing/work-protocols/${id}`,
+    )
       .then(r => {
         const x = r.protocol
         setP(x)
@@ -130,6 +151,7 @@ export default function ProtocolPage() {
     }
   }
 
+  if (mismatch) return <p className="p-6 text-sm text-muted-foreground">Przełączam firmę…</p>
   if (loading)
     return (
       <div className="flex items-center gap-2 p-6 text-muted-foreground">
@@ -139,11 +161,20 @@ export default function ProtocolPage() {
   if (!p) return <p className="p-6 text-muted-foreground">Nie znaleziono protokołu.</p>
 
   const setV = (k: keyof VehicleForm, v: string) => setVehicle(x => ({ ...x, [k]: v }))
-  const setW = (i: number, patch: Partial<ProtocolWork>) => setWorks(prev => prev.map((w, k) => (k === i ? { ...w, ...patch } : w)))
+  const setW = (i: number, patch: Partial<ProtocolWork>) =>
+    setWorks(prev => prev.map((w, k) => (k === i ? { ...w, ...patch } : w)))
 
   return (
     <div className="mx-auto max-w-5xl space-y-6 px-4 pt-2 pb-8 sm:px-6 lg:px-8">
-      <input ref={fileRef} type="file" accept="image/*" capture="environment" multiple className="hidden" onChange={e => upload(e.target.files)} />
+      <input
+        ref={fileRef}
+        type="file"
+        accept="image/*"
+        capture="environment"
+        multiple
+        className="hidden"
+        onChange={e => upload(e.target.files)}
+      />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <Button variant="ghost" size="sm" asChild>
@@ -164,7 +195,11 @@ export default function ProtocolPage() {
           <Button variant="ghost" onClick={remove}>
             <Trash2 className="mr-1.5 h-4 w-4" /> Usuń
           </Button>
-          <Button variant="outline" disabled={saving} onClick={async () => (await save()) && router.push(`/invoices/offers/protokoly/${id}/druk`)}>
+          <Button
+            variant="outline"
+            disabled={saving}
+            onClick={async () => (await save()) && router.push(`/invoices/offers/protokoly/${id}/druk`)}
+          >
             <Printer className="mr-1.5 h-4 w-4" /> Drukuj / PDF
           </Button>
           {offer && !offer.invoice_id && (
@@ -192,24 +227,42 @@ export default function ProtocolPage() {
         <CardContent className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <div className="space-y-1.5 sm:col-span-2">
             <Label>Klient</Label>
-            <Input value={head.buyer_name} onChange={e => setHead(h => ({ ...h, buyer_name: e.target.value }))} />
+            <Input
+              aria-label="Klient"
+              value={head.buyer_name}
+              onChange={e => setHead(h => ({ ...h, buyer_name: e.target.value }))}
+            />
           </div>
           <div className="space-y-1.5">
             <Label>Telefon</Label>
-            <Input value={head.buyer_phone} onChange={e => setHead(h => ({ ...h, buyer_phone: e.target.value }))} />
+            <Input
+              aria-label="Telefon"
+              value={head.buyer_phone}
+              onChange={e => setHead(h => ({ ...h, buyer_phone: e.target.value }))}
+            />
           </div>
           <div className="space-y-1.5">
             <Label>Data</Label>
-            <Input type="date" value={head.work_date} onChange={e => setHead(h => ({ ...h, work_date: e.target.value }))} />
+            <Input
+              aria-label="Data"
+              type="date"
+              value={head.work_date}
+              onChange={e => setHead(h => ({ ...h, work_date: e.target.value }))}
+            />
           </div>
           <div className="space-y-1.5 sm:col-span-2">
             <Label>Auto odebrał(a)</Label>
-            <Input value={head.handed_over_to} onChange={e => setHead(h => ({ ...h, handed_over_to: e.target.value }))} placeholder="Imię i nazwisko" />
+            <Input
+              aria-label="Auto odebrał(a)"
+              value={head.handed_over_to}
+              onChange={e => setHead(h => ({ ...h, handed_over_to: e.target.value }))}
+              placeholder="Imię i nazwisko"
+            />
           </div>
           <div className="space-y-1.5">
             <Label>Status</Label>
             <Select value={head.status} onValueChange={v => setHead(h => ({ ...h, status: v as ProtocolStatus }))}>
-              <SelectTrigger>
+              <SelectTrigger aria-label="Status">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -233,34 +286,56 @@ export default function ProtocolPage() {
         <CardContent className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <div className="space-y-1.5">
             <Label>Nr rejestracyjny</Label>
-            <Input value={vehicle.registration} onChange={e => setV('registration', e.target.value.toUpperCase())} />
+            <Input
+              aria-label="Nr rejestracyjny"
+              value={vehicle.registration}
+              onChange={e => setV('registration', e.target.value.toUpperCase())}
+            />
           </div>
           <div className="space-y-1.5 lg:col-span-2">
             <Label>VIN</Label>
-            <Input className="font-mono" maxLength={17} value={vehicle.vin} onChange={e => setV('vin', e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))} />
+            <Input
+              aria-label="VIN"
+              className="font-mono"
+              maxLength={17}
+              value={vehicle.vin}
+              onChange={e => setV('vin', e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))}
+            />
             {vehicle.vin && !isStandardVin(vehicle.vin) && (
-              <p className="text-xs text-amber-600">Sprawdź VIN: zwykle ma 17 znaków bez liter I, O i Q. Protokół zapiszesz i tak.</p>
+              <p className="text-xs text-amber-700 dark:text-amber-400">
+                Sprawdź VIN: zwykle ma 17 znaków bez liter I, O i Q. Protokół zapiszesz i tak.
+              </p>
             )}
           </div>
           <div className="space-y-1.5">
             <Label>Przebieg przy odbiorze (km)</Label>
-            <Input inputMode="numeric" value={vehicle.mileage} onChange={e => setV('mileage', e.target.value.replace(/\D/g, ''))} />
+            <Input
+              aria-label="Przebieg przy odbiorze (km)"
+              inputMode="numeric"
+              value={vehicle.mileage}
+              onChange={e => setV('mileage', e.target.value.replace(/\D/g, ''))}
+            />
           </div>
           <div className="space-y-1.5">
             <Label>Marka</Label>
-            <Input value={vehicle.make} onChange={e => setV('make', e.target.value)} />
+            <Input aria-label="Marka" value={vehicle.make} onChange={e => setV('make', e.target.value)} />
           </div>
           <div className="space-y-1.5">
             <Label>Model</Label>
-            <Input value={vehicle.model} onChange={e => setV('model', e.target.value)} />
+            <Input aria-label="Model" value={vehicle.model} onChange={e => setV('model', e.target.value)} />
           </div>
           <div className="space-y-1.5">
             <Label>Rok</Label>
-            <Input inputMode="numeric" value={vehicle.year} onChange={e => setV('year', e.target.value.replace(/\D/g, '').slice(0, 4))} />
+            <Input
+              aria-label="Rok"
+              inputMode="numeric"
+              value={vehicle.year}
+              onChange={e => setV('year', e.target.value.replace(/\D/g, '').slice(0, 4))}
+            />
           </div>
           <div className="space-y-1.5">
             <Label>Kolor</Label>
-            <Input value={vehicle.color} onChange={e => setV('color', e.target.value)} />
+            <Input aria-label="Kolor" value={vehicle.color} onChange={e => setV('color', e.target.value)} />
           </div>
         </CardContent>
       </Card>
@@ -273,7 +348,9 @@ export default function ProtocolPage() {
           </Button>
         </CardHeader>
         <CardContent className="space-y-2">
-          {works.length === 0 && <p className="text-sm text-muted-foreground">Brak prac. Dodaj, co zostało zrobione przy aucie.</p>}
+          {works.length === 0 && (
+            <p className="text-sm text-muted-foreground">Brak prac. Dodaj, co zostało zrobione przy aucie.</p>
+          )}
           {works.map((w, i) => (
             <div key={i} className="grid items-start gap-2 rounded-lg border p-2 sm:grid-cols-[auto_1fr_1fr_auto]">
               <label className="flex items-center gap-2 pt-2 text-sm">
@@ -281,8 +358,17 @@ export default function ProtocolPage() {
                 <span className="sm:hidden">Wykonane</span>
               </label>
               <Input value={w.name} onChange={e => setW(i, { name: e.target.value })} placeholder="Praca" />
-              <Input value={w.note ?? ''} onChange={e => setW(i, { note: e.target.value })} placeholder="Uwagi (np. folia 20%)" />
-              <Button size="icon" variant="ghost" aria-label="Usuń pracę" onClick={() => setWorks(prev => prev.filter((_, k) => k !== i))}>
+              <Input
+                value={w.note ?? ''}
+                onChange={e => setW(i, { note: e.target.value })}
+                placeholder="Uwagi (np. folia 20%)"
+              />
+              <Button
+                size="icon"
+                variant="ghost"
+                aria-label="Usuń pracę"
+                onClick={() => setWorks(prev => prev.filter((_, k) => k !== i))}
+              >
                 <X className="h-4 w-4" />
               </Button>
             </div>
@@ -298,14 +384,22 @@ export default function ProtocolPage() {
           <div className="flex flex-wrap gap-2">
             {(['before', 'after'] as const).map(stage => (
               <Button key={stage} size="sm" variant="outline" disabled={!!uploading} onClick={() => pick(stage)}>
-                {uploading === stage ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <ImagePlus className="mr-1 h-4 w-4" />}
+                {uploading === stage ? (
+                  <Loader2 className="mr-1 h-4 w-4 animate-spin" />
+                ) : (
+                  <ImagePlus className="mr-1 h-4 w-4" />
+                )}
                 {PHOTO_STAGE_LABEL[stage]}
               </Button>
             ))}
           </div>
         </CardHeader>
         <CardContent className="space-y-4">
-          {photos.length === 0 && <p className="text-sm text-muted-foreground">Dodaj zdjęcia auta przed pracami i po nich. Na telefonie otworzy się aparat.</p>}
+          {photos.length === 0 && (
+            <p className="text-sm text-muted-foreground">
+              Dodaj zdjęcia auta przed pracami i po nich. Na telefonie otworzy się aparat.
+            </p>
+          )}
           {(['before', 'after'] as const).map(stage => {
             const list = photos.map((ph, i) => ({ ph, i })).filter(x => x.ph.stage === stage)
             if (!list.length) return null
@@ -317,7 +411,11 @@ export default function ProtocolPage() {
                     <figure key={ph.url + i} className="space-y-1">
                       <div className="relative overflow-hidden rounded-lg border bg-muted">
                         {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img src={ph.url} alt={ph.label ?? PHOTO_STAGE_LABEL[stage]} className="aspect-[4/3] w-full object-cover" />
+                        <img
+                          src={ph.url}
+                          alt={ph.label ?? PHOTO_STAGE_LABEL[stage]}
+                          className="aspect-[4/3] w-full object-cover"
+                        />
                         <button
                           type="button"
                           aria-label="Usuń zdjęcie"
@@ -331,7 +429,9 @@ export default function ProtocolPage() {
                         className="h-8 text-xs"
                         value={ph.label ?? ''}
                         placeholder="Opis zdjęcia"
-                        onChange={e => setPhotos(prev => prev.map((x, k) => (k === i ? { ...x, label: e.target.value } : x)))}
+                        onChange={e =>
+                          setPhotos(prev => prev.map((x, k) => (k === i ? { ...x, label: e.target.value } : x)))
+                        }
                       />
                     </figure>
                   ))}
@@ -339,7 +439,11 @@ export default function ProtocolPage() {
               </div>
             )
           })}
-          {photos.length > 0 && <p className="text-xs text-muted-foreground">Usunięcie zdjęcia i zmiany opisów zapisują się przyciskiem „Zapisz”.</p>}
+          {photos.length > 0 && (
+            <p className="text-xs text-muted-foreground">
+              Usunięcie zdjęcia i zmiany opisów zapisują się przyciskiem „Zapisz”.
+            </p>
+          )}
         </CardContent>
       </Card>
 
@@ -348,7 +452,12 @@ export default function ProtocolPage() {
           <CardTitle className="text-base">Uwagi</CardTitle>
         </CardHeader>
         <CardContent>
-          <Textarea rows={3} value={head.notes} onChange={e => setHead(h => ({ ...h, notes: e.target.value }))} placeholder="Np. zalecenia dla klienta, uszkodzenia zauważone przy przyjęciu" />
+          <Textarea
+            rows={3}
+            value={head.notes}
+            onChange={e => setHead(h => ({ ...h, notes: e.target.value }))}
+            placeholder="Np. zalecenia dla klienta, uszkodzenia zauważone przy przyjęciu"
+          />
         </CardContent>
       </Card>
     </div>

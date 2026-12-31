@@ -1,6 +1,15 @@
 import { createServiceRoleClient } from '@/lib/supabase/server'
-import { BANK_CASH_WORDS, buildLedger, cashBankKind, isBranchCashFee, round2, type CashEntry, type CashLedger, type CashMove } from './cash-core'
+import {
+  BANK_CASH_WORDS,
+  buildLedger,
+  cashBankKind,
+  isBranchCashFee,
+  type CashEntry,
+  type CashLedger,
+  type CashMove,
+} from './cash-core'
 import { CASH_CURRENCY, CASH_T } from './cash-texts'
+import { round2 } from '@/lib/utils'
 
 /**
  * Stan kasy firmy: odczyt pozycji gotówkowych z faktur, dokumentów i wyciągów oraz wpisów
@@ -15,7 +24,9 @@ const PAGE = 1000
 
 /** Wszystkie wiersze zapytania (strony po 1000). */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-async function all(build: (from: number, to: number) => PromiseLike<{ data: any[] | null; error: { message: string } | null }>): Promise<Row[]> {
+async function all(
+  build: (from: number, to: number) => PromiseLike<{ data: any[] | null; error: { message: string } | null }>,
+): Promise<Row[]> {
   const out: Row[] = []
   for (let from = 0; from < 50000; from += PAGE) {
     const { data, error } = await build(from, from + PAGE - 1)
@@ -30,7 +41,10 @@ async function all(build: (from: number, to: number) => PromiseLike<{ data: any[
 async function byIds(db: Db, table: string, cols: string, col: string, ids: string[]): Promise<Row[]> {
   const out: Row[] = []
   for (let i = 0; i < ids.length; i += 200) {
-    const { data, error } = await db.from(table).select(cols).in(col, ids.slice(i, i + 200))
+    const { data, error } = await db
+      .from(table)
+      .select(cols)
+      .in(col, ids.slice(i, i + 200))
     if (error) throw new Error(error.message)
     out.push(...((data ?? []) as unknown as Row[]))
   }
@@ -50,6 +64,7 @@ export async function loadEntries(db: Db, companyId: string): Promise<CashEntry[
         .eq('company_id', companyId)
         .is('deleted_at', null)
         .order('entry_date')
+        .order('id')
         .range(f, t),
     )
     return rows.map(r => ({ ...r, amount: Number(r.amount) })) as CashEntry[]
@@ -86,7 +101,9 @@ export async function loadCash(companyId: string): Promise<CashResult> {
     all((f, t) =>
       db
         .from('ksef_imported_invoices')
-        .select('id, invoice_number, seller_name, issue_date, paid_at, currency, gross_amount, paid_amount, payment_status, review_status')
+        .select(
+          'id, invoice_number, seller_name, issue_date, paid_at, currency, gross_amount, paid_amount, payment_status, review_status',
+        )
         .eq('company_id', companyId)
         .eq('subject_type', 'Subject2')
         .eq('payment_method', 'cash')
@@ -98,7 +115,9 @@ export async function loadCash(companyId: string): Promise<CashResult> {
     all((f, t) =>
       db
         .from('documents')
-        .select('id, file_name, counterparty, amount, currency, doc_date, paid_at, ksef_invoice_id, bank_transaction_id')
+        .select(
+          'id, file_name, counterparty, amount, currency, doc_date, paid_at, ksef_invoice_id, bank_transaction_id',
+        )
         .eq('company_id', companyId)
         .eq('payment_method', 'cash')
         .is('ksef_invoice_id', null)
@@ -122,7 +141,9 @@ export async function loadCash(companyId: string): Promise<CashResult> {
     all((f, t) =>
       db
         .from('sales_invoices')
-        .select('id, number, buyer_name, issue_date, paid_at, currency, gross_total, paid_amount, payment_status, status, ksef_number')
+        .select(
+          'id, number, buyer_name, issue_date, paid_at, currency, gross_total, paid_amount, payment_status, status, ksef_number',
+        )
         .eq('company_id', companyId)
         .eq('payment_method', 'cash')
         .in('payment_status', ['paid', 'partial'])
@@ -133,7 +154,9 @@ export async function loadCash(companyId: string): Promise<CashResult> {
     all((f, t) =>
       db
         .from('ksef_imported_invoices')
-        .select('id, invoice_number, buyer_name, issue_date, paid_at, currency, gross_amount, paid_amount, review_status, ksef_number')
+        .select(
+          'id, invoice_number, buyer_name, issue_date, paid_at, currency, gross_amount, paid_amount, review_status, ksef_number',
+        )
         .eq('company_id', companyId)
         .eq('subject_type', 'Subject1')
         .eq('payment_method', 'cash')
@@ -157,25 +180,54 @@ export async function loadCash(companyId: string): Promise<CashResult> {
   const ksefIds = [...new Set(pays.map(p => p.ksef_invoice_id).filter(Boolean))] as string[]
   const liveSales = sales.filter(s => s.status !== 'draft' && s.status !== 'cancelled')
   const salesKsefNumbers = new Set(liveSales.map(s => s.ksef_number).filter(Boolean))
-  const liveKsefSales = ksefSales.filter(s => s.review_status !== 'rejected' && s.review_status !== 'hidden' && !(s.ksef_number && salesKsefNumbers.has(s.ksef_number)))
-  const includedIds = entries.filter(e => e.kind === 'include' && e.ref_type === 'bank_tx' && e.ref_id).map(e => e.ref_id!)
+  const liveKsefSales = ksefSales.filter(
+    s =>
+      s.review_status !== 'rejected' &&
+      s.review_status !== 'hidden' &&
+      !(s.ksef_number && salesKsefNumbers.has(s.ksef_number)),
+  )
+  const includedIds = entries
+    .filter(e => e.kind === 'include' && e.ref_type === 'bank_tx' && e.ref_id)
+    .map(e => e.ref_id!)
   const known = new Set(bankRows.map(r => r.id as string))
   const extra = includedIds.filter(id => !known.has(id))
   // Zapytania zależne od powyższych (po id) – też naraz
   const [purchasePays, appInvRows, ksefInvRows, salesPays, ksefSalesPays, extraBank] = await Promise.all([
-    byIds(db, 'purchase_invoice_payments', 'ksef_invoice_id, bank_transaction_id', 'ksef_invoice_id', livePurchases.map(p => p.id)),
+    byIds(
+      db,
+      'purchase_invoice_payments',
+      'ksef_invoice_id, bank_transaction_id',
+      'ksef_invoice_id',
+      livePurchases.map(p => p.id),
+    ),
     byIds(db, 'sales_invoices', 'id, number, buyer_name, currency', 'id', appIds),
     byIds(db, 'ksef_imported_invoices', 'id, invoice_number, buyer_name, currency', 'id', ksefIds),
-    byIds(db, 'sales_invoice_payments', 'invoice_id', 'invoice_id', liveSales.map(s => s.id)),
-    byIds(db, 'sales_invoice_payments', 'ksef_invoice_id', 'ksef_invoice_id', liveKsefSales.map(s => s.id)),
-    extra.length ? byIds(db, 'bank_transactions', 'id, booking_date, amount, currency, title, counterparty_name, company_id', 'id', extra) : Promise.resolve([] as Row[]),
+    byIds(
+      db,
+      'sales_invoice_payments',
+      'invoice_id',
+      'invoice_id',
+      liveSales.map(s => s.id),
+    ),
+    byIds(
+      db,
+      'sales_invoice_payments',
+      'ksef_invoice_id',
+      'ksef_invoice_id',
+      liveKsefSales.map(s => s.id),
+    ),
+    extra.length
+      ? byIds(
+          db,
+          'bank_transactions',
+          'id, booking_date, amount, currency, title, counterparty_name, company_id',
+          'id',
+          extra,
+        )
+      : Promise.resolve([] as Row[]),
   ])
   // Zapłacone z rachunku (powiązane z operacją z wyciągu) — nie z kasy
-  const paidFromBank = new Set(
-    purchasePays
-      .filter(r => r.bank_transaction_id)
-      .map(r => r.ksef_invoice_id as string),
-  )
+  const paidFromBank = new Set(purchasePays.filter(r => r.bank_transaction_id).map(r => r.ksef_invoice_id as string))
   for (const p of livePurchases) {
     if (paidFromBank.has(p.id)) continue
     if (!sameCurrency(p.currency)) {
@@ -297,16 +349,25 @@ export async function loadCash(companyId: string): Promise<CashResult> {
 
   // 6. Wyciągi: wypłaty z bankomatu / wpłaty gotówki + operacje dołączone ręcznie
   // dni (na rachunku) z prowizją za wypłatę gotówki w kasie banku
-  const branchFeeDays = new Set(bankRows.filter(r => isBranchCashFee(r.title)).map(r => `${r.bank_account_id ?? ''}|${day(r.booking_date)}`))
+  const branchFeeDays = new Set(
+    bankRows.filter(r => isBranchCashFee(r.title)).map(r => `${r.bank_account_id ?? ''}|${day(r.booking_date)}`),
+  )
   if (extra.length) bankRows.push(...extraBank.filter(r => r.company_id === companyId))
-  const included = new Map(entries.filter(e => e.kind === 'include' && e.ref_type === 'bank_tx' && e.ref_id).map(e => [e.ref_id!, e.id]))
+  const included = new Map(
+    entries.filter(e => e.kind === 'include' && e.ref_type === 'bank_tx' && e.ref_id).map(e => [e.ref_id!, e.id]),
+  )
   const suggestions: CashSuggestion[] = []
   for (const b of bankRows) {
     const amount = Number(b.amount ?? 0)
     const date = day(b.booking_date)
     if (!amount || !date) continue
     if (!sameCurrency(b.currency)) continue
-    const kind = cashBankKind(b.title, b.counterparty_name, amount, branchFeeDays.has(`${b.bank_account_id ?? ''}|${date}`))
+    const kind = cashBankKind(
+      b.title,
+      b.counterparty_name,
+      amount,
+      branchFeeDays.has(`${b.bank_account_id ?? ''}|${date}`),
+    )
     const manual = included.has(b.id)
     if (kind === 'withdrawal' || kind === 'deposit' || manual) {
       moves.push({
@@ -315,7 +376,8 @@ export async function loadCash(companyId: string): Promise<CashResult> {
         // wypłata z rachunku (−) zwiększa kasę, wpłata na rachunek (+) ją zmniejsza
         amount: round2(-amount),
         source: 'bank',
-        label: kind === 'withdrawal' ? CASH_T.bankWithdrawal : kind === 'deposit' ? CASH_T.bankDeposit : CASH_T.bankManual,
+        label:
+          kind === 'withdrawal' ? CASH_T.bankWithdrawal : kind === 'deposit' ? CASH_T.bankDeposit : CASH_T.bankManual,
         counterparty: [b.title, b.counterparty_name].filter(Boolean).join(' · ').slice(0, 160) || null,
         ref_type: 'bank_tx',
         ref_id: b.id,
@@ -323,7 +385,13 @@ export async function loadCash(companyId: string): Promise<CashResult> {
         entry_id: manual && kind !== 'withdrawal' && kind !== 'deposit' ? included.get(b.id) : undefined,
       })
     } else if (kind === 'maybe') {
-      suggestions.push({ id: b.id, date, amount: round2(amount), title: b.title ?? null, counterparty: b.counterparty_name ?? null })
+      suggestions.push({
+        id: b.id,
+        date,
+        amount: round2(amount),
+        title: b.title ?? null,
+        counterparty: b.counterparty_name ?? null,
+      })
     }
   }
   suggestions.sort((a, b) => b.date.localeCompare(a.date))
@@ -354,7 +422,9 @@ export async function loadHistory(companyId: string, moves: CashMove[]): Promise
   const db = createServiceRoleClient()
   const { data, error } = await db
     .from('company_cash_entries')
-    .select('id, kind, entry_date, amount, description, ref_type, ref_id, created_at, created_by, deleted_at, deleted_by')
+    .select(
+      'id, kind, entry_date, amount, description, ref_type, ref_id, created_at, created_by, deleted_at, deleted_by',
+    )
     .eq('company_id', companyId)
     .order('created_at', { ascending: false })
     .limit(500)

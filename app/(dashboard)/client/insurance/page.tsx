@@ -1,5 +1,6 @@
 'use client'
 
+import { APP_LOCALE } from '@/lib/country'
 import { useState, useEffect } from 'react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -17,6 +18,7 @@ import { PolicyFileField, AttachPaymentButton, fillEmpty, type PolicyFile } from
 import { Plus, AlertTriangle, Phone, Mail, Loader2, Bell, BellOff, FileText, Receipt, Download } from 'lucide-react'
 import { useApp } from '@/lib/context'
 import { toast } from 'sonner'
+import { daysUntil, todayInPoland } from '@/lib/insurance/status'
 import type { InsurancePolicy, InsurancePolicyType } from '@/lib/types'
 import { INSURANCE_POLICY_TYPE_LABELS, INSURANCE_POLICY_STATUS_LABELS } from '@/lib/types'
 
@@ -35,7 +37,7 @@ export default function ClientInsurancePage() {
     policy_type: 'oc_auto' as InsurancePolicyType,
     insurer_name: '',
     insured_object: '',
-    start_date: new Date().toISOString().slice(0, 10),
+    start_date: todayInPoland(),
     end_date: '',
     premium_amount: '',
     reminders_enabled: true,
@@ -75,7 +77,11 @@ export default function ClientInsurancePage() {
   const handleAddPolicy = async () => {
     if (!activeCompany) return
     if (!formData.policy_number.trim() || !formData.insurer_name.trim() || !formData.end_date) {
-      toast.error(policyFile ? 'AI nie odczytało wszystkiego z pliku — uzupełnij numer polisy, ubezpieczyciela i datę końca' : 'Uzupełnij dane albo dodaj plik polisy, a AI odczyta je za Ciebie')
+      toast.error(
+        policyFile
+          ? 'AI nie odczytało wszystkiego z pliku — uzupełnij numer polisy, ubezpieczyciela i datę końca'
+          : 'Uzupełnij dane albo dodaj plik polisy, a AI odczyta je za Ciebie',
+      )
       return
     }
     if (!paymentFile && !paymentLater) {
@@ -103,8 +109,11 @@ export default function ClientInsurancePage() {
 
       if (response.ok) {
         // Stara polisa: zapisujemy, ale mówimy wprost, że jest nieaktualna
-        if (formData.end_date && formData.end_date < new Date().toISOString().slice(0, 10)) {
-          toast.warning(`Polisa dodana, ale jest nieaktualna – ochrona skończyła się ${formData.end_date.split('-').reverse().join('.')}. Na liście ma oznaczenie „Wygasła”.`, { duration: 10000 })
+        if (formData.end_date && formData.end_date < todayInPoland()) {
+          toast.warning(
+            `Polisa dodana, ale jest nieaktualna – ochrona skończyła się ${formData.end_date.split('-').reverse().join('.')}. Na liście ma oznaczenie „Wygasła”.`,
+            { duration: 10000 },
+          )
         } else toast.success('Polisa dodana pomyślnie')
         setIsAddOpen(false)
         setFormData(emptyForm())
@@ -150,11 +159,17 @@ export default function ClientInsurancePage() {
   const expiringSoon = policies.filter(p => p.status === 'expiring_soon').length
   const expired = policies.filter(p => p.status === 'expired')
   const unpaid = policies.filter(p => !p.payment_confirmation_url && p.status !== 'cancelled').length
-  const today = new Date().toISOString().slice(0, 10)
-  const overduePay = policies.filter(p => !p.payment_confirmation_url && p.status !== 'cancelled' && p.payment_due_date && p.payment_due_date < today)
+  const today = todayInPoland()
+  const overduePay = policies.filter(
+    p => !p.payment_confirmation_url && p.status !== 'cancelled' && p.payment_due_date && p.payment_due_date < today,
+  )
 
   if (!activeCompany) {
-    return <Alert><AlertDescription>Wybierz firmę</AlertDescription></Alert>
+    return (
+      <Alert>
+        <AlertDescription>Wybierz firmę</AlertDescription>
+      </Alert>
+    )
   }
 
   return (
@@ -171,10 +186,8 @@ export default function ClientInsurancePage() {
 
       {expiringSoon > 0 && (
         <Alert className="border-yellow-200 bg-yellow-50">
-          <AlertTriangle className="h-4 w-4 text-yellow-600" />
-          <AlertDescription className="text-yellow-800">
-            {expiringSoon} polis wygasa w ciągu 30 dni
-          </AlertDescription>
+          <AlertTriangle className="h-4 w-4 text-yellow-700 dark:text-yellow-400" />
+          <AlertDescription className="text-yellow-800">{expiringSoon} polis wygasa w ciągu 30 dni</AlertDescription>
         </Alert>
       )}
 
@@ -182,7 +195,8 @@ export default function ClientInsurancePage() {
         <Alert className="border-red-200 bg-red-50">
           <AlertTriangle className="h-4 w-4 text-red-600" />
           <AlertDescription className="text-red-800">
-            Nieaktualne polisy (ochrona już się skończyła): {expired.map(p => p.policy_number).join(', ')}. Dodaj aktualną polisę albo usuń starą z listy.
+            Nieaktualne polisy (ochrona już się skończyła): {expired.map(p => p.policy_number).join(', ')}. Dodaj
+            aktualną polisę albo usuń starą z listy.
           </AlertDescription>
         </Alert>
       )}
@@ -191,7 +205,8 @@ export default function ClientInsurancePage() {
         <Alert className="border-red-600 bg-red-100">
           <AlertTriangle className="h-4 w-4 text-red-700" />
           <AlertDescription className="text-red-900 font-medium">
-            Minął 7-dniowy termin na potwierdzenie płatności: {overduePay.map(p => p.policy_number).join(', ')}. Dołącz potwierdzenie przelewu z banku na karcie polisy.
+            Minął 7-dniowy termin na potwierdzenie płatności: {overduePay.map(p => p.policy_number).join(', ')}. Dołącz
+            potwierdzenie przelewu z banku na karcie polisy.
           </AlertDescription>
         </Alert>
       )}
@@ -200,7 +215,8 @@ export default function ClientInsurancePage() {
         <Alert className="border-red-200 bg-red-50">
           <Receipt className="h-4 w-4 text-red-600" />
           <AlertDescription className="text-red-800">
-            {unpaid === 1 ? '1 polisa nie ma' : `${unpaid} polis nie ma`} potwierdzenia płatności. Dołącz je na karcie polisy.
+            {unpaid === 1 ? '1 polisa nie ma' : `${unpaid} polis nie ma`} potwierdzenia płatności. Dołącz je na karcie
+            polisy.
           </AlertDescription>
         </Alert>
       )}
@@ -222,16 +238,27 @@ export default function ClientInsurancePage() {
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {policies.map(policy => {
-            const endDate = new Date(policy.end_date)
-            const daysLeft = Math.ceil((endDate.getTime() - Date.now()) / 86400000)
+            const endDate = new Date(policy.end_date + 'T12:00:00')
+            const daysLeft = daysUntil(policy.end_date, today)
 
             return (
-              <Card key={policy.id} className={policy.status === 'expiring_soon' ? 'border-yellow-200 bg-yellow-50' : policy.status === 'expired' ? 'border-red-200 bg-red-50' : ''}>
+              <Card
+                key={policy.id}
+                className={
+                  policy.status === 'expiring_soon'
+                    ? 'border-yellow-200 bg-yellow-50'
+                    : policy.status === 'expired'
+                      ? 'border-red-200 bg-red-50'
+                      : ''
+                }
+              >
                 <CardContent className="pt-6 space-y-4">
                   <div className="flex items-start justify-between">
                     <div>
                       <p className="font-mono font-bold text-sm">{policy.policy_number}</p>
-                      <p className="text-xs text-muted-foreground mt-1">{INSURANCE_POLICY_TYPE_LABELS[policy.policy_type]}</p>
+                      <p className="text-xs text-muted-foreground mt-1">
+                        {INSURANCE_POLICY_TYPE_LABELS[policy.policy_type]}
+                      </p>
                     </div>
                     <Badge variant={policy.status === 'active' ? 'default' : 'destructive'}>
                       {INSURANCE_POLICY_STATUS_LABELS[policy.status]}
@@ -239,11 +266,15 @@ export default function ClientInsurancePage() {
                   </div>
 
                   <div className="space-y-2 text-sm">
-                    <p><span className="font-medium">Ubezpieczyciel:</span> {policy.insurer_name}</p>
+                    <p>
+                      <span className="font-medium">Ubezpieczyciel:</span> {policy.insurer_name}
+                    </p>
                     {policy.insured_object && (
                       <div className="rounded-lg border border-primary/20 bg-primary/5 px-3 py-2.5">
                         <p className="text-xs font-semibold uppercase tracking-wide text-primary">Dotyczy</p>
-                        <p className="mt-1 text-base font-medium leading-relaxed text-foreground break-words">{policy.insured_object}</p>
+                        <p className="mt-1 text-base font-medium leading-relaxed text-foreground break-words">
+                          {policy.insured_object}
+                        </p>
                       </div>
                     )}
                     {vehicles && (
@@ -260,7 +291,10 @@ export default function ClientInsurancePage() {
                         }}
                       />
                     )}
-                    <p><span className="font-medium">Wygasa:</span> {endDate.toLocaleDateString('pl-PL')} ({daysLeft} dni)</p>
+                    <p>
+                      <span className="font-medium">Wygasa:</span> {endDate.toLocaleDateString(APP_LOCALE)} ({daysLeft}{' '}
+                      dni)
+                    </p>
                     <button
                       type="button"
                       onClick={() => toggleReminders(policy)}
@@ -268,30 +302,54 @@ export default function ClientInsurancePage() {
                       title="Kliknij, aby włączyć lub wyłączyć"
                     >
                       {policy.reminders_enabled === false ? (
-                        <><BellOff className="h-3.5 w-3.5" /> Przypomnienia wyłączone</>
+                        <>
+                          <BellOff className="h-3.5 w-3.5" /> Przypomnienia wyłączone
+                        </>
                       ) : (
-                        <><Bell className="h-3.5 w-3.5" /> Przypomnienie miesiąc i tydzień przed końcem</>
+                        <>
+                          <Bell className="h-3.5 w-3.5" /> Przypomnienie miesiąc i tydzień przed końcem
+                        </>
                       )}
                     </button>
                     {Number(policy.premium_amount) > 0 && (
-                      <p><span className="font-medium">Składka:</span> {Number(policy.premium_amount).toLocaleString('pl-PL')} PLN</p>
+                      <p>
+                        <span className="font-medium">Składka:</span>{' '}
+                        {Number(policy.premium_amount).toLocaleString(APP_LOCALE)} PLN
+                      </p>
                     )}
                   </div>
 
                   <div className="space-y-2 pt-2 border-t text-sm">
                     {policy.document_url && (
-                      <a href={policy.document_url} target="_blank" rel="noreferrer" className="flex items-center gap-1.5 text-blue-600 hover:underline [overflow-wrap:anywhere]">
+                      <a
+                        href={policy.document_url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="flex items-center gap-1.5 text-blue-600 hover:underline [overflow-wrap:anywhere]"
+                      >
                         <FileText className="h-4 w-4" /> {policy.document_name || 'Plik polisy'}
                       </a>
                     )}
                     {(policy.linked_documents ?? []).map(d => (
-                      <a key={d.id} href={d.url ?? `/client/documents?doc=${d.id}`} target="_blank" rel="noreferrer" className="flex items-center gap-1.5 text-blue-600 hover:underline [overflow-wrap:anywhere]">
+                      <a
+                        key={d.id}
+                        href={d.url ?? `/client/documents?doc=${d.id}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="flex items-center gap-1.5 text-blue-600 hover:underline [overflow-wrap:anywhere]"
+                      >
                         <FileText className="h-4 w-4" /> {d.name}
                       </a>
                     ))}
                     {policy.payment_confirmation_url ? (
-                      <a href={policy.payment_confirmation_url} target="_blank" rel="noreferrer" className="flex items-center gap-1.5 text-green-700 hover:underline [overflow-wrap:anywhere]">
-                        <Receipt className="h-4 w-4" /> Potwierdzenie płatności{policy.payment_confirmation_name ? `: ${policy.payment_confirmation_name}` : ''}
+                      <a
+                        href={policy.payment_confirmation_url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="flex items-center gap-1.5 text-green-700 hover:underline [overflow-wrap:anywhere]"
+                      >
+                        <Receipt className="h-4 w-4" /> Potwierdzenie płatności
+                        {policy.payment_confirmation_name ? `: ${policy.payment_confirmation_name}` : ''}
                       </a>
                     ) : (
                       <div className="space-y-2">
@@ -300,13 +358,26 @@ export default function ClientInsurancePage() {
                           <AttachPaymentButton
                             companyId={activeCompany.id}
                             policyId={policy.id}
-                            onDone={f => setPolicies(ps => ps.map(p => (p.id === policy.id ? { ...p, payment_confirmation_url: f.url, payment_confirmation_name: f.name } : p)))}
+                            onDone={f =>
+                              setPolicies(ps =>
+                                ps.map(p =>
+                                  p.id === policy.id
+                                    ? { ...p, payment_confirmation_url: f.url, payment_confirmation_name: f.name }
+                                    : p,
+                                ),
+                              )
+                            }
                           />
                         </div>
                       </div>
                     )}
                     {policy.document_url && policy.payment_confirmation_url && (
-                      <Button size="sm" variant="outline" className="h-auto min-h-8 max-w-full whitespace-normal py-1.5 text-left" asChild>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="h-auto min-h-8 max-w-full whitespace-normal py-1.5 text-left"
+                        asChild
+                      >
                         <a href={`/api/insurance-policies/bundle?id=${policy.id}`}>
                           <Download className="h-4 w-4 mr-1.5" /> Pobierz polisę z potwierdzeniem (PDF)
                         </a>
@@ -321,14 +392,14 @@ export default function ClientInsurancePage() {
                       <div className="flex gap-2 mt-2">
                         {policy.agent_phone && (
                           <Button size="sm" variant="ghost" asChild>
-                            <a href={`tel:${policy.agent_phone}`}>
+                            <a aria-label="Zadzwoń" href={`tel:${policy.agent_phone}`}>
                               <Phone className="h-4 w-4" />
                             </a>
                           </Button>
                         )}
                         {policy.agent_email && (
                           <Button size="sm" variant="ghost" asChild>
-                            <a href={`mailto:${policy.agent_email}`}>
+                            <a aria-label="Wyślij e-mail" href={`mailto:${policy.agent_email}`}>
                               <Mail className="h-4 w-4" />
                             </a>
                           </Button>
@@ -347,7 +418,9 @@ export default function ClientInsurancePage() {
         <DialogContent className="max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>Dodaj polisę</DialogTitle>
-            <DialogDescription>Dodaj plik polisy, a AI uzupełni puste pola. Możesz też wpisać dane ręcznie.</DialogDescription>
+            <DialogDescription>
+              Dodaj plik polisy, a AI uzupełni puste pola. Możesz też wpisać dane ręcznie.
+            </DialogDescription>
           </DialogHeader>
 
           <div className="space-y-4">
@@ -364,20 +437,26 @@ export default function ClientInsurancePage() {
             <div>
               <Label>Numer polisy *</Label>
               <Input
+                aria-label="Numer polisy"
                 value={formData.policy_number}
-                onChange={(e) => setFormData({ ...formData, policy_number: e.target.value })}
+                onChange={e => setFormData({ ...formData, policy_number: e.target.value })}
               />
             </div>
 
             <div>
               <Label>Typ polisy *</Label>
-              <Select value={formData.policy_type} onValueChange={(v) => setFormData({ ...formData, policy_type: v as any })}>
-                <SelectTrigger>
+              <Select
+                value={formData.policy_type}
+                onValueChange={v => setFormData({ ...formData, policy_type: v as any })}
+              >
+                <SelectTrigger aria-label="Typ polisy">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
                   {Object.entries(INSURANCE_POLICY_TYPE_LABELS).map(([k, v]) => (
-                    <SelectItem key={k} value={k}>{v}</SelectItem>
+                    <SelectItem key={k} value={k}>
+                      {v}
+                    </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
@@ -386,8 +465,9 @@ export default function ClientInsurancePage() {
             <div>
               <Label>Ubezpieczyciel *</Label>
               <Input
+                aria-label="Ubezpieczyciel"
                 value={formData.insurer_name}
-                onChange={(e) => setFormData({ ...formData, insurer_name: e.target.value })}
+                onChange={e => setFormData({ ...formData, insurer_name: e.target.value })}
                 placeholder="PZU, ERGO..."
               />
             </div>
@@ -395,28 +475,33 @@ export default function ClientInsurancePage() {
             <div>
               <Label>Przedmiot ubezpieczenia</Label>
               <Input
+                aria-label="Przedmiot ubezpieczenia"
                 value={formData.insured_object}
-                onChange={(e) => setFormData({ ...formData, insured_object: e.target.value })}
+                onChange={e => setFormData({ ...formData, insured_object: e.target.value })}
                 placeholder="np. nr rejestracyjny lub adres"
               />
-              <p className="text-xs text-muted-foreground mt-1">Auto z Pojazdów przypiszemy samo po numerze rejestracyjnym lub VIN.</p>
+              <p className="text-xs text-muted-foreground mt-1">
+                Auto z Pojazdów przypiszemy samo po numerze rejestracyjnym lub VIN.
+              </p>
             </div>
 
             <div className="grid grid-cols-2 gap-4">
               <div>
                 <Label>Data początku</Label>
                 <Input
+                  aria-label="Data początku"
                   type="date"
                   value={formData.start_date}
-                  onChange={(e) => setFormData({ ...formData, start_date: e.target.value })}
+                  onChange={e => setFormData({ ...formData, start_date: e.target.value })}
                 />
               </div>
               <div>
                 <Label>Data końca *</Label>
                 <Input
+                  aria-label="Data końca"
                   type="date"
                   value={formData.end_date}
-                  onChange={(e) => setFormData({ ...formData, end_date: e.target.value })}
+                  onChange={e => setFormData({ ...formData, end_date: e.target.value })}
                 />
               </div>
             </div>
@@ -424,22 +509,26 @@ export default function ClientInsurancePage() {
             <div>
               <Label>Składka (грн)</Label>
               <Input
+                aria-label="Składka (PLN)"
                 type="number"
+                min={0}
                 inputMode="decimal"
                 value={formData.premium_amount}
-                onChange={(e) => setFormData({ ...formData, premium_amount: e.target.value })}
+                onChange={e => setFormData({ ...formData, premium_amount: e.target.value })}
               />
             </div>
 
             <div className="flex items-start justify-between gap-4 rounded-md border p-3">
               <div>
                 <Label htmlFor="policy-reminders">Przypomnij o końcu polisy</Label>
-                <p className="text-xs text-muted-foreground mt-1">Miesiąc i tydzień przed datą końca (w aplikacji i e-mailem)</p>
+                <p className="text-xs text-muted-foreground mt-1">
+                  Miesiąc i tydzień przed datą końca (w aplikacji i e-mailem)
+                </p>
               </div>
               <Switch
                 id="policy-reminders"
                 checked={formData.reminders_enabled}
-                onCheckedChange={(v) => setFormData({ ...formData, reminders_enabled: v })}
+                onCheckedChange={v => setFormData({ ...formData, reminders_enabled: v })}
               />
             </div>
 
@@ -456,10 +545,16 @@ export default function ClientInsurancePage() {
               />
               {!paymentFile && (
                 <label className="flex items-start gap-2 text-sm">
-                  <Checkbox className="mt-0.5" checked={paymentLater} onCheckedChange={v => setPaymentLater(v === true)} />
+                  <Checkbox
+                    className="mt-0.5"
+                    checked={paymentLater}
+                    onCheckedChange={v => setPaymentLater(v === true)}
+                  />
                   <span>
                     Dołączę później (do 7 dni)
-                    <span className="block text-xs text-muted-foreground">Codziennie przypomnimy w aplikacji i e-mailem, aż dołączysz potwierdzenie.</span>
+                    <span className="block text-xs text-muted-foreground">
+                      Codziennie przypomnimy w aplikacji i e-mailem, aż dołączysz potwierdzenie.
+                    </span>
                   </span>
                 </label>
               )}

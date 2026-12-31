@@ -60,7 +60,7 @@ export function canUseAccountantMode(role: string | null | undefined, companyAcc
 const ACCOUNTANT_ACCOUNT_ROLES = new Set(['accountant', 'accountant_admin', 'super_admin'])
 
 /**
- * Czy pokazać „Tryb księgowej” w przełączniku przy tej firmie (11.12.2026, prośba użytkownika):
+ * Czy pokazać „Tryb księgowej” w przełączniku przy tej firmie:
  * konto księgowe/biuro/superadmin – zawsze; osoba z kontem „client” – tylko gdy jest księgową
  * w AKTUALNIE wybranej firmie. Właściciel firmy, w której nie jest księgową, nie widzi przełącznika wcale.
  * companyId === undefined = brak kontekstu firmy (np. panel protokolanta): wystarczy rola księgowej gdziekolwiek.
@@ -107,4 +107,20 @@ export function markViewModeSwitch(mode: ViewMode) {
 
 export function isSwitchingViewMode(mode: ViewMode): boolean {
   return !!switchMark && switchMark.mode === mode && Date.now() - switchMark.at < 5000
+}
+
+/**
+ * Czy wybór firmy wymaga przejścia do Trybu użytkownika. W Trybie księgowej lista w nagłówku ma tylko
+ * firmy, w których osoba jest księgową; własna firma (Właściciel) spoza tej listy byłaby od razu cofnięta
+ * przez kontekst do pierwszej firmy księgowej – firma „nie przełączała się”, mimo komunikatu o zmianie.
+ */
+export function needsClientModeFor(
+  companyId: string,
+  mode: ViewMode,
+  headerCompanies: { id: string }[],
+  user: { role?: string | null; accountant_company_ids?: string[] } | null | undefined,
+): boolean {
+  if (mode !== 'accountant') return false
+  if (headerCompanies.some(c => c.id === companyId)) return false
+  return companiesForViewMode([{ id: companyId }], mode, user).length === 0
 }

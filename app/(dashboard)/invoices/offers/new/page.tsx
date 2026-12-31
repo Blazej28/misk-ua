@@ -11,7 +11,11 @@ function NewDoc() {
   const sp = useSearchParams()
   // /invoices/wz/new: nowa WZ (osobny moduł), /invoices/offers/new?kind=…: oferta albo inny rodzaj
   const kind = usePathname().startsWith('/invoices/wz') ? 'delivery' : docKindOf(sp.get('kind'))
-  return activeCompany ? <OfferEditor companyId={activeCompany.id} kind={kind} /> : <p className="text-muted-foreground">Wybierz firmę.</p>
+  return activeCompany ? (
+    <OfferEditor companyId={activeCompany.id} kind={kind} />
+  ) : (
+    <p className="text-muted-foreground">Wybierz firmę.</p>
+  )
 }
 
 export default function NewOfferPage() {

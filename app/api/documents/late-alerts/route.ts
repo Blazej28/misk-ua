@@ -11,7 +11,12 @@ export async function GET(request: NextRequest) {
   const companyId = sp.get('companyId')
   const g = await requireCompanyAccess(companyId, { view: 'documents' })
   if (g.error) return g.error
-  let q = createServiceRoleClient().from('late_document_alerts').select('*').eq('company_id', companyId!).order('created_at', { ascending: false }).limit(50)
+  let q = createServiceRoleClient()
+    .from('late_document_alerts')
+    .select('*')
+    .eq('company_id', companyId!)
+    .order('created_at', { ascending: false })
+    .limit(50)
   if (sp.get('all') !== '1') q = q.eq('status', 'open')
   const { data, error } = await q
   if (error) return NextResponse.json({ alerts: [] })
@@ -23,11 +28,17 @@ export async function GET(request: NextRequest) {
  * Decyzja księgowej. 'current_period' przy zakupie przenosi go do bieżącego miesiąca; pozostałe tylko zapisują decyzję.
  */
 export async function PATCH(request: NextRequest) {
-  const body = (await request.json().catch(() => ({}))) as { companyId?: string; id?: string; decision?: string; note?: string }
-  const g = await requireCompanyAccess(body.companyId, { permission: 'invoices' })
+  const body = (await request.json().catch(() => ({}))) as {
+    companyId?: string
+    id?: string
+    decision?: string
+    note?: string
+  }
+  const g = await requireCompanyAccess(body.companyId, { permission: 'invoices', write: true })
   if (g.error) return g.error
   const id = body.id
-  if (!id || !['correction', 'current_period', 'declaration', 'none'].includes(body.decision ?? '')) return jsonError(400, 'Wybierz decyzję')
+  if (!id || !['correction', 'current_period', 'declaration', 'none'].includes(body.decision ?? ''))
+    return jsonError(400, 'Wybierz decyzję')
   const r = await decideLateAlert({
     companyId: body.companyId!,
     id,

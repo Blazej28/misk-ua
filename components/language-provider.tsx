@@ -1,7 +1,14 @@
 'use client'
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
-import { LANG_COOKIE, LANG_STORAGE, cleanUiLanguage, looksTranslatable, type Dict, type UiLanguage } from '@/lib/i18n/core'
+import {
+  LANG_COOKIE,
+  LANG_STORAGE,
+  cleanUiLanguage,
+  looksTranslatable,
+  type Dict,
+  type UiLanguage,
+} from '@/lib/i18n/core'
 import { DomTranslator } from '@/lib/i18n/dom'
 
 interface LanguageContextValue {
@@ -16,7 +23,7 @@ export function useLanguage() {
 }
 
 /** Wersja pamięci podręcznej tłumaczeń w przeglądarce (zmiana = pobranie od nowa). */
-const CACHE_VERSION = 2
+const CACHE_VERSION = 3
 const cacheKey = (lang: string) => `msk-i18n-${lang}-v${CACHE_VERSION}`
 /** Napisy, których serwer nie tłumaczy (np. nazwy firm), żeby nie pytać o nie ponownie. */
 const SKIP_MARK = '\u0000'
@@ -73,8 +80,12 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
       const cached = readCache(target)
       for (const t of texts) {
         const tr = got[t]
-        cached[t] = typeof tr === 'string' && tr ? tr : SKIP_MARK
-        if (typeof tr === 'string' && tr) dict.current[t] = tr
+        // Brak tłumaczenia nie trafia już na stałe do pamięci przeglądarki: chwilowy błąd SI
+        // zostawiał napisy po polsku na zawsze (mieszanka języków). Pytamy ponownie przy następnym wejściu.
+        if (typeof tr === 'string' && tr) {
+          cached[t] = tr
+          dict.current[t] = tr
+        }
       }
       writeCache(target, cached)
       translator.current?.setDict(dict.current)
@@ -147,7 +158,9 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
     } catch {
       /* prywatne okno */
     }
-    const initial = cleanUiLanguage(stored)
+    // Testy e2e czytają napisy źródłowe (polskie); w prawdziwym buildzie zmiennej nie ma i polskiego nie da się wybrać.
+    const sourceTexts = process.env.NEXT_PUBLIC_E2E_SOURCE_TEXTS === '1' && stored === 'pl'
+    const initial: UiLanguage = sourceTexts ? 'pl' : cleanUiLanguage(stored)
     setLangState(initial)
     if (initial !== 'pl') void apply(initial)
     return () => translator.current?.stop()

@@ -1,13 +1,11 @@
+import { APP_LOCALE } from '@/lib/country'
+
 /**
- * Teksty i słowa kraju dla rejestru umów pracowniczych (Кадри → Договори → „Реєстр договорів і додаткових угод”),
- * poleceń MiSKI / WhatsApp („підготуй трудовий договір…”) i aneksów. Jedyny plik rejestru różny w PL, SK i UA –
+ * Teksty i słowa kraju dla rejestru umów pracowniczych (Kadry → Umowy → „Rejestr umów i aneksów”),
+ * poleceń MiSKi / WhatsApp („przygotuj umowę…”) i aneksów. Jedyny plik rejestru różny w PL, SK i UA –
  * logika (register.ts, register-server.ts) jest wspólna.
  *
- * Версія: УКРАЇНСЬКА (КЗпП: трудовий договір ст. 21, 24; ЦК: договір про надання послуг, гл. 63).
- * Внутрішні види: employment_contract = трудовий договір, civil_law = цивільно-правовий договір (надання послуг).
- *
- * Słowa poleceń: tekst po fold() (małe litery, bez znaków diakrytycznych: й → и, ї → і).
- * \b w JS nie działa z cyrylicą – regexy budujemy przez ua(), które zamienia \b i \w na wersje z cyrylicą.
+ * Wersja: UKRAIŃSKA (КЗпП: трудовий договір; ЦК, гл. 63: договір про надання послуг).
  */
 
 export const COUNTRY = 'UA' as const
@@ -15,10 +13,11 @@ export const COUNTRY = 'UA' as const
 export const RT = {
   locale: 'uk-UA',
   currency: 'грн',
-  /** Bez kwoty = minimalna stawka – w UA zawsze podajemy kwotę. */
+  /** Zlecenie bez kwoty = minimalna stawka godzinowa z ustawy (tylko PL). */
   minimumRateAllowed: false,
-  /** Oświadczenie zleceniobiorcy dla ZUS istnieje tylko w PL. */
+  /** Oświadczenie zleceniobiorcy do celów ZUS w generatorze (tylko PL). */
   zusStatement: false,
+  /** Słowo przed numerem identyfikacyjnym firmy w nagłówku PDF. */
   taxIdLabel: 'ЄДРПОУ',
   pageLabel: (i: number, n: number) => `Сторінка ${i} з ${n}`,
   draftWatermark: 'ПРОЄКТ – НЕ ПІДПИСУВАТИ',
@@ -41,9 +40,11 @@ export const RT = {
   },
   docType: { contract: 'Договір', annex: 'Додаткова угода' },
   kind: { civil_law: 'Цивільно-правовий договір', employment_contract: 'Трудовий договір' },
+  /** „do umowy …” w tytule aneksu */
   kindGenitive: { civil_law: 'цивільно-правового договору', employment_contract: 'трудового договору' },
-  source: { web: 'веб-панель', whatsapp: 'WhatsApp', miska: 'MiSKA' },
+  source: { web: 'веб-панель', whatsapp: 'WhatsApp', miska: 'MiSKa' },
 
+  /** Nazwy danych, o które MiSKa dopytuje (kolejność pytań). */
   fields: {
     worker: 'особа з картотеки (ім’я та прізвище)',
     start: 'з якої дати діє договір (перший робочий день)',
@@ -58,7 +59,8 @@ export const RT = {
     effective: 'з якої дати діє додаткова угода',
     change: 'що змінює додаткова угода (оклад, посаду, строк)',
   } as Record<string, string>,
-  answerExample: 'напр. „посада комірник, оклад 18000 грн, повний робочий день, місце роботи Київ, з 1.1.2027 безстроково”',
+  answerExample:
+    'напр. „посада комірник, оклад 18000 грн, повний робочий день, місце роботи Київ, з 1.1.2027 безстроково”',
 
   legalReview:
     'Зразок програми – перед використанням потребує юридичної перевірки (перевірте текст з юристом або бухгалтером з кадрів; MiSK не надає юридичних консультацій).',
@@ -67,8 +69,10 @@ export const RT = {
   templateNotApproved: 'Шаблон компанії не затверджено',
   approveTemplate: 'Затвердити шаблон',
   templateApprovedToast: 'Шаблон затверджено – з нього можна готувати договори на підпис.',
-  templateNeedsApproval: 'Цей шаблон компанії не затверджено. Затвердьте його („Затвердити шаблон”) або виберіть зразок програми.',
+  templateNeedsApproval:
+    'Цей шаблон компанії не затверджено. Затвердьте його („Затвердити шаблон”) або виберіть зразок програми.',
 
+  // ——— panel ———
   registerTitle: 'Реєстр договорів і додаткових угод',
   registerHelp:
     'Кожен договір і додаткова угода з історією. Згенерований договір – це проєкт, доки ви його не затвердите; підписаним він стає лише після завантаження скану (або ручної позначки).',
@@ -80,7 +84,8 @@ export const RT = {
   colSource: 'Джерело',
   colActions: 'Дії',
   indefinite: 'безстроково',
-  empty: 'У реєстрі немає договорів. Підготуйте договір генератором або попросіть MiSKA, напр. „підготуй трудовий договір для Івана Петренка”.',
+  empty:
+    'У реєстрі немає договорів. Підготуйте договір генератором або попросіть MiSKA, напр. „підготуй трудовий договір для Івана Петренка”.',
   missingBadge: (n: number) => `бракує даних: ${n}`,
   preview: 'Перегляд PDF',
   fill: 'Доповнити дані',
@@ -91,7 +96,8 @@ export const RT = {
   uploadScan: 'Завантажити підписаний скан',
   scanSaved: 'Скан збережено – договір має статус „Підписаний”.',
   markSigned: 'Позначити як підписаний (без скану)',
-  markSignedConfirm: 'Позначити договір як підписаний без скану? Робіть це лише тоді, коли обидві сторони справді його підписали.',
+  markSignedConfirm:
+    'Позначити договір як підписаний без скану? Робіть це лише тоді, коли обидві сторони справді його підписали.',
   markedSigned: 'Позначено як підписаний.',
   addAnnex: 'Додати додаткову угоду',
   terminate: 'Припинити договір',
@@ -138,26 +144,36 @@ export const RT = {
     noWorker: 'Особу не знайдено в картотеці',
   },
 
+  // ——— MiSKa / WhatsApp ———
   chat: {
-    forbidden: 'Трудові договори готує особа з правом „Кадри та зарплата” в цій компанії. Попросіть власника надати доступ.',
+    forbidden:
+      'Трудові договори готує особа з правом „Кадри та зарплата” в цій компанії. Попросіть власника надати доступ.',
     moduleOff: 'Модуль Кадри в цій компанії вимкнено.',
     noWorkers: 'У картотеці ще нікого немає. Додайте особу в Кадрах, потім напишіть ще раз.',
-    whichWorker: (names: string) => `Для кого підготувати договір? Напишіть ім’я та прізвище з картотеки${names ? `, напр. ${names}` : ''}.`,
+    whichWorker: (names: string) =>
+      `Для кого підготувати договір? Напишіть ім’я та прізвище з картотеки${names ? `, напр. ${names}` : ''}.`,
     whichKind: 'Який договір підготувати: „трудовий договір” чи „цивільно-правовий договір” (надання послуг)?',
-    noContractForAnnex: (who: string) => `${who} не має в реєстрі підписаного договору, тому додаткову угоду не готую. Спочатку затвердьте договір і завантажте його скан.`,
-    ask: (what: string, kind: string, who: string) => `📝 Почала проєкт: ${kind} – ${who}. Бракує: ${what}.\nВідповідайте одним повідомленням, ${RT.answerExample}.`,
+    noContractForAnnex: (who: string) =>
+      `${who} не має в реєстрі підписаного договору, тому додаткову угоду не готую. Спочатку затвердьте договір і завантажте його скан.`,
+    ask: (what: string, kind: string, who: string) =>
+      `📝 Почала проєкт: ${kind} – ${who}. Бракує: ${what}.\nВідповідайте одним повідомленням, ${RT.answerExample}.`,
     askMore: (what: string) => `Дякую, зберегла. Ще бракує: ${what}.`,
     ready: (kind: string, number: string, who: string, link: string) =>
       `📄 Проєкт готовий: ${kind} № ${number} – ${who} (статус: Проєкт).\nПеревірте текст і затвердьте на підпис: ${link}\nДоговір НЕ підписаний. Після підписання надішліть мені фото або скан з приміткою „підписаний договір”.`,
-    annexReady: (number: string, who: string, link: string) => `📄 Проєкт додаткової угоди № ${number} – ${who} готовий (статус: Проєкт). Перевірте й затвердьте: ${link}`,
+    annexReady: (number: string, who: string, link: string) =>
+      `📄 Проєкт додаткової угоди № ${number} – ${who} готовий (статус: Проєкт). Перевірте й затвердьте: ${link}`,
     legalNote: 'Зразок програми перед підписанням потребує юридичної перевірки.',
     error: 'Не вдалося зберегти проєкт договору. Спробуйте ще раз за хвилину.',
-    scanAssigned: (who: string, number: string) => `✅ Скан призначено: ${who}, договір ${number} – статус „Підписаний”.`,
-    scanAssignedAnnex: (who: string, number: string) => `✅ Скан призначено: ${who}, додаткова угода ${number} – статус „Підписана”, зміни внесено в картку.`,
+    scanAssigned: (who: string, number: string) =>
+      `✅ Скан призначено: ${who}, договір ${number} – статус „Підписаний”.`,
+    scanAssignedAnnex: (who: string, number: string) =>
+      `✅ Скан призначено: ${who}, додаткова угода ${number} – статус „Підписана”, зміни внесено в картку.`,
     scanUnsigned: (who: string, number: string) =>
       `📎 Файл додала до договору ${number} (${who}), але не бачу підписів обох сторін, тому статус залишається „На підписання”. Коли договір буде підписано, позначте це в Кадри → Договори.`,
-    scanWorkerOnly: (who: string) => `📎 Файл додала до документів: ${who} (підписаний договір). У реєстрі не було договору цієї особи, що очікує підпису.`,
-    scanUnknown: 'Не розпізнала, чий це договір, тому зберегла файл у „Мої документи”. Допишіть ім’я та прізвище працівника або призначте файл у Кадри → Договори.',
+    scanWorkerOnly: (who: string) =>
+      `📎 Файл додала до документів: ${who} (підписаний договір). У реєстрі не було договору цієї особи, що очікує підпису.`,
+    scanUnknown:
+      'Не розпізнала, чий це договір, тому зберегла файл у „Мої документи”. Допишіть ім’я та прізвище працівника або призначте файл у Кадри → Договори.',
     scanReading: '📄 Отримала скан договору. Визначаю, кому він належить, і за хвилину напишу, куди його додала.',
     scanUnsupported: 'Скан договору приймаю як PDF або фото (JPG, PNG).',
     helpLine:
@@ -165,22 +181,31 @@ export const RT = {
   },
 }
 
-/** Режим роботи словами в договорі. */
+/** Wymiar czasu pracy słowami do umowy. */
 export const workTimeText = (num: number, den: number) =>
   num >= den ? 'повний робочий день, 40 годин на тиждень' : `неповний робочий час (${num}/${den} ставки)`
-
 const L = "a-zа-яієґ0-9_'"
+
 /** \b → granica słowa z cyrylicą, \w → litera łacińska lub ukraińska. */
 const ua = (src: string) =>
   new RegExp(src.replace(/\\b/g, `(?:(?<![${L}])(?=[${L}])|(?<=[${L}])(?![${L}]))`).replace(/\\w/g, `[${L}]`))
 
-/** Słowa poleceń (tekst po fold(): małe litery, й → и, ї → і). */
+/**
+ * Słowa poleceń (tekst po normalizeText: małe litery, bez polskich znaków, ł → l).
+ * Wartości (stanowisko, miejsce pracy) czytamy z oryginalnego tekstu w tych samych miejscach.
+ */
 export const LEX = {
-  intent: ua(String.raw`\b(підгот|склад|сформ|створ|згенер|зроб|оформ|напиш|потріб)\w*\b[^?\n]{0,60}?(догов[іо]р|угод|контракт)`),
+  /** „przygotuj / wygeneruj / zrób … umowę | aneks” */
+  intent: ua(
+    String.raw`\b(підгот|склад|сформ|створ|згенер|зроб|оформ|напиш|потріб)\w*\b[^?\n]{0,60}?(догов[іо]р|угод|контракт)`,
+  ),
   annex: ua(String.raw`\bдодатков\w* угод\w*|\bдодат(ок|ку|ком)\b`),
   employment: ua(String.raw`\bтрудов\w* догов[іо]р|\bтрудов\w* контракт|\bтд\b`),
   civil: ua(String.raw`\bцивільн\w*|\bцпд\b|\bцпх\b|\bнадання послуг|\bпідряд\w*`),
-  scan: ua(String.raw`\bпідписан\w* (догов[іо]р|угод|контракт)|\b(догов[іо]р\w*|угод\w*) (вже )?підписан|\bтрудов\w* догов[іо]р|\bцивільно\w*-правов\w* догов|\bдодатков\w* угод|\bскан догов`),
+  /** Skan podpisanej umowy pracowniczej (dopisek przy pliku) – umowy leasingu itp. idą zwykłą drogą */
+  scan: ua(
+    String.raw`\bпідписан\w* (догов[іо]р|угод|контракт)|\b(догов[іо]р\w*|угод\w*) (вже )?підписан|\bтрудов\w* догов[іо]р|\bцивільно\w*-правов\w* догов|\bдодатков\w* угод|\bскан догов`,
+  ),
   signedWord: ua(String.raw`\bпідписан`),
   startWords: ua(String.raw`\b(з|із|від|початок|дата початку|приступає)\s*$`),
   endWords: ua(String.raw`\b(по|до|кінець|закінчення)\s*$`),
@@ -201,13 +226,16 @@ export const LEX = {
   halfTime: ua(String.raw`\b(пів ставки|півставки|0[.,]5 ставки)\b`),
   fraction: ua(String.raw`\b(\d)\s*\/\s*(\d)\s*(ставк\w*)?`),
   workTimeWord: ua(String.raw`\b(ставк\w*|робоч\w* час\w*|робоч\w* день|неповн\w*)\b`),
-  answerHint: ua(String.raw`\b(посад|зарплат|оклад|ставк|робоч\w* (час|день)|місце|з \d|по \d|до \d|безстроков|рнокпп|адрес|угода діє)`),
+  /** Pola, po których rozpoznajemy odpowiedź na pytanie MiSKi */
+  answerHint: ua(
+    String.raw`\b(посад|зарплат|оклад|ставк|робоч\w* (час|день)|місце|з \d|по \d|до \d|безстроков|рнокпп|адрес|угода діє)`,
+  ),
 }
 
-/** Номер додаткової угоди: „ТД 3/2026/Д1”. */
+/** Numer aneksu: „UoP 3/2026/A1”. */
 export const annexNumber = (contractNumber: string, n: number) => `${contractNumber}/Д${n}`
 
-/** Текст додаткової угоди (готовий, з даними) у форматі шаблонів (# заголовок, ## розділ, [PODPISY]). */
+/** Treść aneksu (gotowa, z danymi) w formacie szablonów (# tytuł, ## paragraf, [PODPISY]). */
 export function annexBody(a: {
   number: string
   contractNumber: string
@@ -246,6 +274,7 @@ ${a.changes.map((c, i) => `${i + 1}. ${c}`).join('\n')}
 [PODPISY: Підпис ${employment ? 'Працівника' : 'Виконавця'} | Підпис ${employment ? 'Роботодавця' : 'Замовника'}]`
 }
 
+/** Opisy zmian w aneksie (kolejne punkty § 1). */
 export const annexChangeText = {
   position: (v: string) => `Посада (вид робіт): **${v}**.`,
   salary: (v: string) => `Оклад становить **${v}** на місяць до оподаткування.`,
@@ -255,7 +284,7 @@ export const annexChangeText = {
   end: (v: string | null) => (v ? `Договір діє до **${v}**.` : 'Договір є **безстроковим**.'),
 }
 
-/** Нагадування про відсутні підписані договори (кожні 7 днів, дзвіночок + e-mail + WhatsApp, історія). */
+/** Przypomnienia o brakujących podpisanych umowach (co 7 dni, dzwonek + e-mail + WhatsApp, historia). */
 export const SR = {
   everyDays: 7,
   cardTitle: (n: number) => `Відсутні підписані договори: ${n}`,
@@ -274,15 +303,28 @@ export const SR = {
   stateSigned: 'Підписаний, немає скану',
   remindNow: 'Нагадати зараз',
   remindAll: 'Нагадати про всі зараз',
-  remindConfirm: (n: number) => `Надіслати зараз нагадування ${n === 1 ? 'про цей договір' : `про договори: ${n}`} (дзвіночок, e-mail, WhatsApp)? Наступне автоматичне прийде через 7 днів.`,
+  remindConfirm: (n: number) =>
+    `Надіслати зараз нагадування ${n === 1 ? 'про цей договір' : `про договори: ${n}`} (дзвіночок, e-mail, WhatsApp)? Наступне автоматичне прийде через 7 днів.`,
   sent: (n: number) => `Нагадування надіслано (договорів: ${n}).`,
   tooSoon: 'Нагадування про цей договір щойно надіслано – спробуйте за кілька хвилин.',
   nothingSent: 'Не надіслано – жоден із вибраних договорів не очікує підпису.',
   history: 'Історія нагадувань',
   historyEmpty: 'Нагадувань ще не надсилали.',
-  kind: { auto: 'Автоматичне', manual: 'Ручне', cancelled: 'Стеження за підписом вимкнено', done: 'Скан завантажено – нагадування завершено' } as Record<string, string>,
+  kind: {
+    auto: 'Автоматичне',
+    manual: 'Ручне',
+    cancelled: 'Стеження за підписом вимкнено',
+    done: 'Скан завантажено – нагадування завершено',
+  } as Record<string, string>,
   channels: (c: { bell?: boolean; email?: number; whatsapp?: number; queued?: number }) =>
-    [c.bell ? 'дзвіночок' : '', c.email ? `e-mail (${c.email})` : '', c.whatsapp ? `WhatsApp (${c.whatsapp})` : '', c.queued ? `WhatsApp у черзі (${c.queued})` : ''].filter(Boolean).join(', ') || '—',
+    [
+      c.bell ? 'дзвіночок' : '',
+      c.email ? `e-mail (${c.email})` : '',
+      c.whatsapp ? `WhatsApp (${c.whatsapp})` : '',
+      c.queued ? `WhatsApp у черзі (${c.queued})` : '',
+    ]
+      .filter(Boolean)
+      .join(', ') || '—',
   by: (name: string) => `надіслав(ла): ${name}`,
   showPending: 'Показати лише очікувані',
   showAll: 'Показати всі',
@@ -290,37 +332,48 @@ export const SR = {
   message: (names: string[], company: string) =>
     (names.length === 1
       ? `Нагадую, що досі бракує підписаного договору працівника ${names[0]} у компанії ${company}`
-      : `Нагадую, що досі бракує підписаних договорів працівників: ${names.join(', ')} у компанії ${company}`) + (company.endsWith('.') ? '' : '.'),
+      : `Нагадую, що досі бракує підписаних договорів працівників: ${names.join(', ')} у компанії ${company}`) +
+    (company.endsWith('.') ? '' : '.'),
   whatsappTail: (n: number) =>
     n === 1
       ? 'Можете надіслати фото або скан документа прямо сюди.'
       : 'Можете надіслати фото або скан кожного договору прямо сюди (бажано з ім’ям і прізвищем в описі).',
-  panelTail: 'Завантажте скан підписаного договору в Кадри → Договори або надішліть фото MiSKA у WhatsApp. Наступне нагадування через 7 днів.',
+  panelTail:
+    'Завантажте скан підписаного договору в Кадри → Договори або надішліть фото MiSKA у WhatsApp. Наступне нагадування через 7 днів.',
   emailButton: 'Відкрити договори',
-  photoReading: '📄 Отримала файл. Перевіряю, чи це відсутній підписаний договір, і за хвилину напишу, куди його зберегла.',
+  photoReading:
+    '📄 Отримала файл. Перевіряю, чи це відсутній підписаний договір, і за хвилину напишу, куди його зберегла.',
 }
 
 /**
- * Види трудового договору в реєстрі: з випробуванням (короткий строковий договір), строковий, безстроковий.
+ * Види трудового договору в реєстрі: з випробуванням, строковий, безстроковий.
  * КЗпП не має числового ліміту строкових договорів: строковий укладають лише тоді, коли трудові відносини
  * не можна встановити на невизначений строк (ст. 23); якщо після закінчення строку працівник далі працює,
  * договір вважається продовженим на невизначений строк (ст. 39¹). Випробування – до 3 місяців (ст. 27).
  */
 export const KT = {
-  limit: { maxMonths: null as number | null, maxCount: null as number | null, countTrial: false, resetGapDays: null as number | null, repeatNeedsReason: true },
+  limit: {
+    maxMonths: null as number | null,
+    maxCount: null as number | null,
+    countTrial: false,
+    resetGapDays: null as number | null,
+    repeatNeedsReason: true,
+  },
   kindLabel: 'Вид договору',
   kindShort: { trial: 'з випробуванням', fixed: 'строковий', indefinite: 'безстроковий' },
-  trialHint: 'Випробування – до 3 місяців (для робітників – до 1 місяця, ст. 27 КЗпП). Перед закінченням прийде нагадування і підказка наступного договору.',
+  trialHint:
+    'Випробування – до 3 місяців (для робітників – до 1 місяця, ст. 27 КЗпП). Перед закінченням прийде нагадування і підказка наступного договору.',
   fixedHint: 'Строковий: вкажіть дату закінчення. Укладається, лише коли є підстава (ст. 23 КЗпП).',
   indefiniteHint: 'Безстроковий: без дати закінчення.',
   trialTooLong: 'Випробування може тривати не більше 3 місяців',
-  usage: (u: { count: number; months: number }) => `строкових договорів поспіль: ${u.count}, разом ${String(u.months).replace('.', ',')} міс.`,
+  usage: (u: { count: number; months: number }) =>
+    `строкових договорів поспіль: ${u.count}, разом ${String(u.months).replace('.', ',')} міс.`,
   overLimit: (u: { count: number; months: number; overCount: boolean; overMonths: boolean }) =>
     `Строкових договорів поспіль: ${u.count}. Без підстави зі ст. 23 КЗпП такий договір вважається укладеним на невизначений строк.`,
   next: {
     after_trial: 'Випробування закінчується. Наступний договір: строковий або безстроковий.',
-    // в UA не використовується (кожен наступний строковий потребує підстави → limit_reached)
-    fixed_left: (_u: { leftCount: number | null; leftMonths: number | null }) => 'Договір закінчується. Наступний: безстроковий або строковий (якщо є підстава, ст. 23 КЗпП).',
+    fixed_left: (_u: { leftCount: number | null; leftMonths: number | null }) =>
+      'Договір закінчується. Наступний: безстроковий або строковий (якщо є підстава, ст. 23 КЗпП).',
     limit_reached:
       'Строковий договір закінчується. Якщо працівник працюватиме далі, договір вважається продовженим на невизначений строк (ст. 39¹ КЗпП). Наступний строковий – лише якщо є підстава (ст. 23).',
     prepare: (kind: string) => `Підготувати: ${kind}`,

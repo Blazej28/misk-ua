@@ -7,10 +7,23 @@ export type CalSection = 'absences' | 'month' | 'week'
 export type CalSource = 'google' | 'taxes' | 'payments' | 'reminders'
 export type CalSide = 'right' | 'left' | 'hidden'
 export type CalWidth = 'narrow' | 'normal' | 'wide'
+/**
+ * „overlay” – na wierzchu strony (półprzezroczysty, układ się nie przesuwa; bez pinezki chowa się po kliknięciu w stronę);
+ * „dock” – zagnieżdżony obok strony: pełne tło, strona zwęża się i robi mu miejsce.
+ */
+export type CalMode = 'dock' | 'overlay'
 
 export interface CalLayout {
   side: CalSide
   width: CalWidth
+  /** Obok strony albo na wierzchu (nad treścią). */
+  mode: CalMode
+  /** Krycie tła panelu na wierzchu, w procentach (OPACITY_MIN–OPACITY_MAX). */
+  opacity: number
+  /** Wersja zapisu układu (LAYOUT_VERSION); starszy zapis z dawnym domyślnym kryciem 90% dostaje nowe domyślne. */
+  v: number
+  /** Na wierzchu: przypięty pinezką (zostaje otwarty) albo podgląd (chowa się po kliknięciu w stronę). */
+  pinned: boolean
   /** Kolejność sekcji od góry. */
   order: CalSection[]
   /** Sekcje schowane przez osobę. */
@@ -26,15 +39,30 @@ export interface CalLayout {
 export const CAL_SECTIONS: CalSection[] = ['absences', 'month', 'week']
 export const CAL_SOURCES: CalSource[] = ['google', 'taxes', 'payments', 'reminders']
 
+/** 2 (28.12.2026): domyślne krycie 95% zamiast 90%. */
+export const LAYOUT_VERSION = 2
+const OLD_DEFAULT_OPACITY = 90
+
+/** Nowa osoba: panel zwinięty do wąskiego paska obok strony, a otwarty zwęża stronę zamiast ją zasłaniać. */
 export const DEFAULT_LAYOUT: CalLayout = {
   side: 'right',
   width: 'normal',
+  mode: 'dock',
+  opacity: 95,
+  v: LAYOUT_VERSION,
+  pinned: false,
   order: ['absences', 'month', 'week'],
   hidden: [],
   sources: { google: true, taxes: true, payments: true, reminders: true },
-  collapsed: false,
+  collapsed: true,
   showDone: true,
 }
+
+/** Zdarzenie okna: coś dopisano do kalendarza (np. MiSKa w czacie) – panel wczytuje się od nowa. */
+export const CALENDAR_CHANGED = 'misk:calendar-changed'
+
+export const OPACITY_MIN = 40
+export const OPACITY_MAX = 100
 
 export const WIDTH_PX: Record<CalWidth, number> = { narrow: 280, normal: 336, wide: 400 }
 
@@ -56,13 +84,22 @@ export function normalizeLayout(raw: unknown): CalLayout {
   const sources = Object.fromEntries(
     CAL_SOURCES.map(s => [s, typeof src[s] === 'boolean' ? (src[s] as boolean) : DEFAULT_LAYOUT.sources[s]]),
   ) as Record<CalSource, boolean>
+  // układ zapisuje się w całości, więc 90% sprzed zmiany to dawne domyślne, a nie wybór osoby
+  const oldDefault = r.opacity === OLD_DEFAULT_OPACITY && !(typeof r.v === 'number' && r.v >= LAYOUT_VERSION)
   return {
     side: oneOf(r.side, ['right', 'left', 'hidden'] as const, DEFAULT_LAYOUT.side),
     width: oneOf(r.width, ['narrow', 'normal', 'wide'] as const, DEFAULT_LAYOUT.width),
+    mode: oneOf(r.mode, ['dock', 'overlay'] as const, DEFAULT_LAYOUT.mode),
+    opacity:
+      typeof r.opacity === 'number' && Number.isFinite(r.opacity) && !oldDefault
+        ? Math.min(OPACITY_MAX, Math.max(OPACITY_MIN, Math.round(r.opacity)))
+        : DEFAULT_LAYOUT.opacity,
+    v: LAYOUT_VERSION,
+    pinned: r.pinned === true,
     order,
     hidden: hidden.length >= CAL_SECTIONS.length ? [] : hidden,
     sources,
-    collapsed: r.collapsed === true,
+    collapsed: typeof r.collapsed === 'boolean' ? r.collapsed : DEFAULT_LAYOUT.collapsed,
     showDone: r.showDone !== false,
   }
 }
@@ -128,6 +165,35 @@ export interface CalItem {
   /** Link poza MiSK (Google). */
   external?: boolean
   done: boolean
+  /** Własne zadanie osoby (miska_reminders.id) – można je zmienić i usunąć w panelu. */
+  id?: string | null
+  /** Wydarzenie na kilka dni: pierwszy i ostatni dzień (ta sama pozycja pokazuje się w każdym dniu). */
+  start?: string | null
+  end?: string | null
+  /** Bez godziny (cały dzień). */
+  allDay?: boolean
+}
+
+/**
+ * Dni wydarzenia od `start` do `end` (włącznie), przycięte do okna `from`–`to`.
+ * Bez `end` albo z `end` przed `start` – sam pierwszy dzień. Najwyżej 366 dni.
+ */
+export function spanDates(start: string, end: string | null | undefined, from: string, to: string): string[] {
+  const last = end && isIsoDate(end) && end > start ? end : start
+  const out: string[] = []
+  let d = start < from ? from : start
+  const stop = last > to ? to : last
+  while (d <= stop && out.length < 366) {
+    out.push(d)
+    d = addDays(d, 1)
+  }
+  return out
+}
+
+/** Liczba dni wydarzenia (1 = jeden dzień). */
+export function spanLength(start: string, end: string | null | undefined): number {
+  if (!end || !isIsoDate(end) || end <= start) return 1
+  return Math.round((Date.parse(`${end}T00:00:00Z`) - Date.parse(`${start}T00:00:00Z`)) / 86400000) + 1
 }
 
 export const SOURCE_OF: Record<CalItemKind, CalSource> = {

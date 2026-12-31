@@ -1,10 +1,14 @@
+import { apiError } from '@/lib/http/api-errors'
+import { canAccessCompany } from '@/lib/auth/company-access'
 import { NextRequest, NextResponse, after } from 'next/server'
 import { checkCompanyIfClosed } from '@/lib/closing/check'
 import { createServiceRoleClient } from '@/lib/supabase/server'
-import { getRequestUser, hasCompanyAccess } from '@/lib/session'
+import { getRequestUser } from '@/lib/session'
 import { syncCompanyInvoices } from '@/lib/ksef/sync-company'
 import { startCronJob } from '@/lib/cron/self-call'
 import { startXmlFetch } from '@/lib/ksef/xml-runs'
+import { downloadCredentials } from '@/lib/ksef/credentials'
+import { NO_CONNECTION_MESSAGE, platformCertEnabled } from '@/lib/ksef/ksef-client'
 
 export const maxDuration = 60
 
@@ -20,12 +24,12 @@ const AUTO_EVERY_MS = 15 * 60 * 1000
  */
 export async function POST(request: NextRequest) {
   const user = await getRequestUser()
-  if (!user) return NextResponse.json({ error: 'Zaloguj się ponownie' }, { status: 401 })
+  if (!user) return apiError(401, 'login')
   const body = await request.json().catch(() => ({}))
   const companyId: string | undefined = body.company_id
-  if (!companyId) return NextResponse.json({ error: 'Brak company_id' }, { status: 400 })
-  if (!(await hasCompanyAccess(user.id, companyId, user.role, 'ksef'))) {
-    return NextResponse.json({ error: 'Brak dostępu do firmy' }, { status: 403 })
+  if (!companyId) return apiError(400, 'company_missing')
+  if (!(await canAccessCompany(user, companyId, { permission: 'ksef', write: true }))) {
+    return apiError(403, 'company_forbidden')
   }
   const supabase = createServiceRoleClient()
   const mode = body.mode === 'recent' || body.mode === 'range' ? body.mode : 'days'
@@ -37,11 +41,27 @@ export async function POST(request: NextRequest) {
       .select('connection_status, auto_sync_enabled, last_auto_sync_at')
       .eq('company_id', companyId)
       .maybeSingle()
-    if (!integ || !['connected', 'permissions_granted'].includes(integ.connection_status) || integ.auto_sync_enabled === false) {
-      return NextResponse.json({ companyId, status: 'skipped', fetched: 0, created: 0, message: 'KSeF nie jest połączony' })
+    if (
+      !integ ||
+      !['connected', 'permissions_granted'].includes(integ.connection_status) ||
+      integ.auto_sync_enabled === false
+    ) {
+      return NextResponse.json({
+        companyId,
+        status: 'skipped',
+        fetched: 0,
+        created: 0,
+        message: 'KSeF nie jest połączony',
+      })
     }
     if (integ.last_auto_sync_at && Date.now() - new Date(integ.last_auto_sync_at).getTime() < AUTO_EVERY_MS) {
-      return NextResponse.json({ companyId, status: 'skipped', fetched: 0, created: 0, message: 'Pobrano przed chwilą' })
+      return NextResponse.json({
+        companyId,
+        status: 'skipped',
+        fetched: 0,
+        created: 0,
+        message: 'Pobrano przed chwilą',
+      })
     }
   }
 
@@ -62,7 +82,12 @@ export async function POST(request: NextRequest) {
     after(() => checkCompanyIfClosed(companyId))
     // Nowe faktury zakupowe: AI przypisze kategorie (tylko firmy z kategoriami dopasowanymi do branży)
     const secret = process.env.CRON_SECRET
-    if (secret) after(() => startCronJob(`/api/cron/invoice-categories?company_id=${encodeURIComponent(companyId)}`, secret).then(() => undefined))
+    if (secret)
+      after(() =>
+        startCronJob(`/api/cron/invoice-categories?company_id=${encodeURIComponent(companyId)}`, secret).then(
+          () => undefined,
+        ),
+      )
     // Treść (pozycje) nowych faktur: pobieranie paczkowe w tle (pomija się samo, gdy już trwa)
     after(() => startXmlFetch('sync').then(() => undefined))
   }

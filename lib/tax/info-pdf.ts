@@ -4,6 +4,7 @@
  * które parsujemy tutaj deterministycznie (i testujemy bez AI).
  */
 import { accountForPayment } from '@/lib/invoicing/validators'
+import { taxDueDate } from './due-dates'
 import type { ObligationTaxType } from './match'
 
 export interface TaxInfoItem {
@@ -38,7 +39,12 @@ Z|nagłówek pozycji (np. podatek VAT)|symbol formularza (np. VAT-7, CIT-8, PIT-
 Jeśli dokument nie jest informacją o podatkach lub składkach do zapłaty, odpowiedz jedną linią: X`
 
 const num = (s: string | undefined) => {
-  const v = Number((s ?? '').replace(/[\s ]/g, '').replace(/PLN|zł/gi, '').replace(',', '.'))
+  const v = Number(
+    (s ?? '')
+      .replace(/[\s ]/g, '')
+      .replace(/UAH|грн\.?|₴|PLN|zł/gi, '')
+      .replace(',', '.'),
+  )
   return s && s.trim() && Number.isFinite(v) ? Math.round(v * 100) / 100 : null
 }
 const pad = (n: number) => String(n).padStart(2, '0')
@@ -79,12 +85,9 @@ export function typeFromSymbol(symbol: string | null, label: string | null): Obl
   return null
 }
 
-/** Dzień terminu, gdy dokument go nie podaje: ZUS i zaliczki 20., VAT 25. następnego miesiąca. */
+/** Dzień terminu, gdy dokument go nie podaje: ZUS i zaliczki 20., VAT 25. następnego miesiąca (dzień wolny → roboczy). */
 export function defaultDue(type: ObligationTaxType, period: string): string {
-  const [y, m] = period.split('-').map(Number)
-  const ny = m === 12 ? y + 1 : y
-  const nm = m === 12 ? 1 : m + 1
-  return `${ny}-${pad(nm)}-${type === 'VAT' ? 25 : 20}`
+  return taxDueDate(type, period)
 }
 
 /** Parsuje odpowiedź modelu (linie H|…, Z|…, X). */
@@ -149,12 +152,18 @@ const norm = (s: string) =>
     .normalize('NFD')
     .replace(/[̀-ͯ]/g, '')
     .replace(/Ł/g, 'L')
-    .replace(/SP(\.|OLKA)?\s*Z\s*O\.?\s*O\.?|S\.?\s*A\.?$|SP\.?\s*J\.?|SP\.?\s*K\.?|SPOLKA|Z OGRANICZONA ODPOWIEDZIALNOSCIA/g, ' ')
+    .replace(
+      /SP(\.|OLKA)?\s*Z\s*O\.?\s*O\.?|S\.?\s*A\.?$|SP\.?\s*J\.?|SP\.?\s*K\.?|SPOLKA|Z OGRANICZONA ODPOWIEDZIALNOSCIA/g,
+      ' ',
+    )
     .replace(/[^A-Z0-9]+/g, ' ')
     .trim()
 
 /** Czy dokument dotyczy tej firmy (NIP albo nazwa). null = nie da się stwierdzić. */
-export function sameCompany(info: Pick<TaxInfo, 'company' | 'nip'>, company: { name?: string | null; nip?: string | null }): boolean | null {
+export function sameCompany(
+  info: Pick<TaxInfo, 'company' | 'nip'>,
+  company: { name?: string | null; nip?: string | null },
+): boolean | null {
   const nip = (company.nip ?? '').replace(/\D/g, '')
   if (info.nip && nip) return info.nip === nip
   if (!info.company || !company.name) return null

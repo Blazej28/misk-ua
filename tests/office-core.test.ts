@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest'
-import { annualState, documentsReminderDue, dueDateFor, markPeriod, obligationState, reminderDue, suggestedTemplates, templateApplies, upoState } from '@/lib/office/core'
+import {
+  annualState,
+  documentsReminderDue,
+  dueDateFor,
+  markPeriod,
+  obligationState,
+  reminderDue,
+  suggestedTemplates,
+  templateApplies,
+  upoState,
+} from '@/lib/office/core'
 
 describe('panel biura: szablony i terminy', () => {
   it('termin w następnym miesiącu, przycięty do końca miesiąca', () => {
@@ -13,14 +23,27 @@ describe('panel biura: szablony i terminy', () => {
     expect(templateApplies({ cycle: 'monthly', active: false }, '2026-10')).toBe(false)
   })
   it('podpowiedź pozycji wg formy', () => {
-    expect(suggestedTemplates({ legal_form: 'jdg', tax_form: 'liniowy', vat_payer: true })).toEqual(['ZUS', 'VAT', 'PIT', 'FEE'])
-    expect(suggestedTemplates({ legal_form: 'spolka_zoo', tax_form: 'cit_9', vat_payer: false, employees: true })).toEqual(['ZUS', 'PIT4', 'CIT', 'FEE'])
+    expect(suggestedTemplates({ legal_form: 'jdg', tax_form: 'liniowy', vat_payer: true })).toEqual([
+      'ZUS',
+      'VAT',
+      'PIT',
+      'FEE',
+    ])
+    expect(
+      suggestedTemplates({ legal_form: 'spolka_zoo', tax_form: 'cit_9', vat_payer: false, employees: true }),
+    ).toEqual(['ZUS', 'PIT4', 'CIT', 'FEE'])
     expect(suggestedTemplates({})).toEqual(['ZUS', 'VAT', 'PIT', 'FEE'])
   })
 })
 
 describe('przypomnienia', () => {
-  const base = { amount: 100, paid_amount: 0, due_date: '2026-12-20', sent_at: '2026-12-05T10:00:00Z', status: 'pending' }
+  const base = {
+    amount: 100,
+    paid_amount: 0,
+    due_date: '2026-12-20',
+    sent_at: '2026-12-05T10:00:00Z',
+    status: 'pending',
+  }
   it('X dni po terminie, raz, bez potwierdzenia klienta', () => {
     expect(reminderDue(base, '2026-12-22', 3)).toBe(false)
     expect(reminderDue(base, '2026-12-23', 3)).toBe(true)

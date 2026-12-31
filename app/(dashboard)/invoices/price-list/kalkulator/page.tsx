@@ -1,5 +1,6 @@
 'use client'
 
+import { APP_LOCALE } from '@/lib/country'
 import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { Loader2, Printer } from 'lucide-react'
@@ -9,8 +10,16 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Card, CardContent } from '@/components/ui/card'
-import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { api } from '@/components/invoicing/api'
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectLabel,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
+import { api } from '@/lib/http/client'
 import { ListHeader } from '@/components/invoicing/list-layout'
 import { PriceListTabs, ProposalBadge } from '@/components/invoicing/price-list-tabs'
 import { useCostingSettings } from '@/components/invoicing/costing-panel'
@@ -20,8 +29,8 @@ import type { CostingKit, CostingMaterial } from '@/lib/invoicing/materials'
 import { kitCalc } from '@/lib/invoicing/kit-calc'
 import { cn } from '@/lib/utils'
 
-const money = (v: number) => v.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-const qty = (v: number) => v.toLocaleString('pl-PL', { maximumFractionDigits: 2 })
+const money = (v: number) => v.toLocaleString(APP_LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+const qty = (v: number) => v.toLocaleString(APP_LOCALE, { maximumFractionDigits: 2 })
 const num = (s: string) => {
   const x = Number(s.replace(/\s/g, '').replace(',', '.'))
   return Number.isFinite(x) && x > 0 ? x : 0
@@ -47,8 +56,12 @@ export default function KitCalculatorPage() {
   useEffect(() => {
     if (!companyId) return
     Promise.all([
-      api<{ kits: CostingKit[]; materials: CostingMaterial[] }>(`/api/invoicing/costing/materials?company_id=${companyId}`),
-      api<{ products: CatalogProduct[] }>(`/api/invoicing/products?company_id=${companyId}&all=1`).catch(() => ({ products: [] as CatalogProduct[] })),
+      api<{ kits: CostingKit[]; materials: CostingMaterial[] }>(
+        `/api/invoicing/costing/materials?company_id=${companyId}`,
+      ),
+      api<{ products: CatalogProduct[] }>(`/api/invoicing/products?company_id=${companyId}&all=1`).catch(() => ({
+        products: [] as CatalogProduct[],
+      })),
     ])
       .then(([m, p]) => {
         setKits(m.kits ?? [])
@@ -66,7 +79,9 @@ export default function KitCalculatorPage() {
     return [...m.entries()]
   }, [shown])
   const kit = (kits ?? []).find(k => k.id === kitId)
-  const product = kit ? products.find(p => p.kit_id === kit.id && p.active) ?? products.find(p => p.kit_id === kit.id) : undefined
+  const product = kit
+    ? (products.find(p => p.kit_id === kit.id && p.active) ?? products.find(p => p.kit_id === kit.id))
+    : undefined
   const amount = mode === 'area' ? num(area) : Math.max(0, num(len) * num(height) - num(openings))
   const calc = kit ? kitCalc(kit, matMap, amount) : null
   const labor = product?.cost_labor != null ? Number(product.cost_labor) * amount : null
@@ -74,7 +89,11 @@ export default function KitCalculatorPage() {
 
   if (!companyId) return <p className="p-6 text-muted-foreground">Wybierz firmę.</p>
   if (costing.loaded && !costing.settings)
-    return <div className="mx-auto max-w-3xl p-8 text-muted-foreground">Kalkulator działa razem z kalkulacją cen z kosztów, która nie jest włączona w tej firmie.</div>
+    return (
+      <div className="mx-auto max-w-3xl p-8 text-muted-foreground">
+        Kalkulator działa razem z kalkulacją cen z kosztów, która nie jest włączona w tej firmie.
+      </div>
+    )
 
   return (
     <div className="mx-auto max-w-6xl space-y-6 px-4 pt-2 pb-8 sm:px-6 lg:px-8">
@@ -104,10 +123,18 @@ export default function KitCalculatorPage() {
               <div className="space-y-2 md:col-span-2">
                 <Label>System / zestaw</Label>
                 <div className="flex flex-col gap-2 sm:flex-row">
-                  <Input className="sm:w-56" placeholder="Filtruj, np. CW 75, sufit" value={q} onChange={e => setQ(e.target.value)} />
+                  <Input
+                    aria-label="System / zestaw"
+                    className="sm:w-56"
+                    placeholder="Filtruj, np. CW 75, sufit"
+                    value={q}
+                    onChange={e => setQ(e.target.value)}
+                  />
                   <Select value={kitId} onValueChange={setKitId}>
                     <SelectTrigger className="min-w-0 flex-1">
-                      <SelectValue placeholder={shown.length ? `Wybierz z ${shown.length} systemów` : 'Brak systemów dla filtra'} />
+                      <SelectValue
+                        placeholder={shown.length ? `Wybierz z ${shown.length} systemów` : 'Brak systemów dla filtra'}
+                      />
                     </SelectTrigger>
                     <SelectContent className="max-h-96">
                       {groups.map(([cat, list]) => (
@@ -131,7 +158,10 @@ export default function KitCalculatorPage() {
                       key={m}
                       type="button"
                       onClick={() => setMode(m)}
-                      className={cn('rounded-md px-3 py-1 font-medium', mode === m ? 'bg-background shadow-sm' : 'text-muted-foreground')}
+                      className={cn(
+                        'rounded-md px-3 py-1 font-medium',
+                        mode === m ? 'bg-background shadow-sm' : 'text-muted-foreground',
+                      )}
                     >
                       {m === 'dims' ? 'Wymiary ściany' : `Ilość (${kit?.unit ?? 'm²'})`}
                     </button>
@@ -141,19 +171,43 @@ export default function KitCalculatorPage() {
                   <div className="grid gap-3 sm:grid-cols-3">
                     <div className="space-y-1">
                       <Label>Długość (m)</Label>
-                      <Input inputMode="decimal" value={len} onChange={e => setLen(e.target.value)} placeholder="np. 5,2" />
+                      <Input
+                        aria-label="Długość (m)"
+                        inputMode="decimal"
+                        value={len}
+                        onChange={e => setLen(e.target.value)}
+                        placeholder="np. 5,2"
+                      />
                     </div>
                     <div className="space-y-1">
                       <Label>Wysokość (m)</Label>
-                      <Input inputMode="decimal" value={height} onChange={e => setHeight(e.target.value)} placeholder="np. 2,7" />
+                      <Input
+                        aria-label="Wysokość (m)"
+                        inputMode="decimal"
+                        value={height}
+                        onChange={e => setHeight(e.target.value)}
+                        placeholder="np. 2,7"
+                      />
                     </div>
                     <div className="space-y-1">
                       <Label>Minus otwory (m²)</Label>
-                      <Input inputMode="decimal" value={openings} onChange={e => setOpenings(e.target.value)} placeholder="np. drzwi 1,8" />
+                      <Input
+                        aria-label="Minus otwory (m²)"
+                        inputMode="decimal"
+                        value={openings}
+                        onChange={e => setOpenings(e.target.value)}
+                        placeholder="np. drzwi 1,8"
+                      />
                     </div>
                   </div>
                 ) : (
-                  <Input className="sm:w-56" inputMode="decimal" value={area} onChange={e => setArea(e.target.value)} placeholder={`np. 25 ${kit?.unit ?? 'm²'}`} />
+                  <Input
+                    className="sm:w-56"
+                    inputMode="decimal"
+                    value={area}
+                    onChange={e => setArea(e.target.value)}
+                    placeholder={`np. 25 ${kit?.unit ?? 'm²'}`}
+                  />
                 )}
               </div>
             </CardContent>
@@ -165,8 +219,13 @@ export default function KitCalculatorPage() {
                 <div>
                   <div className="font-semibold leading-snug">{kit.name}</div>
                   <div className="text-sm text-muted-foreground">
-                    Ilość: <strong className="tabular-nums text-foreground">{qty(amount)} {kit.unit}</strong>
-                    {mode === 'dims' && amount > 0 && ` (${len || 0} × ${height || 0} m${num(openings) ? ` − ${openings} m²` : ''})`}
+                    Ilość:{' '}
+                    <strong className="tabular-nums text-foreground">
+                      {qty(amount)} {kit.unit}
+                    </strong>
+                    {mode === 'dims' &&
+                      amount > 0 &&
+                      ` (${len || 0} × ${height || 0} m${num(openings) ? ` − ${openings} m²` : ''})`}
                   </div>
                 </div>
 
@@ -209,7 +268,8 @@ export default function KitCalculatorPage() {
                     </div>
                     {calc.lines.some(l => l.proposal) && (
                       <p className="text-xs text-muted-foreground">
-                        <ProposalBadge label="na czerwono" /> zużycie wg karty producenta albo propozycja, do sprawdzenia w zakładce „Zużycie materiałów”.
+                        <ProposalBadge label="na czerwono" /> zużycie wg karty producenta albo propozycja, do
+                        sprawdzenia w zakładce „Zużycie materiałów”.
                       </p>
                     )}
                     <div className="grid gap-2 text-sm sm:grid-cols-2 lg:grid-cols-4">
@@ -218,14 +278,25 @@ export default function KitCalculatorPage() {
                       <Sum
                         label="Robocizna (koszt)"
                         value={labor != null ? `${money(labor)} грн` : '—'}
-                        hint={product?.cost_labor_proposal ? 'propozycja, sprawdź w cenniku' : !product ? 'system nie jest w cenniku' : undefined}
+                        hint={
+                          product?.cost_labor_proposal
+                            ? 'propozycja, sprawdź w cenniku'
+                            : !product
+                              ? 'system nie jest w cenniku'
+                              : undefined
+                        }
                         flag={!!product?.cost_labor_proposal}
                       />
-                      <Sum label="Cena dla klienta netto (z cennika)" value={price != null ? `${money(price)} грн` : '—'} strong />
+                      <Sum
+                        label="Cena dla klienta netto (z cennika)"
+                        value={price != null ? `${money(price)} грн` : '—'}
+                        strong
+                      />
                     </div>
                     {product ? (
                       <p className="text-xs text-muted-foreground print:hidden">
-                        Cena z cennika usług: {money(Number(product.net_price))} грн/{product.unit} netto (materiał z narzutem, robocizna, koszty stałe i zysk).{' '}
+                        Cena z cennika usług: {money(Number(product.net_price))} грн/{product.unit} netto (materiał z
+                        narzutem, robocizna, koszty stałe i zysk).{' '}
                         <Link href="/invoices/price-list" className="text-primary hover:underline">
                           Otwórz cennik
                         </Link>
@@ -250,7 +321,19 @@ export default function KitCalculatorPage() {
   )
 }
 
-function Sum({ label, value, hint, flag, strong }: { label: string; value: string; hint?: string; flag?: boolean; strong?: boolean }) {
+function Sum({
+  label,
+  value,
+  hint,
+  flag,
+  strong,
+}: {
+  label: string
+  value: string
+  hint?: string
+  flag?: boolean
+  strong?: boolean
+}) {
   return (
     <div className={cn('rounded-md border p-3', strong && 'border-primary/40 bg-primary/5')}>
       <div className="text-xs text-muted-foreground">{label}</div>

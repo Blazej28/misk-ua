@@ -2,13 +2,7 @@ import { PDFDocument, PDFHexString, degrees, rgb, type PDFFont, type PDFPage } f
 import { RT } from './register-texts'
 import { parseContract, type Block, type Seg } from './templates'
 
-export {
-  DEFAULT_SUBJECT,
-  formatAddress,
-  isFemale,
-  nextContractNumber,
-  type ContractData,
-} from './templates'
+export { DEFAULT_SUBJECT, formatAddress, isFemale, nextContractNumber, type ContractData } from './templates'
 
 /**
  * Składa PDF umowy z gotowej treści (szablon z wstawionymi danymi, znaczniki opisane w templates.ts).
@@ -74,7 +68,10 @@ function wrap(ws: Word[], size: number, width: number) {
 }
 
 const lineWidth = (line: Word[], size: number) =>
-  line.reduce((s, w, i) => s + (i && w.space ? w.font.widthOfTextAtSize(' ', size) : 0) + w.font.widthOfTextAtSize(w.t, size), 0)
+  line.reduce(
+    (s, w, i) => s + (i && w.space ? w.font.widthOfTextAtSize(' ', size) : 0) + w.font.widthOfTextAtSize(w.t, size),
+    0,
+  )
 
 /**
  * Układa treść i zwraca liczbę stron. Gdy doc = null, tylko liczy (pomiar), inaczej rysuje.
@@ -107,14 +104,19 @@ function layout(doc: PDFDocument | null, blocks: Block[], head: ContractHeader, 
       page?.drawText(t, { x: A4[0] - M.x - font.widthOfTextAtSize(t, hs), y: ly, size: hs, font, color: INK })
       ly -= hs * 1.25
     })
-    page?.drawLine({ start: { x: M.x, y: ly + hs * 0.3 }, end: { x: A4[0] - M.x, y: ly + hs * 0.3 }, thickness: 0.6, color: MUTED })
+    page?.drawLine({
+      start: { x: M.x, y: ly + hs * 0.3 },
+      end: { x: A4[0] - M.x, y: ly + hs * 0.3 },
+      thickness: 0.6,
+      color: MUTED,
+    })
     y = ly - hs * 0.6 - size * 1.2
   }
 
-  const drawLines = (lines: Word[][], x0: number, sz: number, l: number, label?: string) => {
+  const drawLines = (lines: Word[][], x0: number, sz: number, l: number, label?: string, labelX = M.x + sz * 0.3) => {
     lines.forEach((line, li) => {
       ensure(l)
-      if (li === 0 && label) page?.drawText(label, { x: M.x + sz * 0.3, y: y - sz, size: sz, font: f.regular, color: INK })
+      if (li === 0 && label) page?.drawText(label, { x: labelX, y: y - sz, size: sz, font: f.regular, color: INK })
       let x = x0
       line.forEach((w, i) => {
         if (i && w.space) x += w.font.widthOfTextAtSize(' ', sz)
@@ -134,20 +136,34 @@ function layout(doc: PDFDocument | null, blocks: Block[], head: ContractHeader, 
     } else if (b.kind === 'title') {
       const ts = size + 5
       ensure(ts * 1.3)
-      page?.drawText(b.text, { x: (A4[0] - f.bold.widthOfTextAtSize(b.text, ts)) / 2, y: y - ts, size: ts, font: f.bold, color: INK })
+      page?.drawText(b.text, {
+        x: (A4[0] - f.bold.widthOfTextAtSize(b.text, ts)) / 2,
+        y: y - ts,
+        size: ts,
+        font: f.bold,
+        color: INK,
+      })
       y -= ts * 1.3
     } else if (b.kind === 'heading') {
       // nagłówek nie zostaje sam na dole strony
       ensure(lh * 3)
       y -= size * 0.3
-      page?.drawText(b.text, { x: (A4[0] - f.bold.widthOfTextAtSize(b.text, size)) / 2, y: y - size, size, font: f.bold, color: INK })
+      page?.drawText(b.text, {
+        x: (A4[0] - f.bold.widthOfTextAtSize(b.text, size)) / 2,
+        y: y - size,
+        size,
+        font: f.bold,
+        color: INK,
+      })
       y -= lh + size * 0.15
     } else if (b.kind === 'para' || b.kind === 'item') {
       const sz = b.small ? Math.max(6.5, size - 1.5) : size
       const l = b.small ? sz * 1.28 : lh
-      const ind = b.kind === 'item' ? sz * 1.8 : 0
+      // podpunkt literowy „a)” – wcięty pod punktem numerowanym
+      const sub = b.kind === 'item' && /^[a-z]\)$/.test(b.label) ? sz * 1.8 : 0
+      const ind = b.kind === 'item' ? sz * 1.8 + sub : 0
       const lines = wrap(words(b.segs, f), sz, W - ind)
-      drawLines(lines, M.x + ind, sz, l, b.kind === 'item' ? b.label : undefined)
+      drawLines(lines, M.x + ind, sz, l, b.kind === 'item' ? b.label : undefined, M.x + sz * 0.3 + sub)
       if (b.kind === 'item') y -= sz * 0.15
     } else if (b.kind === 'signatures') {
       const ss = Math.max(6, size - 2.5)
@@ -189,7 +205,10 @@ export async function buildContractPdf(
   const fontkit = (await import('@pdf-lib/fontkit')).default
   const doc = await PDFDocument.create()
   doc.registerFontkit(fontkit)
-  const f: Fonts = { regular: await doc.embedFont(fontBytes.regular, { subset: true }), bold: await doc.embedFont(fontBytes.bold, { subset: true }) }
+  const f: Fonts = {
+    regular: await doc.embedFont(fontBytes.regular, { subset: true }),
+    bold: await doc.embedFont(fontBytes.bold, { subset: true }),
+  }
   doc.setTitle(head.title)
   doc.setAuthor(head.name)
   doc.setCreator('MiSK – Moja Interaktywna Super Księgowa')
@@ -223,7 +242,13 @@ export async function buildContractPdf(
   if (pages.length > 1) {
     pages.forEach((p, i) => {
       const t = RT.pageLabel(i + 1, pages.length)
-      p.drawText(t, { x: (A4[0] - f.regular.widthOfTextAtSize(t, 7.5)) / 2, y: 20, size: 7.5, font: f.regular, color: MUTED })
+      p.drawText(t, {
+        x: (A4[0] - f.regular.widthOfTextAtSize(t, 7.5)) / 2,
+        y: 20,
+        size: 7.5,
+        font: f.regular,
+        color: MUTED,
+      })
     })
   }
   return { bytes: await saveCompatible(doc), fontSize: size, pages: pages.length }

@@ -6,6 +6,7 @@
  * Teksty i zasady kraju wersji: lib/hr/posting/posting-texts.ts.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { scrollPageToTop } from '@/lib/page-scroll'
 import { useSearchParams } from 'next/navigation'
 import Link from 'next/link'
 import { AlertTriangle, Copy, ExternalLink, FileText, Loader2, Pencil, Plus, Trash2 } from 'lucide-react'
@@ -20,7 +21,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { InfoTip } from '@/components/personal/info-tip'
 import { PrintPdfButtons } from '@/components/invoicing/print-pdf-buttons'
-import { api } from '@/components/invoicing/api'
+import { api } from '@/lib/http/client'
 import { useApp } from '@/lib/context'
 import { countryByCode } from '@/lib/hr/legalization/data'
 import { contractLabel } from '@/lib/hr/contract-types'
@@ -206,7 +207,7 @@ export function Postings() {
     }
     setF(next as unknown as Form)
     setPackId(null)
-    window.scrollTo({ top: 0, behavior: 'smooth' })
+    scrollPageToTop()
   }
 
   const save = async () => {
@@ -304,7 +305,7 @@ export function Postings() {
                     )
                   }}
                 >
-                  <SelectTrigger>
+                  <SelectTrigger aria-label={UI.worker}>
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -319,12 +320,16 @@ export function Postings() {
               </div>
               <div className="space-y-1">
                 <Label>{UI.personName}</Label>
-                <Input value={f.person_name} onChange={e => set('person_name', e.target.value)} />
+                <Input
+                  aria-label={UI.personName}
+                  value={f.person_name}
+                  onChange={e => set('person_name', e.target.value)}
+                />
               </div>
               <div className="space-y-1">
                 <Label>{UI.country}</Label>
                 <Select value={f.host_country} onValueChange={v => set('host_country', v)}>
-                  <SelectTrigger>
+                  <SelectTrigger aria-label={UI.country}>
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -339,7 +344,7 @@ export function Postings() {
               <div className="space-y-1">
                 <Label>{UI.kind}</Label>
                 <Select value={f.kind} onValueChange={v => set('kind', v as PostingKind)}>
-                  <SelectTrigger>
+                  <SelectTrigger aria-label={UI.kind}>
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -354,7 +359,7 @@ export function Postings() {
               <div className="space-y-1">
                 <Label>{UI.sector}</Label>
                 <Select value={f.sector || 'other'} onValueChange={v => set('sector', v)}>
-                  <SelectTrigger>
+                  <SelectTrigger aria-label={UI.sector}>
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -369,52 +374,98 @@ export function Postings() {
               <div className="grid grid-cols-2 gap-2">
                 <div className="space-y-1">
                   <Label>{UI.start}</Label>
-                  <Input type="date" value={f.start_date} onChange={e => set('start_date', e.target.value)} />
+                  <Input
+                    aria-label={UI.start}
+                    type="date"
+                    value={f.start_date}
+                    onChange={e => set('start_date', e.target.value)}
+                  />
                 </div>
                 <div className="space-y-1">
                   <Label>{UI.end}</Label>
-                  <Input type="date" value={f.end_date} onChange={e => set('end_date', e.target.value)} />
+                  <Input
+                    aria-label={UI.end}
+                    type="date"
+                    value={f.end_date}
+                    onChange={e => set('end_date', e.target.value)}
+                  />
                 </div>
               </div>
               <div className="space-y-1">
                 <Label>{UI.jobTitle}</Label>
-                <Input value={f.job_title} onChange={e => set('job_title', e.target.value)} />
+                <Input aria-label={UI.jobTitle} value={f.job_title} onChange={e => set('job_title', e.target.value)} />
               </div>
               <div className="space-y-1 sm:col-span-2">
                 <Label>{UI.workDescription}</Label>
-                <Input value={f.work_description} onChange={e => set('work_description', e.target.value)} />
+                <Input
+                  aria-label={UI.workDescription}
+                  value={f.work_description}
+                  onChange={e => set('work_description', e.target.value)}
+                />
               </div>
               <div className="space-y-1">
                 <Label>{UI.clientName}</Label>
-                <Input value={f.client_name} onChange={e => set('client_name', e.target.value)} />
+                <Input
+                  aria-label={UI.clientName}
+                  value={f.client_name}
+                  onChange={e => set('client_name', e.target.value)}
+                />
               </div>
               <div className="space-y-1">
                 <Label>{UI.clientAddress}</Label>
-                <Input value={f.client_address} onChange={e => set('client_address', e.target.value)} />
+                <Input
+                  aria-label={UI.clientAddress}
+                  value={f.client_address}
+                  onChange={e => set('client_address', e.target.value)}
+                />
               </div>
               <div className="space-y-1">
                 <Label>{UI.clientTaxId}</Label>
-                <Input value={f.client_tax_id} onChange={e => set('client_tax_id', e.target.value)} />
+                <Input
+                  aria-label={UI.clientTaxId}
+                  value={f.client_tax_id}
+                  onChange={e => set('client_tax_id', e.target.value)}
+                />
               </div>
               <div className="space-y-1 sm:col-span-2">
                 <Label>{UI.workAddress}</Label>
-                <Input value={f.work_address} onChange={e => set('work_address', e.target.value)} />
+                <Input
+                  aria-label={UI.workAddress}
+                  value={f.work_address}
+                  onChange={e => set('work_address', e.target.value)}
+                />
               </div>
               <div className="space-y-1">
                 <Label>{UI.contactName}</Label>
-                <Input value={f.contact_name} onChange={e => set('contact_name', e.target.value)} />
+                <Input
+                  aria-label={UI.contactName}
+                  value={f.contact_name}
+                  onChange={e => set('contact_name', e.target.value)}
+                />
               </div>
               <div className="space-y-1">
                 <Label>{UI.contactAddress}</Label>
-                <Input value={f.contact_address} onChange={e => set('contact_address', e.target.value)} />
+                <Input
+                  aria-label={UI.contactAddress}
+                  value={f.contact_address}
+                  onChange={e => set('contact_address', e.target.value)}
+                />
               </div>
               <div className="space-y-1">
                 <Label>{UI.contactPhone}</Label>
-                <Input value={f.contact_phone} onChange={e => set('contact_phone', e.target.value)} />
+                <Input
+                  aria-label={UI.contactPhone}
+                  value={f.contact_phone}
+                  onChange={e => set('contact_phone', e.target.value)}
+                />
               </div>
               <div className="space-y-1 sm:col-span-2 lg:col-span-3">
                 <Label>{UI.docsPlace}</Label>
-                <Input value={f.docs_place} onChange={e => set('docs_place', e.target.value)} />
+                <Input
+                  aria-label={UI.docsPlace}
+                  value={f.docs_place}
+                  onChange={e => set('docs_place', e.target.value)}
+                />
               </div>
             </div>
 
@@ -425,7 +476,7 @@ export function Postings() {
                   <div className="space-y-1">
                     <Label>{UI.a1Status}</Label>
                     <Select value={f.a1_status} onValueChange={v => set('a1_status', v as A1Status)}>
-                      <SelectTrigger>
+                      <SelectTrigger aria-label={UI.a1Status}>
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
@@ -439,19 +490,38 @@ export function Postings() {
                   </div>
                   <div className="space-y-1">
                     <Label>{UI.a1AppliedAt}</Label>
-                    <Input type="date" value={f.a1_applied_at} onChange={e => set('a1_applied_at', e.target.value)} />
+                    <Input
+                      aria-label={UI.a1AppliedAt}
+                      type="date"
+                      value={f.a1_applied_at}
+                      onChange={e => set('a1_applied_at', e.target.value)}
+                    />
                   </div>
                   <div className="space-y-1">
                     <Label>{UI.a1Number}</Label>
-                    <Input value={f.a1_number} onChange={e => set('a1_number', e.target.value)} />
+                    <Input
+                      aria-label={UI.a1Number}
+                      value={f.a1_number}
+                      onChange={e => set('a1_number', e.target.value)}
+                    />
                   </div>
                   <div className="space-y-1">
                     <Label>{UI.a1From}</Label>
-                    <Input type="date" value={f.a1_valid_from} onChange={e => set('a1_valid_from', e.target.value)} />
+                    <Input
+                      aria-label={UI.a1From}
+                      type="date"
+                      value={f.a1_valid_from}
+                      onChange={e => set('a1_valid_from', e.target.value)}
+                    />
                   </div>
                   <div className="space-y-1">
                     <Label>{UI.a1Until}</Label>
-                    <Input type="date" value={f.a1_valid_until} onChange={e => set('a1_valid_until', e.target.value)} />
+                    <Input
+                      aria-label={UI.a1Until}
+                      type="date"
+                      value={f.a1_valid_until}
+                      onChange={e => set('a1_valid_until', e.target.value)}
+                    />
                   </div>
                 </div>
               </div>
@@ -471,7 +541,7 @@ export function Postings() {
                     value={f.declaration_status}
                     onValueChange={v => set('declaration_status', v as DeclarationStatus)}
                   >
-                    <SelectTrigger>
+                    <SelectTrigger aria-label={UI.declStatus}>
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -485,11 +555,16 @@ export function Postings() {
                 </div>
                 <div className="space-y-1">
                   <Label>{UI.declRef}</Label>
-                  <Input value={f.declaration_ref} onChange={e => set('declaration_ref', e.target.value)} />
+                  <Input
+                    aria-label={UI.declRef}
+                    value={f.declaration_ref}
+                    onChange={e => set('declaration_ref', e.target.value)}
+                  />
                 </div>
                 <div className="space-y-1">
                   <Label>{UI.declAt}</Label>
                   <Input
+                    aria-label={UI.declAt}
                     type="date"
                     value={f.declaration_submitted_at}
                     onChange={e => set('declaration_submitted_at', e.target.value)}
@@ -500,7 +575,7 @@ export function Postings() {
 
             <div className="space-y-1">
               <Label>{UI.notes}</Label>
-              <Textarea rows={2} value={f.notes} onChange={e => set('notes', e.target.value)} />
+              <Textarea aria-label={UI.notes} rows={2} value={f.notes} onChange={e => set('notes', e.target.value)} />
             </div>
             <div className="flex flex-wrap gap-2">
               <Button onClick={save} disabled={busy}>
@@ -688,7 +763,12 @@ function PostingPackage({
   const declField = (k: FieldKey): [string, string | null | undefined][] => {
     switch (k) {
       case 'employer':
-        return [[FIELD_LABELS.employer, [e.name, e.nip && `${UI.employerRows.nip} ${e.nip}`, employerAddress].filter(Boolean).join(', ')]]
+        return [
+          [
+            FIELD_LABELS.employer,
+            [e.name, e.nip && `${UI.employerRows.nip} ${e.nip}`, employerAddress].filter(Boolean).join(', '),
+          ],
+        ]
       case 'person':
         return [[FIELD_LABELS.person, p.person_name]]
       case 'birth':

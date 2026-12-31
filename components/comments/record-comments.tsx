@@ -1,5 +1,6 @@
 'use client'
 
+import { APP_LOCALE } from '@/lib/country'
 import { useCallback, useEffect, useState } from 'react'
 import { Loader2, Lock, MessageSquare, Send, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -117,7 +118,9 @@ export function RecordComments({
         </Tabs>
       )}
       {tab === 'internal' && (
-        <p className="text-xs text-muted-foreground">Widzi tylko biuro rachunkowe (księgowe). Klient tych komentarzy nie widzi.</p>
+        <p className="text-xs text-muted-foreground">
+          Widzi tylko biuro rachunkowe (księgowe). Klient tych komentarzy nie widzi.
+        </p>
       )}
       {loading ? (
         <p className="flex items-center gap-2 text-sm text-muted-foreground">
@@ -128,22 +131,34 @@ export function RecordComments({
       ) : (
         <ul className="space-y-2">
           {shown.map(c => (
-            <li key={c.id} className={`rounded-lg border p-2.5 text-sm ${c.visibility === 'internal' ? 'border-amber-300 bg-amber-50 dark:border-amber-500/30 dark:bg-amber-500/10' : 'bg-muted/30'}`}>
+            <li
+              key={c.id}
+              className={`rounded-lg border p-2.5 text-sm ${c.visibility === 'internal' ? 'border-amber-300 bg-amber-50 dark:border-amber-500/30 dark:bg-amber-500/10' : 'bg-muted/30'}`}
+            >
               <div className="mb-1 flex items-center justify-between gap-2 text-xs text-muted-foreground">
                 <span>
                   <span className="font-medium text-foreground">{c.author_name || 'Użytkownik'}</span> ·{' '}
-                  {new Date(c.created_at).toLocaleString('pl-PL', { dateStyle: 'short', timeStyle: 'short' })}
+                  {new Date(c.created_at).toLocaleString(APP_LOCALE, { dateStyle: 'short', timeStyle: 'short' })}
                 </span>
                 {c.mine && (
-                  <button type="button" title="Usuń komentarz" className="hover:text-destructive" onClick={() => remove(c.id)}>
+                  <button
+                    type="button"
+                    title="Usuń komentarz"
+                    className="hover:text-destructive"
+                    onClick={() => remove(c.id)}
+                  >
                     <Trash2 className="h-3.5 w-3.5" />
                   </button>
                 )}
               </div>
               {c.tag && tags?.some(t => t.value === c.tag) && (
-                <span className="mb-1 mr-1.5 inline-block rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">{tags.find(t => t.value === c.tag)!.label}</span>
+                <span className="mb-1 mr-1.5 inline-block rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">
+                  {tags.find(t => t.value === c.tag)!.label}
+                </span>
               )}
-              {!(c.tag && tags?.find(t => t.value === c.tag)?.label === c.body) && <p className="whitespace-pre-wrap break-words">{c.body}</p>}
+              {!(c.tag && tags?.find(t => t.value === c.tag)?.label === c.body) && (
+                <p className="whitespace-pre-wrap break-words">{c.body}</p>
+              )}
             </li>
           ))}
         </ul>
@@ -170,7 +185,11 @@ export function RecordComments({
         <Textarea
           value={text}
           onChange={e => setText(e.target.value)}
-          placeholder={tab === 'internal' ? 'Komentarz wewnętrzny (klient go nie zobaczy)…' : (tag && tags?.find(t => t.value === tag)?.hint) || 'Napisz komentarz…'}
+          placeholder={
+            tab === 'internal'
+              ? 'Komentarz wewnętrzny (klient go nie zobaczy)…'
+              : (tag && tags?.find(t => t.value === tag)?.hint) || 'Napisz komentarz…'
+          }
           rows={2}
           onKeyDown={e => {
             if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) add()
@@ -201,7 +220,9 @@ export function RecordComments({
       <CardHeader className="pb-3">
         <CardTitle className="flex items-center gap-2 text-base">
           <MessageSquare className="h-4 w-4" /> Komentarze
-          <InfoTip icon="help" label="Co tu widać?">Pytania i uwagi do tej pozycji{canInternal ? ': z klientem albo wewnętrzne biura' : ' dla księgowej'}.</InfoTip>
+          <InfoTip icon="help" label="Co tu widać?">
+            Pytania i uwagi do tej pozycji{canInternal ? ': z klientem albo wewnętrzne biura' : ' dla księgowej'}.
+          </InfoTip>
         </CardTitle>
       </CardHeader>
       <CardContent>{inner}</CardContent>

@@ -1,6 +1,16 @@
 'use client'
 
-import { CartesianGrid, ComposedChart, Legend, Line, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import {
+  CartesianGrid,
+  ComposedChart,
+  Legend,
+  Line,
+  ReferenceLine,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts'
 import type { CashflowPoint } from '@/lib/construction/core'
 import { PROFIT_T, fmtMoney } from '@/lib/construction/texts'
 
@@ -20,8 +30,24 @@ export function CashflowChart({ data }: { data: CashflowPoint[] }) {
           <Tooltip formatter={(v: number) => fmtMoney(v)} />
           <Legend />
           <ReferenceLine y={0} stroke="currentColor" strokeOpacity={0.4} />
-          <Line type="monotone" dataKey="plan" name={PROFIT_T.cfPlan} stroke="#6366f1" strokeDasharray="6 4" dot={false} strokeWidth={2} />
-          <Line type="monotone" dataKey="actual" name={PROFIT_T.cfActual} stroke="#f59e0b" dot={false} strokeWidth={2} connectNulls={false} />
+          <Line
+            type="monotone"
+            dataKey="plan"
+            name={PROFIT_T.cfPlan}
+            stroke="#6366f1"
+            strokeDasharray="6 4"
+            dot={false}
+            strokeWidth={2}
+          />
+          <Line
+            type="monotone"
+            dataKey="actual"
+            name={PROFIT_T.cfActual}
+            stroke="#f59e0b"
+            dot={false}
+            strokeWidth={2}
+            connectNulls={false}
+          />
         </ComposedChart>
       </ResponsiveContainer>
     </div>

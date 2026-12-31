@@ -1,14 +1,15 @@
+import { apiError } from '@/lib/http/api-errors'
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { requireSuperAdminUser } from '@/lib/auth/company-access'
-import { safeErrorText } from '@/lib/security/safe-error'
+import { safeErrorStatus, safeErrorText } from '@/lib/security/safe-error'
 
 // POST - Create AI suggestion
 export async function POST(request: NextRequest) {
   const __u = await requireSuperAdminUser()
   if (__u.error) return __u.error
   const supabase = createServiceRoleClient()
-  
+
   try {
     const body = await request.json()
     const {
@@ -24,7 +25,7 @@ export async function POST(request: NextRequest) {
     if (!company_id || !suggestion_type || !module) {
       return NextResponse.json(
         { success: false, error: 'company_id, suggestion_type, and module are required' },
-        { status: 400 }
+        { status: 400 },
       )
     }
 
@@ -47,12 +48,8 @@ export async function POST(request: NextRequest) {
 
     if (error) {
       console.error('Error creating AI suggestion:', error)
-      return NextResponse.json(
-        { success: false, error: 'Failed to create suggestion' },
-        { status: 500 }
-      )
+      return NextResponse.json({ success: false, error: 'Failed to create suggestion' }, { status: 500 })
     }
-
 
     return NextResponse.json({
       success: true,
@@ -61,10 +58,7 @@ export async function POST(request: NextRequest) {
     })
   } catch (error) {
     console.error('Error in AI suggestions POST:', error)
-    return NextResponse.json(
-      { success: false, error: 'Server error' },
-      { status: 500 }
-    )
+    return apiError(500, 'server')
   }
 }
 
@@ -83,10 +77,7 @@ export async function GET(request: NextRequest) {
 
     const supabase = createServiceRoleClient()
 
-    let query = supabase
-      .from('ai_suggestions')
-      .select('*')
-      .order('created_at', { ascending: false })
+    let query = supabase.from('ai_suggestions').select('*').order('created_at', { ascending: false })
 
     // Filtry
     if (companyId) query = query.eq('company_id', companyId)
@@ -95,7 +86,7 @@ export async function GET(request: NextRequest) {
     if (type) query = query.eq('suggestion_type', type)
 
     // Paginacja
-    query = query.range(offset, offset + limit - 1)
+    query = query.order('id').range(offset, offset + limit - 1)
 
     const { data, error, count } = await query
 
@@ -103,7 +94,7 @@ export async function GET(request: NextRequest) {
       console.error('Error fetching AI suggestions:', error)
       return NextResponse.json(
         { success: false, error: safeErrorText(error?.message) },
-        { status: 500 }
+        { status: safeErrorStatus(error?.message) },
       )
     }
 
@@ -114,9 +105,6 @@ export async function GET(request: NextRequest) {
     })
   } catch (error) {
     console.error('Error in GET AI suggestions:', error)
-    return NextResponse.json(
-      { success: false, error: 'Server error' },
-      { status: 500 }
-    )
+    return apiError(500, 'server')
   }
 }

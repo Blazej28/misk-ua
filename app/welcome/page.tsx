@@ -16,7 +16,13 @@ export default function Home() {
   return (
     <div className={`${s.page} ${siteFonts}`}>
       <LandingUa
-        news={<HomeNews content={FEATURES} id="novyny" links={[{ href: '/funktsii', label: 'Усі новини й повний список функцій' }]} />}
+        news={
+          <HomeNews
+            content={FEATURES}
+            id="novyny"
+            links={[{ href: '/funktsii', label: 'Усі новини й повний список функцій' }]}
+          />
+        }
       />
       <VisitorChatWidget />
     </div>

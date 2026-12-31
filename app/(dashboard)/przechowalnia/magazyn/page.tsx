@@ -8,7 +8,7 @@ import { useApp } from '@/lib/context'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { api } from '@/components/invoicing/api'
+import { api } from '@/lib/http/client'
 import { T } from '@/lib/przechowalnia/texts'
 import { locationCode, occupancy } from '@/lib/przechowalnia/core'
 import { Field, MigrationNotice, Page, Stat, TiresHeader } from '@/components/przechowalnia/ui'
@@ -19,7 +19,14 @@ export default function WarehousePage() {
   const { activeCompany } = useApp()
   const companyId = activeCompany?.id
   const { data, needsMigration, reload } = useOverview(companyId)
-  const [f, setF] = useState({ sector: 'A', rack_from: '1', rack_to: '5', shelf_from: '1', shelf_to: '4', capacity: '1' })
+  const [f, setF] = useState({
+    sector: 'A',
+    rack_from: '1',
+    rack_to: '5',
+    shelf_from: '1',
+    shelf_to: '4',
+    capacity: '1',
+  })
   const [busy, setBusy] = useState(false)
 
   const view = useMemo(() => {
@@ -27,7 +34,12 @@ export default function WarehousePage() {
     const occ = occupancy({ locations: data.locations, sets: data.sets })
     const cust = new Map(data.customers.map(c => [c.id, c.name]))
     const setsAt = new Map<string, { id: string; number: string; customer: string }[]>()
-    for (const s of data.sets) if (s.status === 'stored' && s.location_id) setsAt.set(s.location_id, [...(setsAt.get(s.location_id) ?? []), { id: s.id, number: s.number, customer: cust.get(s.customer_id) ?? '' }])
+    for (const s of data.sets)
+      if (s.status === 'stored' && s.location_id)
+        setsAt.set(s.location_id, [
+          ...(setsAt.get(s.location_id) ?? []),
+          { id: s.id, number: s.number, customer: cust.get(s.customer_id) ?? '' },
+        ])
     const sectors = new Map<string, typeof data.locations>()
     for (const l of data.locations) sectors.set(l.sector, [...(sectors.get(l.sector) ?? []), l])
     return { occ, setsAt, sectors: [...sectors.entries()] }
@@ -36,7 +48,10 @@ export default function WarehousePage() {
   const add = async () => {
     setBusy(true)
     try {
-      const r = await api<{ added: number }>('/api/przechowalnia/locations', { method: 'POST', body: JSON.stringify({ ...f, company_id: companyId }) })
+      const r = await api<{ added: number }>('/api/przechowalnia/locations', {
+        method: 'POST',
+        body: JSON.stringify({ ...f, company_id: companyId }),
+      })
       toast.success(T.warehouse.added(r.added))
       reload()
     } catch (e) {
@@ -46,7 +61,9 @@ export default function WarehousePage() {
     }
   }
   const patch = async (id: string, body: Record<string, unknown>) => {
-    await api(`/api/przechowalnia/locations/${id}`, { method: 'PATCH', body: JSON.stringify(body) }).catch(e => toast.error((e as Error).message))
+    await api(`/api/przechowalnia/locations/${id}`, { method: 'PATCH', body: JSON.stringify(body) }).catch(e =>
+      toast.error((e as Error).message),
+    )
     reload()
   }
   const remove = async (id: string) => {
@@ -70,18 +87,38 @@ export default function WarehousePage() {
           </Field>
           <Field label={T.warehouse.racks}>
             <div className="flex gap-1">
-              <Input inputMode="numeric" value={f.rack_from} onChange={e => setF(p => ({ ...p, rack_from: e.target.value }))} />
-              <Input inputMode="numeric" value={f.rack_to} onChange={e => setF(p => ({ ...p, rack_to: e.target.value }))} />
+              <Input
+                inputMode="numeric"
+                value={f.rack_from}
+                onChange={e => setF(p => ({ ...p, rack_from: e.target.value }))}
+              />
+              <Input
+                inputMode="numeric"
+                value={f.rack_to}
+                onChange={e => setF(p => ({ ...p, rack_to: e.target.value }))}
+              />
             </div>
           </Field>
           <Field label={T.warehouse.shelves}>
             <div className="flex gap-1">
-              <Input inputMode="numeric" value={f.shelf_from} onChange={e => setF(p => ({ ...p, shelf_from: e.target.value }))} />
-              <Input inputMode="numeric" value={f.shelf_to} onChange={e => setF(p => ({ ...p, shelf_to: e.target.value }))} />
+              <Input
+                inputMode="numeric"
+                value={f.shelf_from}
+                onChange={e => setF(p => ({ ...p, shelf_from: e.target.value }))}
+              />
+              <Input
+                inputMode="numeric"
+                value={f.shelf_to}
+                onChange={e => setF(p => ({ ...p, shelf_to: e.target.value }))}
+              />
             </div>
           </Field>
           <Field label={T.warehouse.capacity}>
-            <Input inputMode="numeric" value={f.capacity} onChange={e => setF(p => ({ ...p, capacity: e.target.value }))} />
+            <Input
+              inputMode="numeric"
+              value={f.capacity}
+              onChange={e => setF(p => ({ ...p, capacity: e.target.value }))}
+            />
           </Field>
           <Button onClick={add} disabled={busy || !f.sector}>
             {T.add}
@@ -136,10 +173,17 @@ export default function WarehousePage() {
                           defaultValue={l.capacity}
                           inputMode="numeric"
                           title={T.warehouse.capacity}
-                          onBlur={e => Number(e.target.value) !== l.capacity && patch(l.id, { capacity: e.target.value })}
+                          onBlur={e =>
+                            Number(e.target.value) !== l.capacity && patch(l.id, { capacity: e.target.value })
+                          }
                         />
                         {!here.length && (
-                          <button type="button" className="ml-auto text-red-600" onClick={() => remove(l.id)} aria-label={T.delete}>
+                          <button
+                            type="button"
+                            className="ml-auto text-red-600"
+                            onClick={() => remove(l.id)}
+                            aria-label={T.delete}
+                          >
                             <Trash2 className="h-3.5 w-3.5" />
                           </button>
                         )}

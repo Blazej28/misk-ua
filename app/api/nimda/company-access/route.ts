@@ -1,3 +1,4 @@
+import { apiError } from '@/lib/http/api-errors'
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { logCompanyEvent, requireSuperAdmin } from '@/lib/company-lifecycle'
@@ -15,7 +16,7 @@ export async function POST(request: NextRequest) {
 
   const body = await request.json().catch(() => ({}))
   const companyId = typeof body?.companyId === 'string' ? body.companyId : ''
-  if (!companyId) return NextResponse.json({ success: false, error: 'Brak firmy' }, { status: 400 })
+  if (!companyId) return apiError(400, 'company_missing')
   const reason: SupportAccessReason = body?.reason in SUPPORT_ACCESS_REASONS ? body.reason : 'unspecified'
   const note = typeof body?.note === 'string' ? body.note.trim().slice(0, 300) : ''
 
@@ -24,7 +25,7 @@ export async function POST(request: NextRequest) {
     supabase.from('companies').select('id, name, nip').eq('id', companyId).maybeSingle(),
     supabase.from('company_users').select('id').eq('company_id', companyId).eq('user_id', guard.user.id).limit(1),
   ])
-  if (!company) return NextResponse.json({ success: false, error: 'Firma nie znaleziona' }, { status: 404 })
+  if (!company) return apiError(404, 'company_not_found')
 
   // Własne firmy superadmina nie są „wejściem w cudzą firmę”.
   if (membership && membership.length > 0) return NextResponse.json({ success: true, logged: false })

@@ -69,7 +69,11 @@ export function placementMatrix(p: Pick<Placement, 'x' | 'y' | 'w' | 'h'>, box: 
  * Wstawia obrazy PNG (pieczątki, podpisy) na strony PDF. Zwraca nowy plik; oryginał zostaje bez zmian.
  * Rzuca błąd 'encrypted' dla PDF zabezpieczonego hasłem.
  */
-export async function stampPdf(pdfBytes: Uint8Array, placements: Placement[], images: Map<string, Uint8Array>): Promise<Uint8Array> {
+export async function stampPdf(
+  pdfBytes: Uint8Array,
+  placements: Placement[],
+  images: Map<string, Uint8Array>,
+): Promise<Uint8Array> {
   const doc = await loadPdf(pdfBytes)
   const pages = doc.getPages()
   const embedded = new Map<string, Awaited<ReturnType<PDFDocument['embedPng']>>>()
@@ -85,7 +89,12 @@ export async function stampPdf(pdfBytes: Uint8Array, placements: Placement[], im
     }
     const name = page.node.newXObject('MiskStamp', img.ref)
     const [a, b, c, d, e, f] = placementMatrix(p, page.getCropBox(), page.getRotation().angle)
-    page.pushOperators(pushGraphicsState(), concatTransformationMatrix(a, b, c, d, e, f), drawObject(name), popGraphicsState())
+    page.pushOperators(
+      pushGraphicsState(),
+      concatTransformationMatrix(a, b, c, d, e, f),
+      drawObject(name),
+      popGraphicsState(),
+    )
   }
   doc.setModificationDate(new Date())
   return doc.save({ useObjectStreams: false })

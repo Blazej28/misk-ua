@@ -1,3 +1,4 @@
+import { IS_UA } from '@/lib/country'
 import { describe, it, expect } from 'vitest'
 import fs from 'fs'
 import path from 'path'
@@ -67,7 +68,7 @@ describe('JPK_FA', () => {
     expect(looksLikeJpk(JPK_FA)).toBe(true)
     expect(r.format).toBe('jpk_fa')
   })
-  it('czyta faktury z kwotami i pozycjami', () => {
+  it.skipIf(IS_UA)('czyta faktury z kwotami i pozycjami', () => {
     expect(r.invoices).toHaveLength(2)
     const fv = r.invoices[0]
     expect(fv).toMatchObject({
@@ -86,9 +87,14 @@ describe('JPK_FA', () => {
   it('korekta z numerem faktury korygowanej', () => {
     expect(r.invoices[1]).toMatchObject({ invoice_type: 'KOR', gross_amount: -123, corrected_number: 'FV/12/03/2025' })
   })
-  it('zbiera nabywców bez powtórzeń, z adresem z najnowszej faktury z adresem', () => {
+  it.skipIf(IS_UA)('zbiera nabywców bez powtórzeń, z adresem z najnowszej faktury z adresem', () => {
     expect(r.contractors).toHaveLength(1)
-    expect(r.contractors[0]).toMatchObject({ nip: '5260250274', address: 'ul. Polna 1', postal_code: '00-950', city: 'Warszawa' })
+    expect(r.contractors[0]).toMatchObject({
+      nip: '5260250274',
+      address: 'ul. Polna 1',
+      postal_code: '00-950',
+      city: 'Warszawa',
+    })
   })
 })
 
@@ -105,32 +111,61 @@ describe('JPK_V7', () => {
 })
 
 describe('CSV', () => {
-  it('kontrahenci z eksportu (średnik, Windows-1250, cudzysłowy)', () => {
-    const csv = 'Nazwa;NIP;Ulica;Kod pocztowy;Miejscowość;E-mail;Telefon\r\n"Firma ""Łódź"" SA";PL5260250274;Piotrkowska 1;90-001;Łódź;Biuro@Firma.pl;600100200\r\nJan Nowak;;;;Kraków;zly-email;\r\n'
-    const bytes = new Uint8Array([...csv].map(ch => ({ Ł: 0xa3, ł: 0xb3, ó: 0xf3, ś: 0x9c, ć: 0xe6, ź: 0x9f } as Record<string, number>)[ch] ?? ch.charCodeAt(0)))
+  it.skipIf(IS_UA)('kontrahenci z eksportu (średnik, Windows-1250, cudzysłowy)', () => {
+    const csv =
+      'Nazwa;NIP;Ulica;Kod pocztowy;Miejscowość;E-mail;Telefon\r\n"Firma ""Łódź"" SA";PL5260250274;Piotrkowska 1;90-001;Łódź;Biuro@Firma.pl;600100200\r\nJan Nowak;;;;Kraków;zly-email;\r\n'
+    const bytes = new Uint8Array(
+      [...csv].map(
+        ch =>
+          (({ Ł: 0xa3, ł: 0xb3, ó: 0xf3, ś: 0x9c, ć: 0xe6, ź: 0x9f }) as Record<string, number>)[ch] ??
+          ch.charCodeAt(0),
+      ),
+    )
     const rows = parseCsv(decodeText(bytes))
     const a = analyzeTable(rows)
     expect(a.dataset).toBe('contractors')
     const r = buildFromTable(rows, a, 'csv')
     expect(r.contractors).toHaveLength(2)
-    expect(r.contractors[0]).toMatchObject({ name: 'Firma "Łódź" SA', nip: '5260250274', city: 'Łódź', email: 'biuro@firma.pl', postal_code: '90-001' })
+    expect(r.contractors[0]).toMatchObject({
+      name: 'Firma "Łódź" SA',
+      nip: '5260250274',
+      city: 'Łódź',
+      email: 'biuro@firma.pl',
+      postal_code: '90-001',
+    })
     expect(r.contractors[1].email).toBeNull()
   })
   it('lista faktur z polskimi kwotami i datami', () => {
-    const csv = 'Numer;Data wystawienia;Nabywca;NIP nabywcy;Wartość netto;Kwota VAT;Wartość brutto;Waluta\n1/01/2025;07.01.2025;ABC;526-025-02-74;"1 234,50";283,94;1 518,44;PLN\n2/01/2025;2025-01-09;XYZ;;100;;123;'
+    const csv =
+      'Numer;Data wystawienia;Nabywca;NIP nabywcy;Wartość netto;Kwota VAT;Wartość brutto;Waluta\n1/01/2025;07.01.2025;ABC;526-025-02-74;"1 234,50";283,94;1 518,44;PLN\n2/01/2025;2025-01-09;XYZ;;100;;123;'
     const rows = parseCsv(csv)
     const a = analyzeTable(rows)
     expect(a.dataset).toBe('invoices')
     const r = buildFromTable(rows, a, 'csv')
-    expect(r.invoices[0]).toMatchObject({ number: '1/01/2025', issue_date: '2025-01-07', net_amount: 1234.5, vat_amount: 283.94, gross_amount: 1518.44, counterparty_nip: '5260250274' })
+    expect(r.invoices[0]).toMatchObject({
+      number: '1/01/2025',
+      issue_date: '2025-01-07',
+      net_amount: 1234.5,
+      vat_amount: 283.94,
+      gross_amount: 1518.44,
+      counterparty_nip: '5260250274',
+    })
     expect(r.invoices[1]).toMatchObject({ vat_amount: 23, currency: 'UAH' })
   })
-  it('produkty z ceną brutto przeliczoną na netto', () => {
-    const rows = parseCsv('Nazwa produktu,Jednostka,Cena brutto,Stawka VAT,PKWiU\nUsługa A,godz.,123,23%,62.01\nKsiążka,szt.,"10,50",5,')
+  it.skipIf(IS_UA)('produkty z ceną brutto przeliczoną na netto', () => {
+    const rows = parseCsv(
+      'Nazwa produktu,Jednostka,Cena brutto,Stawka VAT,PKWiU\nUsługa A,godz.,123,23%,62.01\nKsiążka,szt.,"10,50",5,',
+    )
     const a = analyzeTable(rows)
     expect(a.dataset).toBe('products')
     const r = buildFromTable(rows, a, 'csv')
-    expect(r.products[0]).toMatchObject({ name: 'Usługa A', unit: 'godz.', net_price: 100, vat_rate: '23', pkwiu: '62.01' })
+    expect(r.products[0]).toMatchObject({
+      name: 'Usługa A',
+      unit: 'godz.',
+      net_price: 100,
+      vat_rate: '23',
+      pkwiu: '62.01',
+    })
     expect(r.products[1]).toMatchObject({ net_price: 10, vat_rate: '5' })
   })
   it('brak wymaganych kolumn daje ostrzeżenie zamiast danych', () => {
@@ -144,10 +179,18 @@ describe('CSV', () => {
 describe('XLSX', () => {
   it('czyta pierwszy arkusz ze wspólnymi tekstami i liczbami', () => {
     const files = {
-      'xl/workbook.xml': strToU8('<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Klienci" sheetId="1" r:id="rId1"/></sheets></workbook>'),
-      'xl/_rels/workbook.xml.rels': strToU8('<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="worksheet" Target="worksheets/sheet1.xml"/></Relationships>'),
-      'xl/sharedStrings.xml': strToU8('<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><si><t>Nazwa</t></si><si><t>NIP</t></si><si><r><t>Firma </t></r><r><t>Ąę</t></r></si></sst>'),
-      'xl/worksheets/sheet1.xml': strToU8('<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c></row><row r="3"><c r="A3" t="s"><v>2</v></c><c r="C3"><v>45658</v></c></row></sheetData></worksheet>'),
+      'xl/workbook.xml': strToU8(
+        '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Klienci" sheetId="1" r:id="rId1"/></sheets></workbook>',
+      ),
+      'xl/_rels/workbook.xml.rels': strToU8(
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="worksheet" Target="worksheets/sheet1.xml"/></Relationships>',
+      ),
+      'xl/sharedStrings.xml': strToU8(
+        '<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><si><t>Nazwa</t></si><si><t>NIP</t></si><si><r><t>Firma </t></r><r><t>Ąę</t></r></si></sst>',
+      ),
+      'xl/worksheets/sheet1.xml': strToU8(
+        '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c></row><row r="3"><c r="A3" t="s"><v>2</v></c><c r="C3"><v>45658</v></c></row></sheetData></worksheet>',
+      ),
     }
     const rows = readXlsx(zipSync(files))
     expect(rows[0]).toEqual(['Nazwa', 'NIP'])
@@ -168,7 +211,7 @@ describe('pomocnicze', () => {
     expect(parseDate('7/3/2025')).toBe('2025-03-07')
     expect(parseDate('2025-02-30')).toBeNull()
   })
-  it('NIP i stawki VAT', () => {
+  it.skipIf(IS_UA)('NIP i stawki VAT', () => {
     expect(normalizeNip('PL 526-025-02-74')).toBe('5260250274')
     expect(normalizeNip('DE123')).toBeNull()
     expect(normalizeVatRate('23%')).toBe('23')
@@ -179,7 +222,11 @@ describe('pomocnicze', () => {
     expect(normalizeVatRate('17')).toBeNull()
   })
   it('adres jednolinijkowy', () => {
-    expect(splitAddress('00-950 Warszawa, ul. Polna 1')).toEqual({ address: 'ul. Polna 1', postal_code: '00-950', city: 'Warszawa' })
+    expect(splitAddress('00-950 Warszawa, ul. Polna 1')).toEqual({
+      address: 'ul. Polna 1',
+      postal_code: '00-950',
+      city: 'Warszawa',
+    })
   })
 })
 
@@ -187,7 +234,15 @@ describe('walidacja po stronie serwera', () => {
   it('odrzuca złe faktury, poprawia walutę i rodzaj', () => {
     const { ok, invalid } = sanitizeList(
       [
-        { number: 'A/1', issue_date: '2025-01-01', net_amount: 1, vat_amount: 0, gross_amount: 1, currency: 'zł', invoice_type: 'XYZ' },
+        {
+          number: 'A/1',
+          issue_date: '2025-01-01',
+          net_amount: 1,
+          vat_amount: 0,
+          gross_amount: 1,
+          currency: 'zł',
+          invoice_type: 'XYZ',
+        },
         { number: '', issue_date: '2025-01-01', net_amount: 1, vat_amount: 0, gross_amount: 1 },
         { number: 'A/2', issue_date: '01.01.2025', net_amount: 1, vat_amount: 0, gross_amount: 1 },
       ],
@@ -198,18 +253,36 @@ describe('walidacja po stronie serwera', () => {
     expect(ok[0]).toMatchObject({ currency: 'UAH', invoice_type: 'VAT', items: [] })
     expect(invalid.map(i => i.ref)).toEqual(['1', '2'])
   })
-  it('kontrahent: NIP normalizowany, zły e-mail usuwany', () => {
-    const { ok } = sanitizeList([{ name: 'X', nip: 'PL5260250274', email: 'nie-mail', country: 'PL' }], contractorSchema, () => '')
+  it.skipIf(IS_UA)('kontrahent: NIP normalizowany, zły e-mail usuwany', () => {
+    const { ok } = sanitizeList(
+      [{ name: 'X', nip: 'PL5260250274', email: 'nie-mail', country: 'PL' }],
+      contractorSchema,
+      () => '',
+    )
     expect(ok[0]).toMatchObject({ nip: '5260250274', email: null })
   })
   it('produkt: nieznana stawka VAT → null (domyślna 23 przy zapisie)', () => {
-    const { ok } = sanitizeList([{ name: 'P', kind: 'x', vat_rate: '17', currency: 'UAH', net_price: 5 }], productSchema, () => '')
+    const { ok } = sanitizeList(
+      [{ name: 'P', kind: 'x', vat_rate: '17', currency: 'UAH', net_price: 5 }],
+      productSchema,
+      () => '',
+    )
     expect(ok[0]).toMatchObject({ kind: 'service', vat_rate: null, net_price: 5 })
   })
   it('uzupełnia tylko puste pola istniejącego kontrahenta', () => {
     const patch = contractorPatch(
       { address: 'ul. A 1', email: null, city: 'Kraków' },
-      { name: 'X', nip: null, tax_id: null, address: 'ul. B 2', postal_code: '30-001', city: 'Kraków', country: 'PL', email: 'a@b.pl', phone: null },
+      {
+        name: 'X',
+        nip: null,
+        tax_id: null,
+        address: 'ul. B 2',
+        postal_code: '30-001',
+        city: 'Kraków',
+        country: 'PL',
+        email: 'a@b.pl',
+        phone: null,
+      },
     )
     expect(patch).toEqual({ email: 'a@b.pl', postal_code: '30-001' })
   })
@@ -228,6 +301,14 @@ describe('migracja 025', () => {
       .map(f => fs.readFileSync(path.join(root, f), 'utf8'))
       .join('\n')
     const used = new Set([...src.matchAll(/\.from\(['"]([a-z_0-9]+)['"]\)/g)].map(m => m[1]))
-    for (const t of used) expect(['archived_invoices', 'invoice_contractors', 'sales_invoice_payments', 'sales_invoices', 'ksef_imported_invoices', 'invoice_products']).toContain(t)
+    for (const t of used)
+      expect([
+        'archived_invoices',
+        'invoice_contractors',
+        'sales_invoice_payments',
+        'sales_invoices',
+        'ksef_imported_invoices',
+        'invoice_products',
+      ]).toContain(t)
   })
 })

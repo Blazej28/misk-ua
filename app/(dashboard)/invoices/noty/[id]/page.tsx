@@ -1,14 +1,17 @@
 'use client'
 
+import { APP_LOCALE } from '@/lib/country'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useParams } from 'next/navigation'
-import { ArrowLeft, CheckCircle2, Loader2, Undo2, XCircle } from 'lucide-react'
+import { ArrowLeft, CheckCircle2, Undo2, XCircle } from 'lucide-react'
+import { RecordLoading } from '@/components/ui/record-loading'
+import { recordCompany, useFollowCompany } from '@/lib/use-follow-company'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { PrintPdfButtons } from '@/components/invoicing/print-pdf-buttons'
-import { api } from '@/components/invoicing/api'
+import { api } from '@/lib/http/client'
 import { safeFilePart } from '@/lib/invoicing/print-name'
 import { amountInWords, NOTE_KINDS, NOTE_REASONS, type NoteItem, type NoteKind } from '@/lib/notes/core'
 
@@ -41,24 +44,30 @@ interface Issuer {
   city: string
 }
 
-const fmt = (v: number) => v.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+const fmt = (v: number) => v.toLocaleString(APP_LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 const pl = (iso: string | null) => (iso ? iso.split('-').reverse().join('.') : '')
 
 export default function NotePage() {
   const { id } = useParams<{ id: string }>()
   const docRef = useRef<HTMLDivElement>(null)
   const [data, setData] = useState<{ note: Note; issuer: Issuer } | null>(null)
+  const [loadError, setLoadError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  // Zmiana firmy w nagłówku zamyka kartę poprzedniej firmy
+  const { mismatch } = useFollowCompany(recordCompany(data?.note), '/invoices/noty')
 
   const load = useCallback(() => {
     api<{ note: Note; issuer: Issuer }>(`/api/notes/${id}`)
       .then(setData)
-      .catch(e => toast.error((e as Error).message))
+      .catch(e => {
+        toast.error((e as Error).message)
+        setLoadError((e as Error).message)
+      })
   }, [id])
   useEffect(load, [load])
 
   const act = async (action: 'paid' | 'unpaid' | 'cancel') => {
-    if (action === 'cancel' && !window.confirm('Anulować notę? Zostanie na liście jako anulowana.')) return
+    if (action === 'cancel' && !window.confirm('Анулювати ноту? Вона залишиться у списку як анульована.')) return
     setBusy(true)
     try {
       await api(`/api/notes/${id}`, { method: 'PATCH', body: JSON.stringify({ action }) })
@@ -70,12 +79,8 @@ export default function NotePage() {
     }
   }
 
-  if (!data)
-    return (
-      <div className="flex justify-center p-10">
-        <Loader2 className="h-6 w-6 animate-spin" />
-      </div>
-    )
+  if (mismatch) return <p className="p-6 text-sm text-muted-foreground">Перемикаю компанію…</p>
+  if (!data) return <RecordLoading error={loadError} backHref="/invoices/noty" />
   const { note, issuer } = data
   const cur = note.currency === 'UAH' ? 'грн' : note.currency
   const reason = NOTE_REASONS.find(r => r.key === note.reason)?.label
@@ -85,7 +90,7 @@ export default function NotePage() {
       <div className="flex flex-wrap items-center justify-between gap-3 print:hidden">
         <div className="flex items-center gap-3">
           <Button variant="ghost" size="sm" asChild>
-            <Link href="/invoices/noty">
+            <Link aria-label="Назад" href="/invoices/noty">
               <ArrowLeft className="h-4 w-4" />
             </Link>
           </Button>
@@ -93,27 +98,27 @@ export default function NotePage() {
             {NOTE_KINDS[note.kind].label} {note.number}
           </h1>
           {note.status === 'paid' ? (
-            <Badge className="bg-green-100 text-green-800">zapłacona {pl(note.paid_at)}</Badge>
+            <Badge className="bg-green-100 text-green-800">сплачена {pl(note.paid_at)}</Badge>
           ) : note.status === 'cancelled' ? (
-            <Badge variant="secondary">anulowana</Badge>
+            <Badge variant="secondary">анульована</Badge>
           ) : (
-            <Badge variant="outline">do zapłaty</Badge>
+            <Badge variant="outline">до сплати</Badge>
           )}
         </div>
         <div className="flex flex-wrap gap-2">
           {note.status === 'issued' && (
             <Button variant="outline" disabled={busy} onClick={() => act('paid')}>
-              <CheckCircle2 className="mr-1.5 h-4 w-4" /> Zapłacona
+              <CheckCircle2 className="mr-1.5 h-4 w-4" /> Сплачена
             </Button>
           )}
           {note.status === 'paid' && (
             <Button variant="outline" disabled={busy} onClick={() => act('unpaid')}>
-              <Undo2 className="mr-1.5 h-4 w-4" /> Cofnij zapłatę
+              <Undo2 className="mr-1.5 h-4 w-4" /> Скасувати оплату
             </Button>
           )}
           {note.status !== 'cancelled' && (
             <Button variant="outline" disabled={busy} onClick={() => act('cancel')}>
-              <XCircle className="mr-1.5 h-4 w-4" /> Anuluj
+              <XCircle className="mr-1.5 h-4 w-4" /> Анулювати
             </Button>
           )}
           <PrintPdfButtons target={docRef} fileName={`Nota_${safeFilePart(note.number)}`} />
@@ -126,13 +131,13 @@ export default function NotePage() {
       >
         <div className="flex justify-between gap-6">
           <div>
-            <div className="text-xs uppercase text-neutral-500">Wystawca</div>
+            <div className="text-xs uppercase text-neutral-500">Складено</div>
             <div className="font-semibold">{issuer.name}</div>
             <div>{issuer.address}</div>
             <div>
               {issuer.postal_code} {issuer.city}
             </div>
-            {issuer.nip && <div>NIP: {issuer.nip}</div>}
+            {issuer.nip && <div>Код: {issuer.nip}</div>}
           </div>
           <div className="text-right">
             <div>
@@ -144,23 +149,23 @@ export default function NotePage() {
 
         <div className="mt-8 text-center">
           <div className="text-xl font-bold tracking-wide">{NOTE_KINDS[note.kind].title}</div>
-          <div className="text-base">nr {note.number}</div>
-          {note.status === 'cancelled' && <div className="mt-1 font-semibold text-red-600">ANULOWANA</div>}
+          <div className="text-base">№ {note.number}</div>
+          {note.status === 'cancelled' && <div className="mt-1 font-semibold text-red-600">АНУЛЬОВАНО</div>}
         </div>
 
         <div className="mt-8">
-          <div className="text-xs uppercase text-neutral-500">{note.kind === 'debit' ? 'Obciążamy' : 'Uznajemy'}</div>
+          <div className="text-xs uppercase text-neutral-500">{note.kind === 'debit' ? 'Боржник' : 'Кредитуємо'}</div>
           <div className="font-semibold">{note.counterparty_name}</div>
           {note.counterparty_address && <div>{note.counterparty_address}</div>}
-          {note.counterparty_nip && <div>NIP: {note.counterparty_nip}</div>}
+          {note.counterparty_nip && <div>Код: {note.counterparty_nip}</div>}
         </div>
 
         <div className="mt-6">
-          <span className="font-semibold">Tytułem:</span> {note.title}
+          <span className="font-semibold">За що:</span> {note.title}
           {reason && note.reason !== 'other' && <span className="text-neutral-500"> ({reason.toLowerCase()})</span>}
           {note.related_document && (
             <div>
-              <span className="font-semibold">Dotyczy:</span> {note.related_document}
+              <span className="font-semibold">Стосується:</span> {note.related_document}
             </div>
           )}
         </div>
@@ -168,9 +173,9 @@ export default function NotePage() {
         <table className="mt-6 w-full border-collapse text-[13px]">
           <thead>
             <tr className="border-b border-neutral-400 text-left">
-              <th className="w-10 py-1.5">Lp.</th>
-              <th className="py-1.5">Opis</th>
-              <th className="py-1.5 text-right">Kwota ({cur})</th>
+              <th className="w-10 py-1.5">№</th>
+              <th className="py-1.5">Опис</th>
+              <th className="py-1.5 text-right">Сума ({cur})</th>
             </tr>
           </thead>
           <tbody>
@@ -185,33 +190,33 @@ export default function NotePage() {
           <tfoot>
             <tr>
               <td />
-              <td className="py-2 text-right font-semibold">Razem:</td>
+              <td className="py-2 text-right font-semibold">Разом:</td>
               <td className="py-2 text-right text-base font-bold">{fmt(Number(note.total))}</td>
             </tr>
           </tfoot>
         </table>
-        <div className="mt-1">Słownie: {amountInWords(Number(note.total), note.currency)}</div>
+        <div className="mt-1">Словами: {amountInWords(Number(note.total), note.currency)}</div>
 
         <div className="mt-6 space-y-1">
           {note.kind === 'debit' ? (
             <div>
-              Prosimy o zapłatę kwoty {fmt(Number(note.total))} {cur}
-              {note.due_date ? ` do dnia ${pl(note.due_date)}` : ''}
-              {note.bank_account ? ` na rachunek ${note.bank_account}` : ''}.
+              Просимо сплатити {fmt(Number(note.total))} {cur}
+              {note.due_date ? ` до ${pl(note.due_date)}` : ''}
+              {note.bank_account ? ` на рахунок ${note.bank_account}` : ''}.
             </div>
           ) : (
             <div>
-              Kwotę {fmt(Number(note.total))} {cur} zwrócimy{note.due_date ? ` do dnia ${pl(note.due_date)}` : ''} albo potrącimy z najbliższą
-              płatnością.
+              {fmt(Number(note.total))} {cur} повернемо{note.due_date ? ` до ${pl(note.due_date)}` : ''} або зарахуємо в
+              рахунок найближчого платежу.
             </div>
           )}
-          <div className="text-neutral-500">Nota księgowa nie jest fakturą VAT i nie podlega wysłaniu do KSeF.</div>
+          <div className="text-neutral-500">Нота не є податковою накладною і не реєструється в ЄРПН.</div>
           {note.notes && <div className="whitespace-pre-line">{note.notes}</div>}
         </div>
 
         <div className="mt-16 flex justify-between text-center text-xs text-neutral-500">
-          <div className="w-56 border-t border-neutral-400 pt-1">podpis osoby upoważnionej do odbioru</div>
-          <div className="w-56 border-t border-neutral-400 pt-1">podpis osoby upoważnionej do wystawienia</div>
+          <div className="w-56 border-t border-neutral-400 pt-1">підпис особи, що отримала</div>
+          <div className="w-56 border-t border-neutral-400 pt-1">підпис особи, що склала</div>
         </div>
       </div>
     </div>

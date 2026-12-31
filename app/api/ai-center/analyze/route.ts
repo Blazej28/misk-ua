@@ -1,3 +1,4 @@
+import { apiError } from '@/lib/http/api-errors'
 import { NextRequest, NextResponse } from 'next/server'
 import { recordAiTokens } from '@/lib/billing/usage'
 import { createServiceRoleClient } from '@/lib/supabase/server'
@@ -5,6 +6,12 @@ import { generateText } from '@/lib/ai/private'
 import { Output } from 'ai'
 import { z } from 'zod'
 import { requireRowCompanyAccess, requireStaff } from '@/lib/auth/company-access'
+import { safeErrorText } from '@/lib/security/safe-error'
+import { AI_MODELS } from '@/lib/ai/models'
+import { aiBudgetExceededLimit, aiBudgetText } from '@/lib/ai/budget'
+
+// Klasyfikacja + odczyt: do 45 s + 60 s modelu
+export const maxDuration = 120
 
 // Schema dla klasyfikacji dokumentu
 const classificationSchema = z.object({
@@ -26,15 +33,19 @@ const invoiceExtractionSchema = z.object({
   gross_amount: z.number().nullable(),
   currency: z.string().nullable(),
   payment_method: z.string().nullable(),
-  items: z.array(z.object({
-    description: z.string(),
-    quantity: z.number().nullable(),
-    unit: z.string().nullable(),
-    unit_price: z.number().nullable(),
-    vat_rate: z.string().nullable(),
-    net_amount: z.number().nullable(),
-    gross_amount: z.number().nullable(),
-  })).nullable(),
+  items: z
+    .array(
+      z.object({
+        description: z.string(),
+        quantity: z.number().nullable(),
+        unit: z.string().nullable(),
+        unit_price: z.number().nullable(),
+        vat_rate: z.string().nullable(),
+        net_amount: z.number().nullable(),
+        gross_amount: z.number().nullable(),
+      }),
+    )
+    .nullable(),
 })
 
 // Schema dla ekstrakcji danych z paragonu
@@ -45,31 +56,54 @@ const receiptExtractionSchema = z.object({
   receipt_number: z.string().nullable(),
   total_amount: z.number().nullable(),
   payment_method: z.string().nullable(),
-  items: z.array(z.object({
-    description: z.string(),
-    quantity: z.number().nullable(),
-    unit_price: z.number().nullable(),
-    amount: z.number().nullable(),
-  })).nullable(),
+  items: z
+    .array(
+      z.object({
+        description: z.string(),
+        quantity: z.number().nullable(),
+        unit_price: z.number().nullable(),
+        amount: z.number().nullable(),
+      }),
+    )
+    .nullable(),
 })
 
 // POST /api/ai-center/analyze - analizuj dokument
 export async function POST(request: NextRequest) {
   const __u = await requireStaff()
   if (__u.error) return __u.error
-  const __b = await request.clone().json().catch(() => ({}))
-  const __g = await requireRowCompanyAccess('whatsapp_messages', __b?.whatsapp_message_id)
+  const __b = await request
+    .clone()
+    .json()
+    .catch(() => ({}))
+  const __g = await requireRowCompanyAccess('whatsapp_messages', __b?.whatsapp_message_id, { write: true })
   if (__g.error) return __g.error
   try {
     const supabase = createServiceRoleClient()
     const body = await request.json()
-    const { whatsapp_message_id, image_url, analysis_type = 'full' } = body
+    const { whatsapp_message_id, analysis_type = 'full' } = body
+    // Plik bierzemy z wiadomości w bazie – adres z przeglądarki mógłby wskazać dowolny zasób (przegląd 15.12, F-17)
+    const { data: waMsg } = await supabase
+      .from('whatsapp_messages')
+      .select('stored_file_url, media_url')
+      .eq('id', String(whatsapp_message_id ?? ''))
+      .eq('company_id', __g.companyId!)
+      .maybeSingle()
+    const image_url = (waMsg?.stored_file_url as string | null) || (waMsg?.media_url as string | null) || null
 
     if (!image_url) {
-      return NextResponse.json({ 
-        success: false, 
-        error: 'image_url is required' 
-      }, { status: 400 })
+      return NextResponse.json(
+        {
+          success: false,
+          error: 'image_url is required',
+        },
+        { status: 400 },
+      )
+    }
+    // Dzienny limit AI firmy i limit globalny MiSK
+    const budgetLimit = await aiBudgetExceededLimit(__g.companyId)
+    if (budgetLimit) {
+      return NextResponse.json({ success: false, error: aiBudgetText(budgetLimit) }, { status: 429 })
     }
 
     // Utwórz rekord analizy ze statusem 'processing'
@@ -97,9 +131,11 @@ export async function POST(request: NextRequest) {
 
     try {
       // Krok 1: Klasyfikacja dokumentu
-      
+
       const { output: classification, usage: __usage_classification } = await generateText({
-        model: 'openai/gpt-4o',
+        model: AI_MODELS.visionOpenai,
+        maxOutputTokens: 500,
+        abortSignal: AbortSignal.timeout(45_000),
         output: Output.object({
           schema: classificationSchema,
         }),
@@ -127,17 +163,22 @@ Provide your classification with confidence score (0-1) and brief reasoning.`,
           },
         ],
       })
-      await recordAiTokens({ companyId: __g.companyId, source: 'ai-center', model: 'openai/gpt-4o', usage: __usage_classification })
-
+      await recordAiTokens({
+        companyId: __g.companyId,
+        source: 'ai-center',
+        model: AI_MODELS.visionOpenai,
+        usage: __usage_classification,
+      })
 
       // Krok 2: Ekstrakcja danych (jeśli to faktura lub paragon)
       let extractedData = null
-      
+
       if (analysis_type !== 'classification' && classification) {
         if (classification.document_class === 'invoice') {
-          
           const { output: invoiceData, usage: __usage_invoiceData } = await generateText({
-            model: 'openai/gpt-4o',
+            model: AI_MODELS.visionOpenai,
+            maxOutputTokens: 4_000,
+            abortSignal: AbortSignal.timeout(60_000),
             output: Output.object({
               schema: invoiceExtractionSchema,
             }),
@@ -164,14 +205,19 @@ Format dates as YYYY-MM-DD. Use null for missing values.`,
               },
             ],
           })
-          await recordAiTokens({ companyId: __g.companyId, source: 'ai-center', model: 'openai/gpt-4o', usage: __usage_invoiceData })
-          
+          await recordAiTokens({
+            companyId: __g.companyId,
+            source: 'ai-center',
+            model: AI_MODELS.visionOpenai,
+            usage: __usage_invoiceData,
+          })
+
           extractedData = invoiceData
-          
         } else if (classification.document_class === 'receipt') {
-          
           const { output: receiptData, usage: __usage_receiptData } = await generateText({
-            model: 'openai/gpt-4o',
+            model: AI_MODELS.visionOpenai,
+            maxOutputTokens: 4_000,
+            abortSignal: AbortSignal.timeout(60_000),
             output: Output.object({
               schema: receiptExtractionSchema,
             }),
@@ -198,8 +244,13 @@ Format dates as YYYY-MM-DD. Use null for missing values.`,
               },
             ],
           })
-          await recordAiTokens({ companyId: __g.companyId, source: 'ai-center', model: 'openai/gpt-4o', usage: __usage_receiptData })
-          
+          await recordAiTokens({
+            companyId: __g.companyId,
+            source: 'ai-center',
+            model: AI_MODELS.visionOpenai,
+            usage: __usage_receiptData,
+          })
+
           extractedData = receiptData
         }
       }
@@ -208,28 +259,27 @@ Format dates as YYYY-MM-DD. Use null for missing values.`,
       const analysisResult = {
         document_class: classification?.document_class,
         confidence: classification?.confidence,
-        extracted_data: extractedData ? {
-          ...extractedData,
-          classification_reasoning: classification?.reasoning,
-        } : {
-          classification_reasoning: classification?.reasoning,
-        },
+        extracted_data: extractedData
+          ? {
+              ...extractedData,
+              classification_reasoning: classification?.reasoning,
+            }
+          : {
+              classification_reasoning: classification?.reasoning,
+            },
         processing_status: 'completed',
         completed_at: new Date().toISOString(),
       }
 
       if (analysisRecord?.id) {
-        await supabase
-          .from('ai_document_analysis')
-          .update(analysisResult)
-          .eq('id', analysisRecord.id)
+        await supabase.from('ai_document_analysis').update(analysisResult).eq('id', analysisRecord.id)
       }
 
       // Aktualizuj wiadomość WhatsApp
       if (whatsapp_message_id) {
         await supabase
           .from('whatsapp_messages')
-          .update({ 
+          .update({
             ai_analysis_status: 'completed',
             ai_document_class: classification?.document_class,
           })
@@ -244,9 +294,8 @@ Format dates as YYYY-MM-DD. Use null for missing values.`,
           confidence: classification?.confidence,
           reasoning: classification?.reasoning,
           extracted_data: extractedData,
-        }
+        },
       })
-
     } catch (aiError: any) {
       console.error('AI analysis error:', aiError)
 
@@ -254,7 +303,7 @@ Format dates as YYYY-MM-DD. Use null for missing values.`,
       if (analysisRecord?.id) {
         await supabase
           .from('ai_document_analysis')
-          .update({ 
+          .update({
             processing_status: 'failed',
             error_message: aiError.message,
           })
@@ -262,24 +311,20 @@ Format dates as YYYY-MM-DD. Use null for missing values.`,
       }
 
       if (whatsapp_message_id) {
-        await supabase
-          .from('whatsapp_messages')
-          .update({ ai_analysis_status: 'failed' })
-          .eq('id', whatsapp_message_id)
+        await supabase.from('whatsapp_messages').update({ ai_analysis_status: 'failed' }).eq('id', whatsapp_message_id)
       }
 
-      return NextResponse.json({
-        success: false,
-        error: `AI analysis failed: ${aiError.message}`,
-      }, { status: 500 })
+      return NextResponse.json(
+        {
+          success: false,
+          error: `AI analysis failed: ${safeErrorText(aiError.message)}`,
+        },
+        { status: 500 },
+      )
     }
-
   } catch (error) {
     console.error('Error in analyze API:', error)
-    return NextResponse.json({ 
-      success: false, 
-      error: 'Internal server error' 
-    }, { status: 500 })
+    return apiError(500, 'server')
   }
 }
 
@@ -293,10 +338,13 @@ export async function GET(request: NextRequest) {
     const messageId = searchParams.get('message_id')
 
     if (!messageId) {
-      return NextResponse.json({ 
-        success: false, 
-        error: 'message_id is required' 
-      }, { status: 400 })
+      return NextResponse.json(
+        {
+          success: false,
+          error: 'message_id is required',
+        },
+        { status: 400 },
+      )
     }
 
     const { data: analysis, error } = await supabase
@@ -308,18 +356,18 @@ export async function GET(request: NextRequest) {
       .single()
 
     if (error) {
-      return NextResponse.json({ 
-        success: false, 
-        error: 'Analysis not found' 
-      }, { status: 404 })
+      return NextResponse.json(
+        {
+          success: false,
+          error: 'Analysis not found',
+        },
+        { status: 404 },
+      )
     }
 
     return NextResponse.json({ success: true, analysis })
   } catch (error) {
     console.error('Error fetching analysis:', error)
-    return NextResponse.json({ 
-      success: false, 
-      error: 'Internal server error' 
-    }, { status: 500 })
+    return apiError(500, 'server')
   }
 }

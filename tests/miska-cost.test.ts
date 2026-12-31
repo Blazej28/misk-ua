@@ -5,7 +5,7 @@ vi.mock('@/lib/supabase/server', () => ({ createServiceRoleClient: () => ({}) })
 import { costUsd, modelKey, MODEL_PRICES } from '@/lib/si-msk/pricing'
 import { costReportCsv, isMonth, type CostReport } from '@/lib/si-msk/cost-report'
 
-describe('cennik MiSKI', () => {
+describe('cennik MiSKi', () => {
   it('rozpoznaje nazwy modeli z bramki i z API', () => {
     expect(modelKey('anthropic/claude-haiku-5.5')).toBe('claude-haiku-5.5')
     expect(modelKey('claude-sonnet-5-5')).toBe('claude-sonnet-5.5')
@@ -21,7 +21,7 @@ describe('cennik MiSKI', () => {
   })
 })
 
-describe('raport kosztu MiSKI', () => {
+describe('raport kosztu MiSKi', () => {
   it('sprawdza format miesiąca', () => {
     expect(isMonth('2026-11')).toBe(true)
     expect(isMonth('2026-13')).toBe(false)
@@ -41,7 +41,16 @@ describe('raport kosztu MiSKI', () => {
           no_tokens: 0,
           input_tokens: 30000,
           output_tokens: 2000,
-          models: [{ model: 'claude-haiku-5.5', label: 'Claude Haiku 5.5', questions: 3, input_tokens: 30000, output_tokens: 2000, usd: 0.004 }],
+          models: [
+            {
+              model: 'claude-haiku-5.5',
+              label: 'Claude Haiku 5.5',
+              questions: 3,
+              input_tokens: 30000,
+              output_tokens: 2000,
+              usd: 0.004,
+            },
+          ],
           usd: 0.004,
           pln: 0.0146,
           unpriced: false,

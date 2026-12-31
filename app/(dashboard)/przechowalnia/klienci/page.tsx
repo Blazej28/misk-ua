@@ -31,7 +31,9 @@ function Customers() {
       .map(c => {
         const plates = data.vehicles.filter(v => v.customer_id === c.id).map(v => v.plate)
         const stored = data.sets.filter(s => s.customer_id === c.id && s.status === 'stored').length
-        const due = data.charges.filter(x => x.customer_id === c.id && x.status === 'unpaid').reduce((a, x) => a + Number(x.amount), 0)
+        const due = data.charges
+          .filter(x => x.customer_id === c.id && x.status === 'unpaid')
+          .reduce((a, x) => a + Number(x.amount), 0)
         return { ...c, plates, stored, due }
       })
       .filter(c => matchesQuery([c.name, c.phone, c.email, ...c.plates], q))
@@ -56,7 +58,12 @@ function Customers() {
             <CardTitle className="text-base">{T.panel.newCustomer}</CardTitle>
           </CardHeader>
           <CardContent>
-            <CustomerForm companyId={companyId} withVehicle onCancel={() => setAdding(false)} onSaved={id => router.push(`/przechowalnia/klienci/${id}`)} />
+            <CustomerForm
+              companyId={companyId}
+              withVehicle
+              onCancel={() => setAdding(false)}
+              onSaved={id => router.push(`/przechowalnia/klienci/${id}`)}
+            />
           </CardContent>
         </Card>
       )}
@@ -81,7 +88,11 @@ function Customers() {
               </TableHeader>
               <TableBody>
                 {rows.map(c => (
-                  <TableRow key={c.id} className="cursor-pointer" onClick={() => router.push(`/przechowalnia/klienci/${c.id}`)}>
+                  <TableRow
+                    key={c.id}
+                    className="cursor-pointer"
+                    onClick={() => router.push(`/przechowalnia/klienci/${c.id}`)}
+                  >
                     <TableCell className="font-medium">
                       {c.name}
                       <span className="block text-xs text-muted-foreground">{c.email}</span>
@@ -89,12 +100,18 @@ function Customers() {
                     <TableCell>{c.phone}</TableCell>
                     <TableCell className="font-mono text-xs">{c.plates.join(', ')}</TableCell>
                     <TableCell>{c.stored || ''}</TableCell>
-                    <TableCell className={`text-right ${c.due > 0 ? 'font-medium text-red-600' : ''}`}>{c.due > 0 ? money(c.due) : ''}</TableCell>
+                    <TableCell className={`text-right ${c.due > 0 ? 'font-medium text-red-600' : ''}`}>
+                      {c.due > 0 ? money(c.due) : ''}
+                    </TableCell>
                   </TableRow>
                 ))}
               </TableBody>
             </Table>
-            {rows.length === 0 && <p className="py-6 text-center text-sm text-muted-foreground">{data.customers.length ? T.nothingFound : T.customers.empty}</p>}
+            {rows.length === 0 && (
+              <p className="py-6 text-center text-sm text-muted-foreground">
+                {data.customers.length ? T.nothingFound : T.customers.empty}
+              </p>
+            )}
           </CardContent>
         </Card>
       )}

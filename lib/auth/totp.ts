@@ -71,7 +71,11 @@ export function totpAt(secret: string, step: number): string {
 }
 
 /** Krok, dla którego kod pasuje (±1 krok), albo null. Kod z kroku ≤ lastStep jest odrzucany (nie da się go użyć drugi raz). */
-export function verifyTotp(secret: string, code: string, opts: { now?: number; lastStep?: number | null } = {}): number | null {
+export function verifyTotp(
+  secret: string,
+  code: string,
+  opts: { now?: number; lastStep?: number | null } = {},
+): number | null {
   const clean = code.replace(/\s/g, '')
   if (!/^\d{6}$/.test(clean)) return null
   const now = currentStep(opts.now)
@@ -111,5 +115,7 @@ export function generateRecoveryCodes(n = 10): string[] {
 }
 
 export function hashRecoveryCode(code: string): string {
-  return createHash('sha256').update(`misk-2fa-recovery:${normalizeRecoveryCode(code)}`).digest('hex')
+  return createHash('sha256')
+    .update(`misk-2fa-recovery:${normalizeRecoveryCode(code)}`)
+    .digest('hex')
 }

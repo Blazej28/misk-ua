@@ -3,7 +3,7 @@
 import { use, useEffect, useState } from 'react'
 import { useApp } from '@/lib/context'
 import { InvoiceEditor } from '@/components/invoicing/invoice-editor'
-import { api } from '@/components/invoicing/api'
+import { api } from '@/lib/http/client'
 import { useFollowCompany } from '@/lib/use-follow-company'
 
 export default function EditSalesInvoicePage({ params }: { params: Promise<{ id: string }> }) {
@@ -18,9 +18,10 @@ export default function EditSalesInvoicePage({ params }: { params: Promise<{ id:
       .catch(() => setOwnerId(null))
       .finally(() => setLoaded(true))
   }, [id])
-  useFollowCompany(ownerId)
+  const { mismatch } = useFollowCompany(ownerId)
   const companyId = ownerId ?? activeCompany?.id
   if (!loaded) return <div className="p-6 text-center text-muted-foreground">Ładowanie…</div>
+  if (mismatch) return <div className="p-6 text-center text-muted-foreground">Przełączam firmę…</div>
   if (!companyId) return <div className="p-6 text-center text-muted-foreground">Wybierz firmę.</div>
   return (
     <div className="mx-auto max-w-6xl px-4 pt-2 pb-8 sm:px-6 lg:px-8">

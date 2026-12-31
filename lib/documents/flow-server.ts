@@ -10,14 +10,15 @@ import {
   type FlowStatus,
 } from './flow'
 import { FLOW_NOTIFY, FLOW_TEXTS, MANUAL_E_INVOICE_BOOKING } from './flow-texts'
+import { allRows, firstRows } from '@/lib/supabase/fetch-all'
 
 /**
  * Serwer przepływu dokumentów klient → księgowa: lista „Wszystkie dokumenty”, zmiana statusu
  * (z zapisem do faktury z KSeF) i powiadomienia dla księgowej / klienta.
  */
 
-const ACCOUNTANT_ROLES = ['accountant', 'accountant_admin']
-const OWNER_ROLES = ['company_owner', 'company_admin']
+export const ACCOUNTANT_ROLES = ['accountant', 'accountant_admin']
+export const OWNER_ROLES = ['company_owner', 'company_admin']
 /** Ile wierszy z każdej tabeli czytamy do policzenia statusów (najnowsze). */
 const SCAN_LIMIT = 2000
 
@@ -52,16 +53,21 @@ export async function listFlowItems(opts: {
   if (!opts.companyIds.length) return { items: [], truncated: false }
 
   const docsQuery = (cols: string) => {
-    let q = supabase
-      .from('documents')
-      .select(cols)
-      .in('company_id', opts.companyIds)
-      .is('duplicate_of', null)
-      .or('bundle_status.is.null,bundle_status.neq.parent')
-      .order('created_at', { ascending: false })
-      .limit(SCAN_LIMIT)
-    if (opts.ownerOnly) q = q.eq('uploaded_by', opts.ownerOnly)
-    return q
+    return firstRows(
+      supabase
+        .from('documents')
+        .select(cols)
+        .in('company_id', opts.companyIds)
+        .is('duplicate_of', null)
+        .or('bundle_status.is.null,bundle_status.neq.parent')
+        .order('created_at', { ascending: false })
+        // zwykły pracownik widzi tylko swoje pliki
+        .match(opts.ownerOnly ? { uploaded_by: opts.ownerOnly } : {}) as unknown as PromiseLike<{
+        data: Row[] | null
+        error: { message: string } | null
+      }>,
+      SCAN_LIMIT,
+    )
   }
   let docsRes = await docsQuery(DOC_COLUMNS)
   if (docsRes.error) docsRes = await docsQuery(DOC_COLUMNS_OLD)
@@ -70,15 +76,20 @@ export async function listFlowItems(opts: {
 
   const ksefIds = opts.ownerOnly ? [] : opts.ksefCompanyIds.filter(id => opts.companyIds.includes(id))
   const ksefRes = ksefIds.length
-    ? await supabase
-        .from('ksef_imported_invoices')
-        .select(KSEF_COLUMNS)
-        .in('company_id', ksefIds)
-        .eq('subject_type', 'Subject2')
-        .neq('review_status', 'hidden')
-        .order('imported_at', { ascending: false })
-        .limit(SCAN_LIMIT)
-    : { data: [] as Row[], error: null }
+    ? await firstRows(
+        supabase
+          .from('ksef_imported_invoices')
+          .select(KSEF_COLUMNS)
+          .in('company_id', ksefIds)
+          .eq('subject_type', 'Subject2')
+          .neq('review_status', 'hidden')
+          .order('imported_at', { ascending: false }) as unknown as PromiseLike<{
+          data: Row[] | null
+          error: { message: string } | null
+        }>,
+        SCAN_LIMIT,
+      )
+    : { data: [] as Row[], more: false, error: null }
   const invoices = (ksefRes.data ?? []) as unknown as Row[]
 
   // Faktury powiązane z dokumentami (zdjęcie + KSeF): status z faktury
@@ -87,7 +98,10 @@ export async function listFlowItems(opts: {
   for (const inv of invoices) linked.set(String(inv.id), inv)
   const missing = linkedIds.filter(id => !linked.has(id))
   for (let i = 0; i < missing.length; i += 150) {
-    const { data } = await supabase.from('ksef_imported_invoices').select(KSEF_COLUMNS).in('id', missing.slice(i, i + 150))
+    const { data } = await supabase
+      .from('ksef_imported_invoices')
+      .select(KSEF_COLUMNS)
+      .in('id', missing.slice(i, i + 150))
     for (const inv of (data ?? []) as unknown as Row[]) linked.set(String(inv.id), inv)
   }
 
@@ -112,7 +126,7 @@ export async function listFlowItems(opts: {
       source: flowSourceOf(s(d.source)),
       status: docFlowStatus(
         { status: s(d.status), verification_status: s(d.verification_status), ksef_invoice_id: kid },
-        kid ? (linked.get(kid) as never) ?? null : null,
+        kid ? ((linked.get(kid) as never) ?? null) : null,
       ),
       status_note: s(d.status_note),
       status_changed_at: s(d.status_changed_at),
@@ -135,7 +149,12 @@ export async function listFlowItems(opts: {
       name: [s(inv.invoice_number), s(inv.seller_name)].filter(Boolean).join(' – ') || FLOW_TEXTS.fallbackInvoice,
       document_type: 'cost_invoice',
       source: 'ksef',
-      status: ksefFlowStatus({ review_status: s(inv.review_status), booking_type: s(inv.booking_type), photo_review_status: s(inv.photo_review_status), booked_at: s(inv.booked_at) }),
+      status: ksefFlowStatus({
+        review_status: s(inv.review_status),
+        booking_type: s(inv.booking_type),
+        photo_review_status: s(inv.photo_review_status),
+        booked_at: s(inv.booked_at),
+      }),
       status_note: null,
       status_changed_at: null,
       amount: n(inv.gross_amount),
@@ -149,15 +168,20 @@ export async function listFlowItems(opts: {
   }
 
   // Pytanie / odpowiedź przy fakturach z KSeF jest w historii statusów
-  const needNotes = items.filter(i => i.kind === 'ksef' && (i.status === 'to_clarify' || i.status === 'to_verify')).map(i => i.id)
+  const needNotes = items
+    .filter(i => i.kind === 'ksef' && (i.status === 'to_clarify' || i.status === 'to_verify'))
+    .map(i => i.id)
   if (needNotes.length) {
-    const { data } = await supabase
-      .from('document_status_history')
-      .select('ksef_invoice_id, note, created_at')
-      .in('ksef_invoice_id', needNotes.slice(0, 300))
-      .order('created_at', { ascending: false })
+    const { data } = await allRows(
+      supabase
+        .from('document_status_history')
+        .select('ksef_invoice_id, note, created_at')
+        .in('ksef_invoice_id', needNotes.slice(0, 300))
+        .order('created_at', { ascending: false }),
+    )
     const last = new Map<string, Row>()
-    for (const h of (data ?? []) as Row[]) if (!last.has(String(h.ksef_invoice_id))) last.set(String(h.ksef_invoice_id), h)
+    for (const h of (data ?? []) as Row[])
+      if (!last.has(String(h.ksef_invoice_id))) last.set(String(h.ksef_invoice_id), h)
     for (const i of items) {
       const h = i.kind === 'ksef' ? last.get(i.id) : undefined
       if (h) {
@@ -168,7 +192,7 @@ export async function listFlowItems(opts: {
   }
 
   items.sort((a, b) => b.created_at.localeCompare(a.created_at))
-  return { items, truncated: docs.length >= SCAN_LIMIT || invoices.length >= SCAN_LIMIT }
+  return { items, truncated: docsRes.more || ksefRes.more }
 }
 
 export type SetStatusError = 'not_found' | 'only_accountant' | 'booked_in_books' | 'same' | 'save_failed'
@@ -209,38 +233,81 @@ export async function setFlowStatus(opts: {
       inv = (i as Row | null) ?? null
     }
   } else {
-    const { data } = await supabase.from('ksef_imported_invoices').select(KSEF_COLUMNS).eq('id', opts.id).eq('company_id', opts.companyId).maybeSingle()
+    const { data } = await supabase
+      .from('ksef_imported_invoices')
+      .select(KSEF_COLUMNS)
+      .eq('id', opts.id)
+      .eq('company_id', opts.companyId)
+      .maybeSingle()
     inv = (data as Row | null) ?? null
     if (!inv) return { ok: false, error: 'not_found' }
   }
 
   const current = doc
-    ? docFlowStatus({ status: s(doc.status), verification_status: s(doc.verification_status), ksef_invoice_id: s(doc.ksef_invoice_id) }, inv as never)
+    ? docFlowStatus(
+        {
+          status: s(doc.status),
+          verification_status: s(doc.verification_status),
+          ksef_invoice_id: s(doc.ksef_invoice_id),
+        },
+        inv as never,
+      )
     : ksefFlowStatus(inv as never)
-  const check = canSetFlowStatus({ reviewer: opts.reviewer, current, next: opts.status, kind: inv ? 'ksef' : 'document', manualKsefBooking: MANUAL_E_INVOICE_BOOKING })
+  const check = canSetFlowStatus({
+    reviewer: opts.reviewer,
+    current,
+    next: opts.status,
+    kind: inv ? 'ksef' : 'document',
+    manualKsefBooking: MANUAL_E_INVOICE_BOOKING,
+  })
   if (!check.ok) return { ok: false, error: check.reason }
 
   if (doc) {
-    const patch: Row = { status: opts.status, updated_at: now, status_note: opts.note, status_changed_at: now, status_changed_by: opts.actorId }
+    const patch: Row = {
+      status: opts.status,
+      updated_at: now,
+      status_note: opts.note,
+      status_changed_at: now,
+      status_changed_by: opts.actorId,
+    }
     // Księgowa potwierdziła dokument: znika ostrzeżenie AI „do weryfikacji”
-    if (opts.status === 'approved' || opts.status === 'booked') patch.verification_status = s(doc.verification_status) === 'to_verify' ? 'ok' : doc.verification_status
+    if (opts.status === 'approved' || opts.status === 'booked')
+      patch.verification_status = s(doc.verification_status) === 'to_verify' ? 'ok' : doc.verification_status
     if (opts.status === 'approved') Object.assign(patch, { approved_by: opts.actorId, approved_at: now })
-    let { error } = await supabase.from('documents').update(patch).eq('id', doc.id as string)
+    let { error } = await supabase
+      .from('documents')
+      .update(patch)
+      .eq('id', doc.id as string)
     // Baza bez migracji 173: zapisujemy sam status
-    if (error) ({ error } = await supabase.from('documents').update({ status: opts.status, updated_at: now }).eq('id', doc.id as string))
+    if (error)
+      ({ error } = await supabase
+        .from('documents')
+        .update({ status: opts.status, updated_at: now })
+        .eq('id', doc.id as string))
     if (error) return { ok: false, error: 'save_failed' }
   }
   if (inv) {
     const review = ksefReviewFor(opts.status)
     const patch: Row = {}
-    if (review && review !== s(inv.review_status)) Object.assign(patch, { review_status: review, reviewed_by: opts.actorId, reviewed_at: now })
+    if (review && review !== s(inv.review_status))
+      Object.assign(patch, { review_status: review, reviewed_by: opts.actorId, reviewed_at: now })
     // SK / UA: „Zaksięgowany” przy fakturze zapisuje księgowa ręcznie (booked_at, bez kategorii KPiR)
     if (MANUAL_E_INVOICE_BOOKING && (!inv.booking_type || inv.booking_type === 'none')) {
-      if (opts.status === 'booked') Object.assign(patch, { booked_at: now, booked_by: opts.actorId, review_status: 'accepted', reviewed_by: opts.actorId, reviewed_at: now })
+      if (opts.status === 'booked')
+        Object.assign(patch, {
+          booked_at: now,
+          booked_by: opts.actorId,
+          review_status: 'accepted',
+          reviewed_by: opts.actorId,
+          reviewed_at: now,
+        })
       else if (current === 'booked') Object.assign(patch, { booked_at: null, booked_by: null })
     }
     if (Object.keys(patch).length) {
-      const { error } = await supabase.from('ksef_imported_invoices').update(patch).eq('id', inv.id as string)
+      const { error } = await supabase
+        .from('ksef_imported_invoices')
+        .update(patch)
+        .eq('id', inv.id as string)
       if (error) return { ok: false, error: 'save_failed' }
     }
   }
@@ -258,13 +325,18 @@ export async function setFlowStatus(opts: {
     })
     .then(({ error }) => error && console.warn('[documents/flow] historia statusu:', error.message))
 
-  const name = doc ? String(doc.file_name ?? FLOW_TEXTS.fallbackDocument) : [s(inv?.invoice_number), s(inv?.seller_name)].filter(Boolean).join(' – ') || FLOW_TEXTS.fallbackInvoice
+  const name = doc
+    ? String(doc.file_name ?? FLOW_TEXTS.fallbackDocument)
+    : [s(inv?.invoice_number), s(inv?.seller_name)].filter(Boolean).join(' – ') || FLOW_TEXTS.fallbackInvoice
   const link = doc ? `/client/documents?doc=${doc.id}` : `/all-documents`
   try {
     if (opts.status === 'to_clarify') {
       // Pytanie księgowej → osoba, która dodała dokument (albo Właściciel / Administrator firmy)
       const uploader = doc ? s(doc.uploaded_by) : null
-      const to = uploader && uploader !== opts.actorId ? [uploader] : await companyUsers(opts.companyId, OWNER_ROLES, opts.actorId)
+      const to =
+        uploader && uploader !== opts.actorId
+          ? [uploader]
+          : await companyUsers(opts.companyId, OWNER_ROLES, opts.actorId)
       await notifyUsers(opts.companyId, to, {
         title: FLOW_NOTIFY.clarifyTitle(name),
         body: FLOW_NOTIFY.clarifyBody(opts.note ?? ''),
@@ -289,17 +361,21 @@ export async function setFlowStatus(opts: {
   return { ok: true, status: opts.status }
 }
 
-async function companyUsers(companyId: string, roles: string[], except?: string | null): Promise<string[]> {
-  const { data } = await createServiceRoleClient().from('company_users').select('user_id').eq('company_id', companyId).in('role', roles)
+export async function companyUsers(companyId: string, roles: string[], except?: string | null): Promise<string[]> {
+  const { data } = await createServiceRoleClient()
+    .from('company_users')
+    .select('user_id')
+    .eq('company_id', companyId)
+    .in('role', roles)
   return [...new Set((data ?? []).map(r => String(r.user_id)))].filter(id => id !== except)
 }
 
-async function companyName(companyId: string): Promise<string> {
+export async function companyName(companyId: string): Promise<string> {
   const { data } = await createServiceRoleClient().from('companies').select('name').eq('id', companyId).maybeSingle()
   return String(data?.name ?? '')
 }
 
-async function notifyUsers(
+export async function notifyUsers(
   companyId: string,
   userIds: string[],
   n: { title: string; body: string; link: string; kind: string; ref: Row },
@@ -318,7 +394,17 @@ async function notifyUsers(
     })),
   )
   const { sendPushToUser } = await import('@/lib/push/send')
-  await Promise.all(userIds.map(u => sendPushToUser(u, { title: n.title.slice(0, 120), body: n.body.slice(0, 200), url: n.link, companyId, tag: `doc-flow-${companyId}` }).catch(() => 0)))
+  await Promise.all(
+    userIds.map(u =>
+      sendPushToUser(u, {
+        title: n.title.slice(0, 120),
+        body: n.body.slice(0, 200),
+        url: n.link,
+        companyId,
+        tag: `doc-flow-${companyId}`,
+      }).catch(() => 0),
+    ),
+  )
 }
 
 /** Okno, w którym kolejne dokumenty tej samej firmy dopisują się do jednego powiadomienia (zamiast 20 osobnych). */
@@ -356,11 +442,16 @@ export async function notifyAccountantsNewDocuments(opts: {
     for (const u of accountants) {
       const prev = (open ?? []).find(o => String(o.assigned_to) === u)
       const total = count + (prev ? Number((prev.metadata as Row | null)?.count ?? 1) : 0)
-      const title = opts.source === 'ksef' ? FLOW_NOTIFY.ksefTitle(total, company) : FLOW_NOTIFY.newTitle(total, company)
-      const body = opts.source === 'ksef' ? FLOW_NOTIFY.ksefBody : FLOW_NOTIFY.newBody(opts.source, opts.name ?? null, total)
+      const title =
+        opts.source === 'ksef' ? FLOW_NOTIFY.ksefTitle(total, company) : FLOW_NOTIFY.newTitle(total, company)
+      const body =
+        opts.source === 'ksef' ? FLOW_NOTIFY.ksefBody : FLOW_NOTIFY.newBody(opts.source, opts.name ?? null, total)
       const metadata = { kind, link: '/all-documents', count: total, source: opts.source }
       if (prev) {
-        await supabase.from('client_notifications').update({ title: title.slice(0, 200), body, metadata }).eq('id', prev.id)
+        await supabase
+          .from('client_notifications')
+          .update({ title: title.slice(0, 200), body, metadata })
+          .eq('id', prev.id)
       } else {
         await supabase.from('client_notifications').insert({
           company_id: opts.companyId,
@@ -377,9 +468,18 @@ export async function notifyAccountantsNewDocuments(opts: {
     // Push tylko przy pierwszym dokumencie w oknie (kolejne tylko podbijają licznik w dzwonku)
     if (fresh.length) {
       const { sendPushToUser } = await import('@/lib/push/send')
-      const title = opts.source === 'ksef' ? FLOW_NOTIFY.ksefTitle(count, company) : FLOW_NOTIFY.newTitle(count, company)
+      const title =
+        opts.source === 'ksef' ? FLOW_NOTIFY.ksefTitle(count, company) : FLOW_NOTIFY.newTitle(count, company)
       await Promise.all(
-        fresh.map(u => sendPushToUser(u, { title: title.slice(0, 120), body: opts.name ?? '', url: '/all-documents', companyId: opts.companyId, tag: `doc-new-${opts.companyId}` }).catch(() => 0)),
+        fresh.map(u =>
+          sendPushToUser(u, {
+            title: title.slice(0, 120),
+            body: opts.source === 'ksef' ? FLOW_NOTIFY.ksefPushBody : FLOW_NOTIFY.newPushBody(opts.source),
+            url: '/all-documents',
+            companyId: opts.companyId,
+            tag: `doc-new-${opts.companyId}`,
+          }).catch(() => 0),
+        ),
       )
     }
   } catch (e) {

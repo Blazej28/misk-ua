@@ -3,7 +3,7 @@ import { CHANNELS, isEvent } from '@/lib/client-comm/core'
 import { commGuard } from '@/lib/client-comm/guard'
 import { db } from '@/lib/client-comm/server'
 import { CC_T } from '@/lib/client-comm/texts'
-import { safeErrorText } from '@/lib/security/safe-error'
+import { safeErrorStatus, safeErrorText } from '@/lib/security/safe-error'
 
 export const dynamic = 'force-dynamic'
 
@@ -20,7 +20,8 @@ export async function PUT(request: NextRequest) {
   }
   const body = typeof b.body === 'string' ? b.body.trim().slice(0, 1500) : ''
   if (!body) return NextResponse.json({ error: CC_T.err.emptyText }, { status: 400 })
-  const wa = typeof b.wa_template === 'string' && /^[a-z0-9_]{1,512}$/.test(b.wa_template.trim()) ? b.wa_template.trim() : null
+  const wa =
+    typeof b.wa_template === 'string' && /^[a-z0-9_]{1,512}$/.test(b.wa_template.trim()) ? b.wa_template.trim() : null
   const { error } = await d.from('customer_msg_templates').upsert(
     {
       company_id: g.companyId,
@@ -35,6 +36,7 @@ export async function PUT(request: NextRequest) {
     },
     { onConflict: 'company_id,event' },
   )
-  if (error) return NextResponse.json({ error: safeErrorText(error?.message) }, { status: 500 })
+  if (error)
+    return NextResponse.json({ error: safeErrorText(error?.message) }, { status: safeErrorStatus(error?.message) })
   return NextResponse.json({ ok: true })
 }

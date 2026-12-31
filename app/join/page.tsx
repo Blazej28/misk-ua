@@ -1,10 +1,13 @@
 'use client'
 
 import { isValidUaCompanyCode } from '@/lib/country/ua/ids'
+
+import { APP_LOCALE } from '@/lib/country'
 import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { ArrowLeft, Building2, Clock, Loader2, LogOut, Mail, Send, UserRound, X } from 'lucide-react'
+import { ArrowLeft, Building2, Clock, Loader2, LogOut, Mail, Rocket, Send, UserRound, X } from 'lucide-react'
+import { CreatePersonalDialog } from '@/components/personal/create-personal-dialog'
 import { toast } from 'sonner'
 import { useAuth } from '@/lib/auth'
 import { Button } from '@/components/ui/button'
@@ -137,10 +140,10 @@ export default function JoinPage() {
         >
           <ArrowLeft className="mr-1.5 h-4 w-4" /> {currentUser?.protocol_writer ? 'Wróć do protokołów' : 'Wstecz'}
         </Button>
-        <div className="flex items-start justify-between gap-4">
-          <div>
+        <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+          <div className="min-w-0">
             <h1 className="text-2xl font-bold tracking-tight">Dołącz do firmy</h1>
-            <p className="text-sm text-muted-foreground">
+            <p className="break-words text-sm text-muted-foreground">
               Zalogowano jako {data.user.name} ({data.user.email})
             </p>
           </div>
@@ -179,7 +182,10 @@ export default function JoinPage() {
             </CardHeader>
             <CardContent className="space-y-3">
               {data.invitations.map(i => (
-                <div key={i.id} className="flex flex-col gap-3 rounded-lg border p-3 sm:flex-row sm:items-center sm:justify-between">
+                <div
+                  key={i.id}
+                  className="flex flex-col gap-3 rounded-lg border p-3 sm:flex-row sm:items-center sm:justify-between"
+                >
                   <div>
                     <div className="font-medium">{i.company}</div>
                     <div className="text-xs text-muted-foreground">
@@ -192,7 +198,12 @@ export default function JoinPage() {
                       {busy === i.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <Mail className="h-4 w-4 mr-1" />}
                       Wyślij link
                     </Button>
-                    <Button size="sm" variant="outline" disabled={busy === i.id} onClick={() => answer(i.id, 'decline')}>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={busy === i.id}
+                      onClick={() => answer(i.id, 'decline')}
+                    >
                       <X className="h-4 w-4 mr-1" /> Odrzuć
                     </Button>
                   </div>
@@ -250,7 +261,11 @@ export default function JoinPage() {
                 />
               </div>
               <Button type="submit" disabled={busy === 'request' || !isValidUaCompanyCode(nip)}>
-                {busy === 'request' ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Send className="h-4 w-4 mr-2" />}
+                {busy === 'request' ? (
+                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                ) : (
+                  <Send className="h-4 w-4 mr-2" />
+                )}
                 Wyślij prośbę
               </Button>
             </form>
@@ -273,7 +288,7 @@ export default function JoinPage() {
                       <span className="font-medium">{r.company}</span>
                       <span className="text-muted-foreground">
                         {' '}
-                        · {new Date(r.created_at).toLocaleDateString('pl-PL')}
+                        · {new Date(r.created_at).toLocaleDateString(APP_LOCALE)}
                       </span>
                     </div>
                     <Badge variant="outline" className={st.className}>

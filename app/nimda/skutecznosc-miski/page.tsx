@@ -7,7 +7,15 @@ import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { ANSWER_CATEGORIES, type Bucket, type QualityStats } from '@/lib/si-msk/answer-quality-core'
 import type { LearningStats } from '@/lib/invoicing/supplier-rules'
-import { AQ_LOCALE, AQ_UI, LEARNING_UI, CATEGORY_LABELS, REASON_LABELS, SOURCE_LABELS, STATUS_LABELS } from '@/lib/si-msk/answer-quality-texts'
+import {
+  AQ_LOCALE,
+  AQ_UI,
+  LEARNING_UI,
+  CATEGORY_LABELS,
+  REASON_LABELS,
+  SOURCE_LABELS,
+  STATUS_LABELS,
+} from '@/lib/si-msk/answer-quality-texts'
 
 interface HistoryRow {
   id: string
@@ -35,10 +43,11 @@ interface Data {
 
 const pct = (v: number | null) => (v === null ? '—' : `${v.toLocaleString(AQ_LOCALE)}%`)
 const n = (v: number) => v.toLocaleString(AQ_LOCALE)
-const label = <T extends string>(m: Record<T, string>, k: string | null) => (k && (m as Record<string, string>)[k]) || k || '—'
+const label = <T extends string>(m: Record<T, string>, k: string | null) =>
+  (k && (m as Record<string, string>)[k]) || k || '—'
 
 /**
- * Panel superadmina → „Skuteczność MiSKI”: ile odpowiedzi AI, ile sprawdzonych, % poprawnych (tylko ze sprawdzonych),
+ * Panel superadmina → „Skuteczność MiSKi”: ile odpowiedzi AI, ile sprawdzonych, % poprawnych (tylko ze sprawdzonych),
  * % wymagających korekty, % przekazanych księgowym, najczęstsze błędy, kategorie, źródło (kod / model),
  * zmiany w czasie i historia korekt. Filtry: okres, kategoria, firma, źródło.
  */
@@ -105,7 +114,12 @@ export default function MiskaEffectivenessPage() {
             </option>
           ))}
         </select>
-        <select className={sel} value={category} onChange={e => setCategory(e.target.value)} aria-label={AQ_UI.category}>
+        <select
+          className={sel}
+          value={category}
+          onChange={e => setCategory(e.target.value)}
+          aria-label={AQ_UI.category}
+        >
           <option value="">{AQ_UI.allCategories}</option>
           {ANSWER_CATEGORIES.map(c => (
             <option key={c} value={c}>
@@ -140,9 +154,21 @@ export default function MiskaEffectivenessPage() {
         <>
           <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-6">
             <Tile label={AQ_UI.total} value={n(s.total)} />
-            <Tile label={AQ_UI.verified} value={n(s.verified)} hint={s.total ? `${pct(Math.round((s.verified / s.total) * 1000) / 10)}` : undefined} />
-            <Tile label={AQ_UI.pctCorrect} value={pct(s.pctCorrect)} hint={s.verified ? `${n(s.correct)} / ${n(s.verified)}` : AQ_UI.noVerified} />
-            <Tile label={AQ_UI.pctNeedsCorrection} value={pct(s.pctNeedsCorrection)} hint={s.verified ? `${n(s.partial + s.incorrect)} / ${n(s.verified)}` : AQ_UI.noVerified} />
+            <Tile
+              label={AQ_UI.verified}
+              value={n(s.verified)}
+              hint={s.total ? `${pct(Math.round((s.verified / s.total) * 1000) / 10)}` : undefined}
+            />
+            <Tile
+              label={AQ_UI.pctCorrect}
+              value={pct(s.pctCorrect)}
+              hint={s.verified ? `${n(s.correct)} / ${n(s.verified)}` : AQ_UI.noVerified}
+            />
+            <Tile
+              label={AQ_UI.pctNeedsCorrection}
+              value={pct(s.pctNeedsCorrection)}
+              hint={s.verified ? `${n(s.partial + s.incorrect)} / ${n(s.verified)}` : AQ_UI.noVerified}
+            />
             <Tile label={AQ_UI.pctForwarded} value={pct(s.pctForwarded)} hint={`${n(s.forwarded)} / ${n(s.total)}`} />
             <Tile label={AQ_UI.pending} value={n(s.pending)} />
           </div>
@@ -159,14 +185,22 @@ export default function MiskaEffectivenessPage() {
               </CardContent>
             </Card>
           )}
-          <p className="text-xs text-zinc-500">{AQ_UI.knowledgeNote}</p>
+          <p className="text-xs text-zinc-400">{AQ_UI.knowledgeNote}</p>
 
           {data!.learning && (
             <Section title={LEARNING_UI.title}>
               <p className="text-xs text-zinc-400">{LEARNING_UI.intro}</p>
               <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
-                <Tile label={LEARNING_UI.accuracy} value={pct(data!.learning.pctAccurate)} hint={`${n(data!.learning.proposed - data!.learning.corrected)} / ${n(data!.learning.proposed)}`} />
-                <Tile label={LEARNING_UI.proposed} value={n(data!.learning.proposed)} hint={`${LEARNING_UI.byRule}: ${n(data!.learning.proposedByRule)}`} />
+                <Tile
+                  label={LEARNING_UI.accuracy}
+                  value={pct(data!.learning.pctAccurate)}
+                  hint={`${n(data!.learning.proposed - data!.learning.corrected)} / ${n(data!.learning.proposed)}`}
+                />
+                <Tile
+                  label={LEARNING_UI.proposed}
+                  value={n(data!.learning.proposed)}
+                  hint={`${LEARNING_UI.byRule}: ${n(data!.learning.proposedByRule)}`}
+                />
                 <Tile label={LEARNING_UI.confirmed} value={n(data!.learning.confirmed)} />
                 <Tile label={LEARNING_UI.corrected} value={n(data!.learning.corrected)} />
                 <Tile label={LEARNING_UI.manual} value={n(data!.learning.manual)} />
@@ -187,7 +221,10 @@ export default function MiskaEffectivenessPage() {
                         <span className="tabular-nums text-zinc-300">{n(e.count)}</span>
                       </div>
                       <div className="h-2 rounded bg-zinc-800">
-                        <div className="h-2 rounded bg-zinc-300" style={{ width: `${(e.count / s.topErrors[0].count) * 100}%` }} />
+                        <div
+                          className="h-2 rounded bg-zinc-300"
+                          style={{ width: `${(e.count / s.topErrors[0].count) * 100}%` }}
+                        />
                       </div>
                     </li>
                   ))}
@@ -195,12 +232,18 @@ export default function MiskaEffectivenessPage() {
               )}
             </Section>
             <Section title={AQ_UI.bySource}>
-              <BucketTable rows={s.bySource.map(b => ({ key: b.source, name: label(SOURCE_LABELS, b.source), b }))} head={AQ_UI.colSource} />
+              <BucketTable
+                rows={s.bySource.map(b => ({ key: b.source, name: label(SOURCE_LABELS, b.source), b }))}
+                head={AQ_UI.colSource}
+              />
             </Section>
           </div>
 
           <Section title={AQ_UI.byCategory}>
-            <BucketTable rows={s.byCategory.map(b => ({ key: b.category, name: label(CATEGORY_LABELS, b.category), b }))} head={AQ_UI.colCategory} />
+            <BucketTable
+              rows={s.byCategory.map(b => ({ key: b.category, name: label(CATEGORY_LABELS, b.category), b }))}
+              head={AQ_UI.colCategory}
+            />
           </Section>
 
           <Section title={AQ_UI.timeline}>
@@ -233,13 +276,17 @@ export default function MiskaEffectivenessPage() {
                         <td className="whitespace-nowrap p-2">{new Date(h.created_at).toLocaleString(AQ_LOCALE)}</td>
                         <td className="p-2">{h.reviewer_name ?? '—'}</td>
                         <td className="p-2">{h.companies?.name ?? '—'}</td>
-                        <td className="max-w-[220px] whitespace-pre-wrap p-2">{h.ai_assistant_answers?.question ?? '—'}</td>
-                        <td className="max-w-[260px] whitespace-pre-wrap p-2 text-zinc-400">{h.ai_assistant_answers?.answer ?? '—'}</td>
+                        <td className="max-w-[220px] whitespace-pre-wrap p-2">
+                          {h.ai_assistant_answers?.question ?? '—'}
+                        </td>
+                        <td className="max-w-[260px] whitespace-pre-wrap p-2 text-zinc-400">
+                          {h.ai_assistant_answers?.answer ?? '—'}
+                        </td>
                         <td className="max-w-[260px] whitespace-pre-wrap p-2">{h.corrected_answer ?? '—'}</td>
                         <td className="p-2">
                           <div>{STATUS_LABELS[h.status]}</div>
                           <div className="text-zinc-400">{label(REASON_LABELS, h.error_reason)}</div>
-                          {h.error_note && <div className="text-zinc-500">{h.error_note}</div>}
+                          {h.error_note && <div className="text-zinc-400">{h.error_note}</div>}
                         </td>
                       </tr>
                     ))}
@@ -260,7 +307,7 @@ function Tile({ label, value, hint }: { label: string; value: string; hint?: str
       <CardContent className="p-4">
         <div className="text-2xl font-semibold tabular-nums">{value}</div>
         <div className="text-xs text-zinc-400">{label}</div>
-        {hint && <div className="mt-1 text-xs text-zinc-500">{hint}</div>}
+        {hint && <div className="mt-1 text-xs text-zinc-400">{hint}</div>}
       </CardContent>
     </Card>
   )
@@ -325,7 +372,10 @@ function Timeline({ rows }: { rows: ({ period: string } & Bucket)[] }) {
           {r.pctCorrect === null ? (
             <div className="h-1 w-full rounded-t bg-zinc-800" />
           ) : (
-            <div className="w-full rounded-t-[4px] bg-emerald-500" style={{ height: `${Math.max(2, r.pctCorrect)}%` }} />
+            <div
+              className="w-full rounded-t-[4px] bg-emerald-500"
+              style={{ height: `${Math.max(2, r.pctCorrect)}%` }}
+            />
           )}
         </div>
       ))}

@@ -1,3 +1,5 @@
+import { APP_LOCALE } from '@/lib/country'
+import { amountToWords } from '@/lib/hr/attendance/words'
 
 /**
  * Szablony treści umów (Kadry → Umowy → „Wygeneruj umowę z szablonu”).
@@ -16,8 +18,11 @@
 
 export type TemplateKind = 'civil_law' | 'employment_contract'
 export const TEMPLATE_KINDS: TemplateKind[] = ['civil_law', 'employment_contract']
-export const TEMPLATE_KIND_LABELS: Record<TemplateKind, string> = { civil_law: 'Цивільно-правовий договір', employment_contract: 'Трудовий договір' }
-/** Префікс номера: ЦПД 3/2026 (цивільно-правовий договір), ТД 1/2026 (трудовий договір). */
+export const TEMPLATE_KIND_LABELS: Record<TemplateKind, string> = {
+  civil_law: 'Цивільно-правовий договір',
+  employment_contract: 'Трудовий договір',
+}
+/** Przedrostek numeru umowy: UZ 3/2026, UoP 1/2026. */
 export const NUMBER_PREFIX: Record<TemplateKind, string> = { civil_law: 'ЦПД', employment_contract: 'ТД' }
 
 export interface ContractTemplate {
@@ -60,14 +65,20 @@ export interface ContractData {
   work_time?: string
   workplace?: string
   salary?: number | null
+  /** godziny tygodniowo (pełny etat 40) – do opisu norm czasu pracy */
+  hours_per_week?: number | null
+  /** 'hourly' = stawka za godzinę pracy (domyślnie miesięczna) */
+  salary_type?: 'monthly' | 'hourly'
+  /** inne składniki wynagrodzenia (premie, dodatki) – art. 29 § 1 pkt 2 Kodeksu pracy */
+  other_pay?: string
 }
 
 export const DEFAULT_SUBJECT = 'Загальнобудівельні роботи відповідно до завдань Замовника'
 export const DEFAULT_WORK_TIME = 'повний робочий день, 40 годин на тиждень'
 
 /** Kobieta, gdy przedostatnia cyfra PESEL jest parzysta. Bez PESEL zakładamy formę męską. */
-/** Жінка, коли 9-та цифра РНОКПП парна (поле „pesel” у картці = РНОКПП). Без коду – чоловіча форма. */
-export const isFemale = (code: string | null | undefined) => !!code && /^\d{10}$/.test(code) && Number(code[8]) % 2 === 0
+export const isFemale = (code: string | null | undefined) =>
+  !!code && /^\d{10}$/.test(code) && Number(code[8]) % 2 === 0
 
 /** „ul. X 1, Miasto, 00-000” → „ul. X 1, 00-000 Miasto”. */
 export function formatAddress(a: string | null | undefined) {
@@ -80,7 +91,11 @@ export function formatAddress(a: string | null | undefined) {
  * Następny numer „UZ n/RRRR” (albo „UoP n/RRRR”) na podstawie numerów umów zapisanych w firmie.
  * Umowy o pracę liczą się tylko z przedrostkiem UoP, pozostałe numery to umowy zlecenia.
  */
-export function nextContractNumber(existing: (string | null | undefined)[], year: number, kind: TemplateKind = 'civil_law') {
+export function nextContractNumber(
+  existing: (string | null | undefined)[],
+  year: number,
+  kind: TemplateKind = 'civil_law',
+) {
   let max = 0
   for (const n of existing) {
     const s = (n ?? '').trim()
@@ -92,9 +107,11 @@ export function nextContractNumber(existing: (string | null | undefined)[], year
   return `${NUMBER_PREFIX[kind]} ${max + 1}/${year}`
 }
 
-const pln = (v: number) => v.toLocaleString('uk-UA', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).replace(/[\u00a0\u202f]/g, ' ')
+const pln = (v: number) =>
+  v.toLocaleString('uk-UA', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).replace(/[\u00a0\u202f]/g, ' ')
 /** 2026-12-01 → 01.12.2026 */
-export const plDate = (iso: string | null | undefined) => (iso && /^\d{4}-\d{2}-\d{2}$/.test(iso) ? iso.split('-').reverse().join('.') : iso ?? '')
+export const plDate = (iso: string | null | undefined) =>
+  iso && /^\d{4}-\d{2}-\d{2}$/.test(iso) ? iso.split('-').reverse().join('.') : (iso ?? '')
 
 /** Miejsce na brakującą daną (do wpisania ręcznie); w podglądzie podświetlone. */
 export const BLANK = '……………………'
@@ -119,8 +136,15 @@ export const TEMPLATE_FIELDS: { key: string; label: string; kinds?: TemplateKind
   { key: 'dni wypłaty', label: 'Dni na wypłatę od rachunku', kinds: ['civil_law'] },
   { key: 'stanowisko', label: 'Stanowisko', kinds: ['employment_contract'] },
   { key: 'wymiar etatu', label: 'Wymiar czasu pracy', kinds: ['employment_contract'] },
+  { key: 'czas pracy', label: 'Normy czasu pracy (godziny na dobę i w tygodniu)', kinds: ['employment_contract'] },
   { key: 'miejsce pracy', label: 'Miejsce wykonywania pracy', kinds: ['employment_contract'] },
-  { key: 'wynagrodzenie', label: 'Wynagrodzenie miesięczne', kinds: ['employment_contract'] },
+  { key: 'wynagrodzenie', label: 'Wynagrodzenie (kwota brutto słownie)', kinds: ['employment_contract'] },
+  {
+    key: 'wynagrodzenie zasadnicze',
+    label: 'Wynagrodzenie z okresem (miesięcznie / za godzinę)',
+    kinds: ['employment_contract'],
+  },
+  { key: 'inne składniki wynagrodzenia', label: 'Inne składniki wynagrodzenia', kinds: ['employment_contract'] },
   { key: 'data rozpoczęcia pracy', label: 'Dzień rozpoczęcia pracy', kinds: ['employment_contract'] },
   { key: 'sposób wypłaty', label: 'Sposób wypłaty' },
   { key: 'Panem/Panią', label: 'Forma zależna od płci (z PESEL)' },
@@ -171,6 +195,23 @@ export function contractValues(d: ContractData): Record<string, string> {
   }
 }
 
+/** „1/2 etatu”, „pełny etat (1/1)” → godziny tygodniowo; bez ułamka – pełny etat. */
+export function hoursFromText(t: string | null | undefined) {
+  const m = (t ?? '').match(/(\d{1,2})\s*\/\s*(\d{1,2})/)
+  const a = m ? Number(m[1]) : 0
+  const b = m ? Number(m[2]) : 0
+  return a && b && a <= b ? (a / b) * 40 : 40
+}
+
+/** Normy czasu pracy: pełny etat 8 h/dobę i 40 h tygodniowo, niepełny – proporcjonalnie. */
+export function workHours(h: number | null | undefined) {
+  const n = Number(h) > 0 ? Math.min(40, Number(h)) : 40
+  const fmt = (x: number) => String(Math.round(x * 100) / 100).replace('.', ',')
+  return n >= 40
+    ? '8 godzin na dobę, tygodniowa norma czasu pracy 40 godzin'
+    : `przeciętnie ${fmt(n / 5)} godz. na dobę, tygodniowa norma czasu pracy ${fmt(n)} godz.`
+}
+
 const norm = (k: string) => k.trim().replace(/\s+/g, ' ').toLowerCase()
 
 /** Wstawia wartości w miejsce {{pól}}. Nieznane pole zostaje tak, jak jest (widać je w podglądzie). */
@@ -206,6 +247,24 @@ export function trialTooLong(start: string, end: string) {
   return new Date(`${end}T00:00:00Z`) >= limit
 }
 
+const rodo = (
+  role: string,
+  retention: string,
+  sign: string,
+) => `> Do umowy nr {{numer umowy}} z dnia {{data zawarcia}} – {{pracownik}}
+## Klauzula informacyjna RODO
+> Zgodnie z art. 13 Rozporządzenia Parlamentu Europejskiego i Rady (UE) 2016/679 z dnia 27 kwietnia 2016 r. (RODO) informujemy, że:
+> 1. Administratorem Pani/Pana danych osobowych jest {{firma}}, {{adres firmy}}, {{NIP firmy}}.
+> 2. Dane są przetwarzane w celu zawarcia i wykonania umowy (art. 6 ust. 1 lit. b RODO), wypełnienia obowiązków prawnych administratora, w szczególności z przepisów ${role === 'Pracownik' ? 'prawa pracy, ' : ''}podatkowych i ubezpieczeń społecznych (art. 6 ust. 1 lit. c RODO), a w zakresie danych podanych dobrowolnie – na podstawie zgody (art. 6 ust. 1 lit. a RODO).
+> 3. Odbiorcami danych mogą być: Zakład Ubezpieczeń Społecznych, urząd skarbowy, biuro rachunkowe prowadzące kadry i płace, bank obsługujący wypłaty oraz dostawcy programów i usług informatycznych administratora.
+> 4. Dane będą przechowywane ${retention}.
+> 5. Ma Pani/Pan prawo dostępu do swoich danych, ich sprostowania, usunięcia lub ograniczenia przetwarzania, prawo do przenoszenia danych i wniesienia sprzeciwu, a także prawo cofnięcia zgody w dowolnym momencie (bez wpływu na zgodność z prawem przetwarzania przed jej cofnięciem) oraz prawo wniesienia skargi do Prezesa Urzędu Ochrony Danych Osobowych (ul. Stawki 2, 00-193 Warszawa).
+> 6. Podanie danych wymaganych przepisami jest obowiązkowe, a pozostałych – dobrowolne. Bez danych wymaganych przepisami nie można zawrzeć umowy.
+> 7. Dane nie będą przekazywane do państw trzecich ani wykorzystywane do zautomatyzowanego podejmowania decyzji, w tym profilowania.
+
+Oświadczam, że {{zapoznałem/zapoznałam}} się z powyższą informacją. Wyrażam zgodę na przetwarzanie i przechowywanie moich danych osobowych podanych dobrowolnie (np. numer telefonu, adres e-mail) w celach związanych z zawarciem i wykonaniem umowy, przez okres jej trwania i rozliczeń po jej zakończeniu.
+
+[PODPIS: ${sign}]`
 // ——— Wbudowane szablony ———
 
 // Зразки – допоміжні, перед використанням потребують юридичної перевірки (КЗпП, ЦК України).
@@ -255,6 +314,10 @@ const CIVIL_LAW_BODY = `# Договір про надання послуг
 [НОВА СТОРІНКА]
 ${PD}`
 
+/**
+ * Umowa o pracę według wzoru biura rachunkowego (B1. Umowa o pracę – okres próbny), z rodzajem umowy
+ * dobieranym z danych (okres próbny / czas określony / czas nieokreślony). Domyślny wzór umowy o pracę.
+ */
 const EMPLOYMENT_BODY = `# Трудовий договір
 # № {{numer umowy}}
 
@@ -293,8 +356,20 @@ const EMPLOYMENT_BODY = `# Трудовий договір
 ${PD}`
 
 export const BUILTIN_TEMPLATES: ContractTemplate[] = [
-  { id: 'builtin:civil_law', name: 'Цивільно-правовий договір (зразок)', kind: 'civil_law', body: CIVIL_LAW_BODY, builtin: true },
-  { id: 'builtin:employment_contract', name: 'Трудовий договір (зразок)', kind: 'employment_contract', body: EMPLOYMENT_BODY, builtin: true },
+  {
+    id: 'builtin:civil_law',
+    name: 'Цивільно-правовий договір (зразок)',
+    kind: 'civil_law',
+    body: CIVIL_LAW_BODY,
+    builtin: true,
+  },
+  {
+    id: 'builtin:employment_contract',
+    name: 'Трудовий договір (зразок)',
+    kind: 'employment_contract',
+    body: EMPLOYMENT_BODY,
+    builtin: true,
+  },
 ]
 
 export const builtinTemplate = (kind: TemplateKind) => BUILTIN_TEMPLATES.find(t => t.kind === kind)!
@@ -337,11 +412,14 @@ export function parseContract(text: string): Block[] {
     }
     let m: RegExpMatchArray | null
     if (/^\[\s*(nowa strona|nová strana|нова сторінка)\s*\]$/i.test(line)) out.push({ kind: 'page' })
-    else if ((m = line.match(/^\[\s*podpisy\s*:?\s*([^|\]]*)(?:\|([^\]]*))?\]$/i))) out.push({ kind: 'signatures', left: m[1].trim() || 'Podpis', right: (m[2] ?? '').trim() || 'Podpis' })
-    else if ((m = line.match(/^\[\s*podpis\s*:?\s*([^\]]*)\]$/i))) out.push({ kind: 'signatures', left: m[1].trim() || 'Podpis' })
+    else if ((m = line.match(/^\[\s*podpisy\s*:?\s*([^|\]]*)(?:\|([^\]]*))?\]$/i)))
+      out.push({ kind: 'signatures', left: m[1].trim() || 'Podpis', right: (m[2] ?? '').trim() || 'Podpis' })
+    else if ((m = line.match(/^\[\s*podpis\s*:?\s*([^\]]*)\]$/i)))
+      out.push({ kind: 'signatures', left: m[1].trim() || 'Podpis' })
     else if (line.startsWith('## ')) out.push({ kind: 'heading', text: line.slice(3).replace(/\*\*/g, '').trim() })
     else if (line.startsWith('# ')) out.push({ kind: 'title', text: line.slice(2).replace(/\*\*/g, '').trim() })
-    else if ((m = line.match(/^(\d{1,2}[.)])\s+(.*)$/))) out.push({ kind: 'item', label: m[1], segs: inline(m[2]), small })
+    else if ((m = line.match(/^(\d{1,2}[.)])\s+(.*)$/)))
+      out.push({ kind: 'item', label: m[1], segs: inline(m[2]), small })
     else if ((m = line.match(/^[-•]\s+(.*)$/))) out.push({ kind: 'item', label: '•', segs: inline(m[1]), small })
     else out.push({ kind: 'para', segs: inline(line), small })
   }
@@ -391,10 +469,23 @@ export const BUSINESS_BASE_LABELS: Record<BusinessBase, string> = {
   preferential: 'od preferencyjnej podstawy (30% minimalnego wynagrodzenia albo mały ZUS plus)',
   start: 'korzystam z ulgi na start (opłacam tylko składkę zdrowotną)',
 }
-export const PENSION_LABELS: Record<PensionKind, string> = { none: 'NIE', retirement: 'TAK – emerytura', disability: 'TAK – renta' }
-export const DISABILITY_LABELS: Record<DisabilityLevel, string> = { none: 'NIE', light: 'TAK – lekki', moderate: 'TAK – umiarkowany', severe: 'TAK – znaczny' }
+export const PENSION_LABELS: Record<PensionKind, string> = {
+  none: 'NIE',
+  retirement: 'TAK – emerytura',
+  disability: 'TAK – renta',
+}
+export const DISABILITY_LABELS: Record<DisabilityLevel, string> = {
+  none: 'NIE',
+  light: 'TAK – lekki',
+  moderate: 'TAK – umiarkowany',
+  severe: 'TAK – znaczny',
+}
 
-const clean = (s: string | undefined) => (s ?? '').replace(/[{}[\]*#>]/g, '').replace(/\s+/g, ' ').trim()
+const clean = (s: string | undefined) =>
+  (s ?? '')
+    .replace(/[{}[\]*#>]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
 
 const STATEMENT_HEAD = `> Załącznik do umowy zlecenia nr {{numer umowy}} z dnia {{data zawarcia}}
 ## Oświadczenie zleceniobiorcy
@@ -409,7 +500,10 @@ const STATEMENT_FOOT = `Zobowiązuję się niezwłocznie, na piśmie, poinformow
 export function statementText(s: ZusStatement): string {
   if (s.mode === 'none') return ''
   if (s.mode === 'unchanged') {
-    const prev = s.previous_date && /^\d{4}-\d{2}-\d{2}$/.test(s.previous_date) ? `w dniu ${plDate(s.previous_date)}` : `w dniu ${BLANK}`
+    const prev =
+      s.previous_date && /^\d{4}-\d{2}-\d{2}$/.test(s.previous_date)
+        ? `w dniu ${plDate(s.previous_date)}`
+        : `w dniu ${BLANK}`
     return `${STATEMENT_HEAD}
 
 Ja, {{niżej podpisany/niżej podpisana}} **{{pracownik}}**, PESEL: {{PESEL}}, oświadczam, że dane zawarte w moim poprzednim oświadczeniu złożonym Zleceniodawcy ${prev} (dotyczące zatrudnienia u innego pracodawcy, innych umów zlecenia, działalności gospodarczej, statusu ucznia lub studenta, emerytury lub renty, niepełnosprawności oraz dobrowolnego ubezpieczenia chorobowego) **pozostają bez zmian i są nadal w mocy** w odniesieniu do niniejszej umowy.
@@ -437,11 +531,24 @@ ${STATEMENT_FOOT}
   }
   const lines = [
     `1. Jestem {{zatrudniony/zatrudniona}} na podstawie umowy o pracę u innego pracodawcy: ${yn(s.other_employment)}.` +
-      ifYes(s.other_employment, () => `pracodawca: ${clean(s.other_employer) || BLANK}; moje wynagrodzenie z tej umowy w miesiącu jest co najmniej równe minimalnemu wynagrodzeniu za pracę: ${yn(s.other_employment_min)}.`),
+      ifYes(
+        s.other_employment,
+        () =>
+          `pracodawca: ${clean(s.other_employer) || BLANK}; moje wynagrodzenie z tej umowy w miesiącu jest co najmniej równe minimalnemu wynagrodzeniu za pracę: ${yn(s.other_employment_min)}.`,
+      ),
     `2. Mam zawartą wcześniej inną umowę zlecenia (albo umowę o świadczenie usług) z innym zleceniodawcą: ${yn(s.other_civil)}.` +
-      ifYes(s.other_civil, () => `podstawa wymiaru składek z tej umowy w miesiącu wynosi co najmniej minimalne wynagrodzenie za pracę: ${yn(s.other_civil_min)}.`),
-    `3. Prowadzę pozarolniczą działalność gospodarczą: ${yn(s.business)}.` + ifYes(s.business, () => `składki na ubezpieczenia społeczne opłacam ${pick(s.business_base, BUSINESS_BASE_LABELS)}.`),
-    `4. Jestem uczniem szkoły ponadpodstawowej lub studentem i nie {{ukończyłem/ukończyłam}} 26 lat: ${yn(s.student)}.` + ifYes(s.student, () => `szkoła lub uczelnia: ${clean(s.school) || BLANK}.`),
+      ifYes(
+        s.other_civil,
+        () =>
+          `podstawa wymiaru składek z tej umowy w miesiącu wynosi co najmniej minimalne wynagrodzenie za pracę: ${yn(s.other_civil_min)}.`,
+      ),
+    `3. Prowadzę pozarolniczą działalność gospodarczą: ${yn(s.business)}.` +
+      ifYes(
+        s.business,
+        () => `składki na ubezpieczenia społeczne opłacam ${pick(s.business_base, BUSINESS_BASE_LABELS)}.`,
+      ),
+    `4. Jestem uczniem szkoły ponadpodstawowej lub studentem i nie {{ukończyłem/ukończyłam}} 26 lat: ${yn(s.student)}.` +
+      ifYes(s.student, () => `szkoła lub uczelnia: ${clean(s.school) || BLANK}.`),
     `5. Mam ustalone prawo do emerytury lub renty: ${pick(s.pension, PENSION_LABELS)}.`,
     `6. Mam orzeczony stopień niepełnosprawności: ${pick(s.disability, DISABILITY_LABELS)}.`,
     `7. Jestem {{zarejestrowany/zarejestrowana}} w urzędzie pracy jako osoba bezrobotna: ${yn(s.unemployed)}.`,
@@ -488,5 +595,7 @@ export function statementEffect(s: ZusStatement): string | null {
  */
 export function missingFields(body: string, values: Record<string, string>) {
   const used = new Set([...body.matchAll(/\{\{\s*([^{}]{1,60}?)\s*\}\}/g)].map(m => norm(m[1])))
-  return TEMPLATE_FIELDS.filter(f => used.has(norm(f.key)) && (values[norm(f.key)] ?? '').includes(BLANK)).map(f => f.label)
+  return TEMPLATE_FIELDS.filter(f => used.has(norm(f.key)) && (values[norm(f.key)] ?? '').includes(BLANK)).map(
+    f => f.label,
+  )
 }

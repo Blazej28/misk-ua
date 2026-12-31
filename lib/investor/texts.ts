@@ -1,8 +1,9 @@
 /**
- * Panel inwestora – teksty wersji UA (po ukraińsku; PL/SK mają ten plik w swoim języku). Reszta plików lib/investor
+ * Panel inwestora – teksty wersji PL (SK/UA mają ten plik w swoim języku). Reszta plików lib/investor
  * i components/investor jest identyczna w 3 repo.
  */
-import type { FlowKind, GrantStatus } from './core'
+import { APP_LOCALE } from '@/lib/country'
+import type { FlowKind, GrantStatus, Signal, SignalCode } from './core'
 
 export const INV_LOCALE = 'uk-UA'
 export const INV_CURRENCY = 'UAH'
@@ -16,13 +17,16 @@ export const INV_T = {
   logout: 'Вийти',
   loading: 'Рахую ваш портфель…',
   error: 'Не вдалося завантажити дані. Оновіть сторінку.',
-  needsMigration: 'Панель чекає на оновлення бази (міграція «панель інвестора»). Цифри компаній уже працюють, учасники та гранти з’являться після оновлення.',
-  empty: 'У вашому портфелі ще немає компаній. Власник компанії може додати вас як учасника: Панель інвестора → «Учасники» → «Додати учасника» (ваш e-mail у MiSK).',
+  needsMigration:
+    'Панель чекає на оновлення бази (міграція «панель інвестора»). Цифри компаній уже працюють, учасники та гранти з’являться після оновлення.',
+  empty:
+    'У вашому портфелі ще немає компаній. Власник компанії може додати вас як учасника: Панель інвестора → «Учасники» → «Додати учасника» (ваш e-mail у MiSK).',
   portfolio: 'Увесь портфель',
   companies: 'Компанії',
   modeOwner: 'Власник',
   modeInvestor: 'Інвестор',
   asOf: 'Станом на',
+  // Kafelki
   revenue12: 'Доходи за 12 міс.',
   costs12: 'Витрати за 12 міс.',
   result12: 'Результат за 12 міс.',
@@ -34,18 +38,22 @@ export const INV_T = {
   noCompare: 'немає порівняння',
   overdue: 'Прострочена дебіторка',
   net: 'без ПДВ',
+  // Sekcje
   trendTitle: 'Скільки компанія заробляє',
-  trendHint: 'Доходи та витрати без ПДВ з рахунків (продажі за датою продажу, закупівлі за датою виставлення), останні 12 місяців.',
+  trendHint:
+    'Доходи та витрати без ПДВ з рахунків (продажі за датою продажу, закупівлі за датою виставлення), останні 12 місяців.',
   revenue: 'Доходи',
   costs: 'Витрати',
   result: 'Результат',
   cashTitle: 'Прогноз: гроші',
-  cashHint: 'Залишок на рахунках + дебіторка в строк − закупівлі до оплати − податки та ЄСВ − постійні витрати (середнє за 3 міс.). Це оцінка.',
+  cashHint:
+    'Залишок на рахунках + дебіторка в строк − закупівлі до оплати − податки та ЄСВ − постійні витрати (середнє за 3 міс.). Це оцінка.',
   days: 'днів',
   lowPoint: 'Найнижче',
   noCash: 'НЕСТАЧА ГРОШЕЙ',
   projectsTitle: 'Проєкти та бюджети',
-  projectsHint: 'Проєкти компанії: доходи й витрати, прив’язані до проєкту, бюджет (план) і ROI = (доходи − витрати) ÷ витрати.',
+  projectsHint:
+    'Проєкти компанії: доходи й витрати, прив’язані до проєкту, бюджет (план) і ROI = (доходи − витрати) ÷ витрати.',
   projectsEmpty: 'Немає активних проєктів.',
   colProject: 'Проєкт',
   colBudget: 'Бюджет',
@@ -75,7 +83,8 @@ export const INV_T = {
   paid: 'сплачено',
   toPay: 'до сплати',
   grantsTitle: 'Гранти та субсидії',
-  grantsHint: 'Можливості (шанси й подані заявки) та отримані гранти до звіту: скільки надали, скільки надійшло, скільки витрачено й до коли звітувати.',
+  grantsHint:
+    'Можливості (шанси й подані заявки) та отримані гранти до звіту: скільки надали, скільки надійшло, скільки витрачено й до коли звітувати.',
   grantsEmpty: 'Грантів в обліку немає.',
   grantsPipeline: 'У підготовці',
   grantsGranted: 'Надано',
@@ -87,6 +96,7 @@ export const INV_T = {
   settleBy: 'звіт до',
   flowsTitle: 'Внески та виплати',
   flowsEmpty: 'Немає записаних внесків і виплат.',
+  // Zarządzanie (tylko Właściciel)
   manage: 'Керувати',
   addStake: 'Додати учасника',
   editStake: 'Учасник',
@@ -134,7 +144,42 @@ export const INV_T = {
   stakeKind: 'Учасник',
   open: 'Відкрити',
   today: 'сьогодні',
+  // Na co uważać, pokrycie kosztów, udziały, eksport
+  signalsTitle: 'На що звернути увагу',
+  signalsHint:
+    'Попереджувальні сигнали з цифр компанії: гроші, результат, доходи, дебіторка, податки і строки грантів.',
+  signalsNone: 'Без попереджувальних сигналів – цифри виглядають спокійно.',
+  overdueShort: 'Прострочені',
+  coverage: (m: number) =>
+    `вистачає на ${new Intl.NumberFormat(INV_LOCALE, { maximumFractionDigits: 1 }).format(m)} міс. витрат`,
+  sharesTotal: 'Разом частки',
+  sharesFree: 'nieprzypisane',
+  sharesOver: 'понад 100% – виправте частки',
+  exportCsv: 'Pobierz CSV',
+  csvMonths: 'Місяць',
+  csvSection: 'Sekcja',
+  csvFlows: 'Внески та виплати',
+  csvResults: 'Результати за місяцями',
+  csvProjects: 'Проєкти',
+  editFlow: 'Внесок або виплата',
+  edit: 'Popraw',
+  logoutLabel: 'Wyloguj z MiSK',
 } as const
+
+/** Treść sygnałów „Na co uważać” (kwoty w PLN). */
+export const SIGNAL_TEXT: Record<
+  SignalCode,
+  (s: Signal, fmt: { money: (n: number) => string; date: (d: string | null | undefined) => string }) => string
+> = {
+  cash_negative: (s, f) => `Прогноз: брак грошей (найменше ${f.money(s.value ?? 0)} приблизно ${f.date(s.date)}).`,
+  tax_overdue: (s, f) => `Податки або внески прострочені: ${f.money(s.value ?? 0)} до сплати.`,
+  loss: (s, f) => `Збиток за 12 місяців: ${f.money(s.value ?? 0)}.`,
+  revenue_drop: s => `Доходи впали на ${Math.abs(Math.round(s.value ?? 0))}% порівняно з попередніми 12 місяцями.`,
+  overdue_high: (s, f) => `Багато простроченої дебіторки: ${f.money(s.value ?? 0)} (понад чверть доходів кварталу).`,
+  low_coverage: s =>
+    `Грошей вистачає менше ніж на місяць витрат (${new Intl.NumberFormat(INV_LOCALE, { maximumFractionDigits: 1 }).format(s.value ?? 0)} міс.).`,
+  grant_deadline: (s, f) => `Строк гранту: ${f.date(s.date)} (протягом 30 днів).`,
+}
 
 export const FLOW_LABELS: Record<FlowKind, string> = {
   contribution: 'Внесок (статутний капітал, додатковий)',
@@ -162,15 +207,19 @@ export const ROLE_LABELS: Record<string, string> = {
   employee: 'Працівник',
 }
 
-/** Офіційні джерела грантів для бізнесу в Україні. */
+/** Oficjalne miejsca, gdzie szukać grantów i dotacji w Polsce. */
 export const GRANT_SOURCES: { name: string; hint: string; url: string }[] = [
   { name: 'Дія.Бізнес', hint: 'Гранти й програми підтримки для підприємців', url: 'https://business.diia.gov.ua' },
   { name: 'Український фонд стартапів', hint: 'Гранти для інноваційних стартапів', url: 'https://usf.com.ua' },
-  { name: 'Державна служба зайнятості', hint: 'Компенсації та гранти на створення робочих місць', url: 'https://www.dcz.gov.ua' },
+  {
+    name: 'Державна служба зайнятості',
+    hint: 'Компенсації та гранти на створення робочих місць',
+    url: 'https://www.dcz.gov.ua',
+  },
   { name: 'EU4Business', hint: 'Програми ЄС для малого й середнього бізнесу', url: 'https://eu4business.eu' },
 ]
 
-/** Повідомлення про помилки API панелі. */
+/** Komunikaty błędów API panelu. */
 export const INV_E = {
   noAccess: 'Немає доступу до цієї компанії',
   preview: 'Перегляд «як» – без збереження',
@@ -180,6 +229,7 @@ export const INV_E = {
   name: 'Вкажіть ім’я та прізвище або назву',
   email: 'Неправильний e-mail',
   share: 'Частка: від 0 до 100%',
+  shareTotal: 'Сума часток усіх учасників перевищила б 100%',
   stake: 'Виберіть учасника',
   kind: 'Виберіть вид',
   amount: 'Вкажіть суму більше нуля',

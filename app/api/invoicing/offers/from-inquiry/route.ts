@@ -1,10 +1,19 @@
+import { apiError } from '@/lib/http/api-errors'
 import crypto from 'crypto'
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { guardCompany, dbError } from '@/lib/invoicing/api-guard'
-import { createOfferFromInquiry, inquiryMime, loadCatalog, MAX_FILES, readInquiry, type InquiryFile } from '@/lib/invoicing/offer-ai'
+import {
+  createOfferFromInquiry,
+  inquiryMime,
+  loadCatalog,
+  MAX_FILES,
+  readInquiry,
+  type InquiryFile,
+} from '@/lib/invoicing/offer-ai'
 import { loadSynonyms } from '@/lib/invoicing/offer-synonyms'
 import { loadCostingSettings } from '@/lib/invoicing/costing-store'
+import { safeErrorText } from '@/lib/security/safe-error'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 300
@@ -13,7 +22,11 @@ const BUCKET = 'invoice-attachments'
 const MAX_BYTES = 20 * 1024 * 1024
 
 const safeName = (name: string) =>
-  name.normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^\w.-]+/g, '_').slice(-100) || 'zapytanie'
+  name
+    .normalize('NFKD')
+    .replace(/[̀-ͯ]/g, '')
+    .replace(/[^\w.-]+/g, '_')
+    .slice(-100) || 'zapytanie'
 
 /**
  * POST /api/invoicing/offers/from-inquiry — szkic oferty z zapytania ofertowego (AI).
@@ -25,14 +38,14 @@ const safeName = (name: string) =>
 export async function POST(request: NextRequest) {
   const body = (await request.json().catch(() => ({}))) as Record<string, unknown>
   const companyId = typeof body.company_id === 'string' ? body.company_id : null
-  const g = await guardCompany(companyId, 'invoices', undefined, 'offers')
+  const g = await guardCompany(companyId, 'invoices', undefined, 'offers', true)
   if (g.error) return g.error
   const supabase = createServiceRoleClient()
   const prefix = `${companyId}/inquiry-uploads/`
 
   if (body.action === 'prepare') {
     const size = Number(body.size ?? 0)
-    if (size > MAX_BYTES) return NextResponse.json({ error: 'Plik może mieć najwyżej 20 MB' }, { status: 400 })
+    if (size > MAX_BYTES) return apiError(400, 'file_max_20mb')
     const path = prefix + crypto.randomUUID().slice(0, 8) + '/' + safeName(String(body.file_name ?? 'zapytanie'))
     const { data, error } = await supabase.storage.from(BUCKET).createSignedUploadUrl(path)
     if (error || !data) return dbError(error?.message ?? 'Nie udało się przygotować wysyłki')
@@ -48,11 +61,24 @@ export async function POST(request: NextRequest) {
         : []
     const refs = raw
       .filter(f => f && typeof f.path === 'string' && f.path)
-      .map(f => ({ path: String(f.path), name: String(f.file_name ?? 'zapytanie').slice(0, 200), mimeIn: String(f.mime_type ?? '') }))
+      .map(f => ({
+        path: String(f.path),
+        name: String(f.file_name ?? 'zapytanie').slice(0, 200),
+        mimeIn: String(f.mime_type ?? ''),
+      }))
     const paths = refs.map(r => r.path)
-    const cleanup = () => (paths.length ? supabase.storage.from(BUCKET).remove(paths).then(() => undefined, () => undefined) : Promise.resolve())
+    const cleanup = () =>
+      paths.length
+        ? supabase.storage
+            .from(BUCKET)
+            .remove(paths)
+            .then(
+              () => undefined,
+              () => undefined,
+            )
+        : Promise.resolve()
     if (refs.some(r => !r.path.startsWith(prefix) || r.path.includes('..'))) {
-      return NextResponse.json({ error: 'Nieprawidłowa ścieżka pliku' }, { status: 400 })
+      return apiError(400, 'file_path_invalid')
     }
     if (refs.length > MAX_FILES) {
       await cleanup()
@@ -64,7 +90,9 @@ export async function POST(request: NextRequest) {
         const mime = inquiryMime(r.mimeIn, r.name)
         if (!mime) {
           return NextResponse.json(
-            { error: `Plik „${r.name}”: dodaj go jako PDF, zdjęcie, Word (.docx), Excel (.xlsx), e-mail (.msg, .eml) albo plik tekstowy` },
+            {
+              error: `Plik „${r.name}”: dodaj go jako PDF, zdjęcie, Word (.docx), Excel (.xlsx), e-mail (.msg, .eml) albo plik tekstowy`,
+            },
             { status: 400 },
           )
         }
@@ -75,7 +103,8 @@ export async function POST(request: NextRequest) {
     } finally {
       await cleanup()
     }
-    if (!text.trim() && !files.length) return NextResponse.json({ error: 'Wklej treść zapytania albo dodaj załącznik' }, { status: 400 })
+    if (!text.trim() && !files.length)
+      return NextResponse.json({ error: 'Wklej treść zapytania albo dodaj załącznik' }, { status: 400 })
 
     const [{ data: company }, catalog, synonyms, costing] = await Promise.all([
       supabase.from('companies').select('name, nip').eq('id', companyId!).maybeSingle(),
@@ -94,12 +123,15 @@ export async function POST(request: NextRequest) {
     })
     if ('error' in reading) return NextResponse.json({ error: reading.error }, { status: 422 })
     if (!reading.items.length) {
-      return NextResponse.json({ error: 'Nie znalazłem w zapytaniu prac do wyceny. Sprawdź treść albo załącznik.' }, { status: 422 })
+      return NextResponse.json(
+        { error: 'Nie znalazłem w zapytaniu prac do wyceny. Sprawdź treść albo załącznik.' },
+        { status: 422 },
+      )
     }
     const draft = await createOfferFromInquiry({ companyId: companyId!, userId: g.user.id, reading })
     if ('error' in draft) return NextResponse.json({ error: draft.error }, { status: 400 })
     return NextResponse.json(draft)
   }
 
-  return NextResponse.json({ error: 'Nieznana operacja' }, { status: 400 })
+  return apiError(400, 'unknown_operation')
 }

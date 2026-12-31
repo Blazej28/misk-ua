@@ -1,11 +1,12 @@
 /**
- * MiSKA: wyszukiwanie dokumentów i zakupów we WSZYSTKICH firmach osoby (narzędzie „szukaj_dokumentow”).
+ * MiSKa: wyszukiwanie dokumentów i zakupów we WSZYSTKICH firmach osoby (narzędzie „szukaj_dokumentow”).
  * Część bez zależności serwerowych (testowalna). Pobieranie danych: lib/si-msk/doc-search.ts.
  *
  * Jedno źródło prawdy dla pytań „czy paragon z Kauflandu jest w Zakupach”, „gdzie trafiła faktura z Bricomarche”,
  * „czy przeniesienie się udało”: Zakupy (KSeF, zdjęcia, paragony, e-mail – także szkice do zatwierdzenia)
  * i Moje dokumenty, z firmą, statusem, miejscem w aplikacji i linkiem.
  */
+import { APP_LOCALE, APP_TIME_ZONE } from '@/lib/country'
 import { docFlowStatus, ksefFlowStatus, type FlowStatus } from '@/lib/documents/flow'
 import { normalizeName } from './purchases-core'
 import { MD_T } from '@/lib/invoicing/misk-delivery-texts'
@@ -96,16 +97,41 @@ const DOC_KIND: Record<string, string> = {
   other: 'Inny dokument',
 }
 
-const SOURCE: Record<string, string> = { whatsapp: 'WhatsApp', email: 'e-mail', upload: 'Moje dokumenty', app: 'aplikacja', ksef: 'KSeF', chat: 'czat MiSKI' }
+const SOURCE: Record<string, string> = {
+  whatsapp: 'WhatsApp',
+  email: 'e-mail',
+  upload: 'Moje dokumenty',
+  app: 'aplikacja',
+  ksef: 'KSeF',
+  chat: 'czat MiSKi',
+}
 
-const MONTHS = ['styczeń', 'luty', 'marzec', 'kwiecień', 'maj', 'czerwiec', 'lipiec', 'sierpień', 'wrzesień', 'październik', 'listopad', 'grudzień']
+const MONTHS = [
+  'styczeń',
+  'luty',
+  'marzec',
+  'kwiecień',
+  'maj',
+  'czerwiec',
+  'lipiec',
+  'sierpień',
+  'wrzesień',
+  'październik',
+  'listopad',
+  'grudzień',
+]
 
 export function addDaysIso(day: string, n: number): string {
   return new Date(Date.parse(day + 'T12:00:00Z') + n * 86_400_000).toISOString().slice(0, 10)
 }
 
 /** Okres wyszukiwania: domyślnie ostatnie 120 dni do dziś (data wystawienia ALBO dodania). */
-export function searchPeriod(from: string | null | undefined, to: string | null | undefined, today: string, days = DOC_SEARCH_DEFAULT_DAYS): { from: string; to: string } {
+export function searchPeriod(
+  from: string | null | undefined,
+  to: string | null | undefined,
+  today: string,
+  days = DOC_SEARCH_DEFAULT_DAYS,
+): { from: string; to: string } {
   const ok = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v)
   let a = ok(from) ? from : addDaysIso(today, -days)
   let b = ok(to) ? to : today
@@ -123,10 +149,37 @@ export function amountOf(query: string): number | null {
 
 const digits = (s: string | null | undefined) => String(s ?? '').replace(/\D/g, '')
 
-/** Słowa, które nic nie zawężają (MiSKA przekazuje frazę jak użytkownik). */
-const STOP = new Set(['z', 'ze', 'w', 'we', 'od', 'do', 'na', 'i', 'a', 'za', 'ten', 'ta', 'to', 'jest', 'czy', 'moj', 'moje', 'nasz', 'nasza', 'firmy', 'firma', 'dokument', 'dokumenty'])
+/** Słowa, które nic nie zawężają (MiSKa przekazuje frazę jak użytkownik). */
+const STOP = new Set([
+  'z',
+  'ze',
+  'w',
+  'we',
+  'od',
+  'do',
+  'na',
+  'i',
+  'a',
+  'za',
+  'ten',
+  'ta',
+  'to',
+  'jest',
+  'czy',
+  'moj',
+  'moje',
+  'nasz',
+  'nasza',
+  'firmy',
+  'firma',
+  'dokument',
+  'dokumenty',
+])
 
-export function itemFields(it: DsItem, categoryName?: string | null): { texts: string[]; ids: string[]; amounts: number[] } {
+export function itemFields(
+  it: DsItem,
+  categoryName?: string | null,
+): { texts: string[]; ids: string[]; amounts: number[] } {
   const p = it.purchase
   const d = it.doc
   const texts = [
@@ -142,7 +195,9 @@ export function itemFields(it: DsItem, categoryName?: string | null): { texts: s
     d?.document_type ? DOC_KIND[d.document_type] : null,
     p && !d ? (p.origin === 'photo' ? 'zdjęcie paragon' : 'faktura') : null,
   ].filter((x): x is string => !!x)
-  const ids = [p?.seller_nip, d?.contractor_nip, p?.invoice_number, d?.number, p?.ksef_number].map(digits).filter(x => x.length >= 5)
+  const ids = [p?.seller_nip, d?.contractor_nip, p?.invoice_number, d?.number, p?.ksef_number]
+    .map(digits)
+    .filter(x => x.length >= 5)
   const amounts = [p?.gross, d?.amount].filter((x): x is number => x != null && Number.isFinite(x))
   return { texts, ids, amounts }
 }
@@ -196,17 +251,26 @@ export function inPeriod(it: DsItem, from: string, to: string): boolean {
   return days.some(d => d >= from && d <= to)
 }
 
-const fmtDate = (d: string | null | undefined) => (d && /^\d{4}-\d{2}-\d{2}/.test(d) ? `${d.slice(8, 10)}.${d.slice(5, 7)}.${d.slice(0, 4)}` : null)
+const fmtDate = (d: string | null | undefined) =>
+  d && /^\d{4}-\d{2}-\d{2}/.test(d) ? `${d.slice(8, 10)}.${d.slice(5, 7)}.${d.slice(0, 4)}` : null
 
 /** Data i godzina dodania w czasie polskim. */
 export function fmtAdded(iso: string | null | undefined): string | null {
   if (!iso) return null
   const t = Date.parse(iso)
   if (!Number.isFinite(t)) return fmtDate(iso)
-  return new Date(t).toLocaleString('pl-PL', { timeZone: 'Europe/Warsaw', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+  return new Date(t).toLocaleString(APP_LOCALE, {
+    timeZone: APP_TIME_ZONE,
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  })
 }
 
-const money = (n: number, cur: string) => `${n.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${cur}`
+const money = (n: number, cur: string) =>
+  `${n.toLocaleString(APP_LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${cur}`
 
 const added = (it: DsItem) => it.doc?.created_at ?? it.purchase?.created_at ?? ''
 
@@ -214,22 +278,38 @@ const added = (it: DsItem) => it.doc?.created_at ?? it.purchase?.created_at ?? '
 export function whereText(it: DsItem, t: DsTexts): string {
   const p = it.purchase
   const d = it.doc
-  if (d?.duplicate_of) return 'Moje dokumenty – oznaczony jako DUBEL (ten sam plik wysłany drugi raz; liczy się pierwszy egzemplarz, nie wchodzi drugi raz do kosztów)'
+  if (d?.duplicate_of)
+    return 'Moje dokumenty – oznaczony jako DUBEL (ten sam plik wysłany drugi raz; liczy się pierwszy egzemplarz, nie wchodzi drugi raz do kosztów)'
   if (d?.status === 'rejected' || p?.review_status === 'rejected') return 'odrzucony – nie liczy się do kosztów'
   if (p) {
-    const month = p.issue_date ? `${MONTHS[Number(p.issue_date.slice(5, 7)) - 1]} ${p.issue_date.slice(0, 4)}` : 'bez daty'
+    const month = p.issue_date
+      ? `${MONTHS[Number(p.issue_date.slice(5, 7)) - 1]} ${p.issue_date.slice(0, 4)}`
+      : 'bez daty'
     if (p.photo_review_status === 'pending') {
       return `Faktury → Zakupy, kafelek „Faktury i paragony ze zdjęć” – SZKIC do zatwierdzenia (odczyt AI do sprawdzenia; jeszcze nie ma go na liście zakupów ani w kosztach/VAT miesiąca – pojawi się w ${month} po „Zatwierdź”)`
     }
-    const how = p.origin === 'photo' ? (d?.source === 'email' ? 'z e-maila' : 'ze zdjęcia / pliku') : p.origin === 'misk' ? MD_T.sourceLong : `z ${t.eInvoice}`
-    const paid = p.payment_status === 'paid' ? 'zapłacony' : p.payment_status === 'partially_paid' ? 'zapłacony częściowo' : 'nieopłacony'
+    const how =
+      p.origin === 'photo'
+        ? d?.source === 'email'
+          ? 'z e-maila'
+          : 'ze zdjęcia / pliku'
+        : p.origin === 'misk'
+          ? MD_T.sourceLong
+          : `z ${t.eInvoice}`
+    const paid =
+      p.payment_status === 'paid'
+        ? 'zapłacony'
+        : p.payment_status === 'partially_paid'
+          ? 'zapłacony częściowo'
+          : 'nieopłacony'
     return `Faktury → Zakupy, miesiąc ${month} (zakup ${how}, jest na liście i w kosztach) · ${paid} · status: ${t.statusLabels[ksefFlowStatus(p)]}`
   }
   if (d) {
     const status = t.statusLabels[docFlowStatus(d)]
     if (d.sales_invoice_id) return `Faktury → Sprzedaż (faktura ze zdjęcia) · Moje dokumenty, status: ${status}`
     if (d.document_type === 'cost_invoice' || d.document_type === 'receipt') {
-      if (d.purchase_ai_error) return `Moje dokumenty, status: ${status} – AI nie odczytało zakupu (${d.purchase_ai_error.slice(0, 120)}); w Faktury → Zakupy, kafelek „Faktury i paragony ze zdjęć” jest przycisk „Odczytaj ponownie”`
+      if (d.purchase_ai_error)
+        return `Moje dokumenty, status: ${status} – AI nie odczytało zakupu (${d.purchase_ai_error.slice(0, 120)}); w Faktury → Zakupy, kafelek „Faktury i paragony ze zdjęć” jest przycisk „Odczytaj ponownie”`
       return `Moje dokumenty, status: ${status} – zakup jeszcze nie powstał (odczyt AI w toku albo dokument czeka na decyzję, czy dotyczy firmy)`
     }
     return `Moje dokumenty, status: ${status}`
@@ -243,7 +323,10 @@ export interface DsResult {
 }
 
 /** Filtr + sortowanie (najnowsze dodane najpierw). */
-export function selectItems(all: DsItem[], o: { query?: string | null; from: string; to: string; companyIds?: string[] | null }): DsResult {
+export function selectItems(
+  all: DsItem[],
+  o: { query?: string | null; from: string; to: string; companyIds?: string[] | null },
+): DsResult {
   const items = all
     .filter(it => !o.companyIds || o.companyIds.includes(it.company_id))
     .filter(it => inPeriod(it, o.from, o.to))
@@ -255,7 +338,15 @@ export function selectItems(all: DsItem[], o: { query?: string | null; from: str
 /** Tekst wyniku dla modelu: przeszukane firmy, okres, lista z miejscem, statusem i linkiem. */
 export function describeItems(
   r: DsResult,
-  o: { query?: string | null; from: string; to: string; companies: DsCompany[]; searched: DsCompany[]; widened?: boolean; link: (it: DsItem) => string },
+  o: {
+    query?: string | null
+    from: string
+    to: string
+    companies: DsCompany[]
+    searched: DsCompany[]
+    widened?: boolean
+    link: (it: DsItem) => string
+  },
   t: DsTexts,
 ): string {
   const names = new Map(o.companies.map(c => [c.id, c.name]))
@@ -270,18 +361,33 @@ export function describeItems(
     lines.push('Wynik: nic nie znaleziono w żadnej z przeszukanych firm.')
     return lines.join('\n')
   }
-  lines.push(`Wynik: ${r.total} ${r.total === 1 ? 'pozycja' : 'pozycji'}${r.total > r.items.length ? ` (pokazane ${r.items.length} najnowszych – zawęź frazą albo datami)` : ''}`, '')
+  lines.push(
+    `Wynik: ${r.total} ${r.total === 1 ? 'pozycja' : 'pozycji'}${r.total > r.items.length ? ` (pokazane ${r.items.length} najnowszych – zawęź frazą albo datami)` : ''}`,
+    '',
+  )
   r.items.forEach((it, i) => {
     const p = it.purchase
     const d = it.doc
-    const kind = d?.document_type ? DOC_KIND[d.document_type] ?? 'Dokument' : p?.origin === 'photo' ? 'Zakup ze zdjęcia' : p?.origin === 'misk' ? `Faktura zakupu ${MD_T.sourceLong}` : `Faktura zakupu z ${t.eInvoice}`
+    const kind = d?.document_type
+      ? (DOC_KIND[d.document_type] ?? 'Dokument')
+      : p?.origin === 'photo'
+        ? 'Zakup ze zdjęcia'
+        : p?.origin === 'misk'
+          ? `Faktura zakupu ${MD_T.sourceLong}`
+          : `Faktura zakupu z ${t.eInvoice}`
     const who = p?.seller_name ?? d?.counterparty
     const nip = p?.seller_nip ?? d?.contractor_nip
     const nr = p?.invoice_number ?? d?.number
     const amount = p?.gross ?? d?.amount
     const cur = p?.currency ?? d?.currency ?? t.currency
     const issued = fmtDate(p?.issue_date ?? d?.doc_date)
-    const src = d?.source ? SOURCE[d.source] ?? d.source : p?.origin === 'photo' ? null : p?.origin === 'misk' ? MD_T.sourceLabel : t.eInvoice
+    const src = d?.source
+      ? (SOURCE[d.source] ?? d.source)
+      : p?.origin === 'photo'
+        ? null
+        : p?.origin === 'misk'
+          ? MD_T.sourceLabel
+          : t.eInvoice
     const head = [
       `${i + 1}. [${names.get(it.company_id) ?? 'firma'}] ${kind}`,
       who ? ` – ${who}${nip ? ` (${t.taxId} ${nip})` : ''}` : '',
@@ -293,7 +399,8 @@ export function describeItems(
     lines.push(head, `   Gdzie: ${whereText(it, t)}`)
     if (p?.category) lines.push(`   Kategoria kosztu: ${p.category}`)
     if (p?.description) lines.push(`   Opis z odczytu: ${p.description.replace(/\s+/g, ' ').slice(0, 220)}`)
-    if (d?.verification_note === t.movedNote) lines.push('   Przeniesiony do tej firmy z innej (NIP nabywcy na dokumencie) – jest TYLKO tutaj')
+    if (d?.verification_note === t.movedNote)
+      lines.push('   Przeniesiony do tej firmy z innej (NIP nabywcy na dokumencie) – jest TYLKO tutaj')
     lines.push(`   Link: ${o.link(it)}`)
   })
   return lines.join('\n')

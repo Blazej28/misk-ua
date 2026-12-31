@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { applyChoice, detectIndustry, industryFromPkd, industryShortcuts, onboardingModuleKeys, proposeModules, ruleProposal } from '@/lib/onboarding/rules'
+import {
+  applyChoice,
+  detectIndustry,
+  industryFromPkd,
+  industryShortcuts,
+  onboardingModuleKeys,
+  proposeModules,
+  ruleProposal,
+} from '@/lib/onboarding/rules'
 
 const on = (list: { key: string; on: boolean }[]) => list.filter(m => m.on).map(m => m.key)
 
@@ -42,7 +50,11 @@ describe('onboarding: moduły', () => {
   })
 
   it('applyChoice zmienia tylko moduły onboardingu', () => {
-    const out = applyChoice(['si_msk', 'cash_register', 'site_workers'], { cash_register: true, warehouse: false, si_msk: true })
+    const out = applyChoice(['si_msk', 'cash_register', 'site_workers'], {
+      cash_register: true,
+      warehouse: false,
+      si_msk: true,
+    })
     expect(out).toContain('si_msk') // spoza onboardingu – bez zmian
     expect(out).toContain('warehouse')
     expect(out).toContain('site_workers')

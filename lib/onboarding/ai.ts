@@ -1,4 +1,5 @@
 import { generateText } from '@/lib/ai/private'
+import { assertAiBudget } from '@/lib/ai/budget'
 import { recordAiTokens } from '@/lib/billing/usage'
 import { MODULES } from '@/lib/modules'
 import {
@@ -15,12 +16,23 @@ import {
   type OnboardingAnalysis,
   type Proposal,
 } from './rules'
-import { MAX_QUESTIONS, TOPICS, isTopicKey, mergeCoverage, mustAskMore, nextTopic, ruleCoverage, type Coverage, type TopicKey } from './interview'
+import {
+  MAX_QUESTIONS,
+  TOPICS,
+  isTopicKey,
+  mergeCoverage,
+  mustAskMore,
+  nextTopic,
+  ruleCoverage,
+  type Coverage,
+  type TopicKey,
+} from './interview'
 import { UPCOMING_MODULES, isUpcomingKey, proposeUpcoming } from './upcoming'
+import { AI_MODELS } from '@/lib/ai/models'
 
 export { MAX_QUESTIONS }
 
-const MODEL = process.env.ONBOARDING_MODEL || process.env.TAX_ADVISOR_MODEL || 'anthropic/claude-sonnet-5.5'
+const MODEL = process.env.ONBOARDING_MODEL || process.env.TAX_ADVISOR_MODEL || AI_MODELS.smart
 
 export interface ChatTurn {
   role: 'user' | 'ai'
@@ -50,7 +62,7 @@ Dopóki brakuje tematu WYMAGANEGO albo opis jest ogólnikowy, zadaj JEDNO krótk
 
 Odpowiedz WYŁĄCZNIE obiektem JSON:
 {"done":true|false,"question":"pytanie albo null","topic":"klucz tematu pytania albo null","covered":{${TOPICS.map(t => `"${t.key}":bool`).join(',')}},"industry":"jedna z: ${Object.keys(INDUSTRIES).join(', ')}","summary":"2-4 zdania o firmie","activities":["czynności firmy krok po kroku, krótko"],"customers":"kim są klienci albo null","employees":"pracownicy, podwykonawcy albo null","salesChannels":"jak sprzedaje albo null","needs":["potrzeby"],"problems":["konkretne problemy klienta"],"missing":["potrzeby, których program nie obsługuje ani nie ma ich w katalogu modułów wkrótce, krótko, np. Kurierzy"],"upcoming":{"klucz":"krótko dlaczego, po ukraińsku, do klienta"},"hasCar":bool,"hasLeasing":bool,"foreignSubscriptions":bool,"businessType":"services|trade|mixed|other","modulesOn":{"klucz":"krótko dlaczego WŁĄCZYĆ, po ukraińsku, do klienta"},"modulesOff":{"klucz":"krótko dlaczego na razie WYŁĄCZYĆ, po ukraińsku, do klienta"}}
-Każdy klucz modułu z listy podaj DOKŁADNIE RAZ: w "modulesOn" (firma go potrzebuje) albo w "modulesOff" (nie potrzebuje). Uzasadnienie musi pasować do listy: w "modulesOn" piszesz, po co moduł się przyda, w "modulesOff" – dlaczego na razie nie jest potrzebny. W "upcoming" podaj tylko moduły z katalogu „wkrótce”, które naprawdę przydadzą się tej firmie (np. wulkanizacja lub detailing → przechowalnia opon). Gdy główny kod działalności to budownictwo (41–43), nie wyłączaj modułów budowlanych (projekty, protokoły odbioru robót, oferty, WZ od dostawców) tylko dlatego, że firma ma też transport, sklep albo sprzedaż towaru. Firma jednoosobowa bez pracowników i podwykonawców: wyłącz kadry, pracowników na budowach, przetargi i kaucje, chyba że klient o nich mówi. Nie podawaj w "upcoming" job_time, gdy włączasz site_workers (godziny z budów zbiera już ten moduł). Proste słowa, bez żargonu.`
+Każdy klucz modułu z listy podaj DOKŁADNIE RAZ: w "modulesOn" (firma go potrzebuje) albo w "modulesOff" (nie potrzebuje). Uzasadnienie musi pasować do listy: w "modulesOn" piszesz, po co moduł się przyda, w "modulesOff" – dlaczego na razie nie jest potrzebny. W "upcoming" podaj tylko moduły z katalogu „wkrótce”, które naprawdę przydadzą się tej firmie (np. wulkanizacja lub detailing → przechowalnia opon). Gdy główny kod działalności to budownictwo (41–43), nie wyłączaj modułów budowlanych (projekty, protokoły odbioru robót, oferty, WZ od dostawców) tylko dlatego, że firma ma też transport, sklep albo sprzedaż towaru. Firma jednoosobowa bez pracowników i podwykonawców: wyłącz kadry, pracowników na budowach, przetargi i kaucje, chyba że klient o nich mówi. Nie włączaj job_time, gdy włączasz site_workers (godziny z budów zbiera już ten moduł). Proste słowa, bez żargonu.`
 
 function parse(text: string): Record<string, unknown> | null {
   const s = text.indexOf('{')
@@ -81,7 +93,8 @@ export function aiModule(d: Record<string, unknown>, m: ModuleProposal): ModuleP
   const on = obj(d.modulesOn)
   const off = obj(d.modulesOff)
   if (m.key in on && !(m.key in off)) return { key: m.key, on: true, reason: str(on[m.key], 200) ?? m.reason }
-  if (m.key in off && !(m.key in on)) return { key: m.key, on: false, reason: str(off[m.key], 200) ?? 'Поки не потрібно. Увімкнути можна будь-коли.' }
+  if (m.key in off && !(m.key in on))
+    return { key: m.key, on: false, reason: str(off[m.key], 200) ?? 'Поки не потрібно. Увімкнути можна будь-коли.' }
   const a = obj(obj(d.modules)[m.key])
   if (typeof a.on === 'boolean') return { key: m.key, on: a.on, reason: str(a.reason, 200) ?? m.reason }
   return m
@@ -119,7 +132,9 @@ export async function onboardingStep(
   const mustFinish = opts.force || asked >= MAX_QUESTIONS
   const rulesCov = mergeCoverage(opts.coverage, ruleCoverage(userText))
   const keys = onboardingModuleKeys()
-  const modulesInfo = MODULES.filter(m => (keys as string[]).includes(m.key)).map(m => `- ${m.key}: ${m.label} – ${m.hint}`)
+  const modulesInfo = MODULES.filter(m => (keys as string[]).includes(m.key)).map(
+    m => `- ${m.key}: ${m.label} – ${m.hint}`,
+  )
   const prompt = [
     `Firma: ${company.name}${company.nip ? `, ЄДРПОУ/РНОКПП ${company.nip}` : ''}`,
     company.legalForm ? `Forma prawna: ${company.legalForm}` : '',
@@ -132,20 +147,29 @@ export async function onboardingStep(
     'Moduły programu do dobrania:',
     ...modulesInfo,
     '',
-    'Katalog modułów „wkrótce” (jeszcze ich nie ma, zbieramy zainteresowanie):',
+    UPCOMING_MODULES.length ? 'Katalog modułów „wkrótce” (jeszcze ich nie ma, zbieramy zainteresowanie):' : '',
     ...UPCOMING_MODULES.map(m => `- ${m.key}: ${m.label} – ${m.hint}`),
     '',
     'Rozmowa:',
     ...conversation.map(t => `${t.role === 'user' ? 'KLIENT' : 'MISKA'}: ${t.text}`),
     '',
-    mustFinish ? 'Nie zadawaj więcej pytań: zwróć done=true i pełną propozycję.' : `Zadano już pytań: ${asked} (najwyżej ${MAX_QUESTIONS}).`,
+    mustFinish
+      ? 'Nie zadawaj więcej pytań: zwróć done=true i pełną propozycję.'
+      : `Zadano już pytań: ${asked} (najwyżej ${MAX_QUESTIONS}).`,
   ]
     .filter(Boolean)
     .join('\n')
 
   const pkdList = company.pkdCodes.map(c => c.code)
   try {
-    const { text, usage } = await generateText({ model: MODEL, system: SYSTEM, prompt, maxOutputTokens: 3500, abortSignal: AbortSignal.timeout(50_000) })
+    await assertAiBudget(opts.companyId)
+    const { text, usage } = await generateText({
+      model: MODEL,
+      system: SYSTEM,
+      prompt,
+      maxOutputTokens: 3500,
+      abortSignal: AbortSignal.timeout(50_000),
+    })
     await recordAiTokens({ companyId: opts.companyId, userId: opts.userId, source: 'onboarding', model: MODEL, usage })
     const d = parse(text)
     if (!d) throw new Error('nieczytelna odpowiedź AI')
@@ -155,7 +179,12 @@ export async function onboardingStep(
     const aiCov = mergeCoverage(opts.coverage, d.covered as Record<string, unknown> | null)
     for (const t of TOPICS) if (t.required) coverage[t.key] = aiCov[t.key]
     if (d.done !== true && question && !mustFinish) {
-      return { question, topic: isTopicKey(d.topic) ? d.topic : (nextTopic(coverage)?.key ?? null), coverage, proposal: null }
+      return {
+        question,
+        topic: isTopicKey(d.topic) ? d.topic : (nextTopic(coverage)?.key ?? null),
+        coverage,
+        proposal: null,
+      }
     }
     if (mustAskMore(coverage, asked, !!opts.force)) {
       const f = fallbackQuestion(coverage)
@@ -185,7 +214,8 @@ export async function onboardingStep(
       hasCar: d.hasCar === true || fallback.analysis.hasCar,
       hasLeasing: d.hasLeasing === true || fallback.analysis.hasLeasing,
       foreignSubscriptions: d.foreignSubscriptions === true || fallback.analysis.foreignSubscriptions,
-      businessType: bt === 'services' || bt === 'trade' || bt === 'mixed' || bt === 'other' ? bt : fallback.analysis.businessType,
+      businessType:
+        bt === 'services' || bt === 'trade' || bt === 'mixed' || bt === 'other' ? bt : fallback.analysis.businessType,
       source: 'ai',
     }
     const codes = [company.pkdMain ?? '', ...pkdList].filter(Boolean)
@@ -208,6 +238,11 @@ export async function onboardingStep(
       const f = fallbackQuestion(rulesCov)
       if (f) return { ...f, coverage: rulesCov, proposal: null }
     }
-    return { question: null, topic: null, coverage: rulesCov, proposal: ruleProposal(userText, company.pkdMain, pkdList) }
+    return {
+      question: null,
+      topic: null,
+      coverage: rulesCov,
+      proposal: ruleProposal(userText, company.pkdMain, pkdList),
+    }
   }
 }

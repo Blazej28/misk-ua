@@ -1,5 +1,10 @@
 import { describe, it, expect } from 'vitest'
-import { classificationFingerprint, classifyTransaction, suggestTransaction, type ClassificationInput } from '@/lib/invoicing/foreign-trade'
+import {
+  classificationFingerprint,
+  classifyTransaction,
+  suggestTransaction,
+  type ClassificationInput,
+} from '@/lib/invoicing/foreign-trade'
 import { FT_ANNOTATIONS, FT_T } from '@/lib/invoicing/foreign-trade-country'
 import { parseViesResponse, splitVatNumber } from '@/lib/invoicing/vies'
 import { fxSettlement } from '@/lib/invoicing/fx-settlement'
@@ -28,8 +33,17 @@ describe('rodzaj transakcji i stawka 0% (UA)', () => {
   it('podpowiedź: towary dla nierezydenta (także z UE) → eksport, usługi → послуга нерезиденту, krajowy → krajowa', () => {
     expect(suggestTransaction(de())).toBe('export')
     expect(suggestTransaction(de({ items: [{ vat_rate: 'np I', kind: 'service' }] }))).toBe('services_non_eu')
-    expect(suggestTransaction({ buyer_country: 'US', buyer_id_type: 'OTHER', buyer_tax_id: '12', items: [{ vat_rate: '0 EX', kind: 'product' }] })).toBe('export')
-    expect(suggestTransaction({ buyer_country: 'UA', buyer_id_type: 'NIP', items: [{ vat_rate: '20' }] })).toBe('domestic')
+    expect(
+      suggestTransaction({
+        buyer_country: 'US',
+        buyer_id_type: 'OTHER',
+        buyer_tax_id: '12',
+        items: [{ vat_rate: '0 EX', kind: 'product' }],
+      }),
+    ).toBe('export')
+    expect(suggestTransaction({ buyer_country: 'UA', buyer_id_type: 'NIP', items: [{ vat_rate: '20' }] })).toBe(
+      'domestic',
+    )
     expect(suggestTransaction(de({ items: [{ vat_rate: '20' }] }))).toBeNull()
   })
   it('eksport do firmy z UE: 0% z adnotacją ст. 195 i warunkiem wywozu', () => {
@@ -40,19 +54,41 @@ describe('rodzaj transakcji i stawka 0% (UA)', () => {
     expect(c.reverseCharge).toBe(false)
   })
   it('WDT i usługi UE nie istnieją w UA: błąd', () => {
-    expect(classifyTransaction(de({ transaction_type: 'wdt', items: [{ vat_rate: '0 WDT', kind: 'product' }] })).errors).toContain(FT_T.wdtBuyerEu)
-    expect(classifyTransaction(de({ transaction_type: 'services_eu', items: [{ vat_rate: 'np II', kind: 'service' }] })).errors).toContain(FT_T.servicesEuBuyer)
+    expect(
+      classifyTransaction(de({ transaction_type: 'wdt', items: [{ vat_rate: '0 WDT', kind: 'product' }] })).errors,
+    ).toContain(FT_T.wdtBuyerEu)
+    expect(
+      classifyTransaction(de({ transaction_type: 'services_eu', items: [{ vat_rate: 'np II', kind: 'service' }] }))
+        .errors,
+    ).toContain(FT_T.servicesEuBuyer)
   })
   it('usługa nierezydentowi: „не обʼєкт”, bez odwrotnego obciążenia; eksport dla nabywcy z Ukrainy = błąd', () => {
-    const ok = classifyTransaction(de({ transaction_type: 'services_non_eu', items: [{ vat_rate: 'np I', kind: 'service' }] }))
+    const ok = classifyTransaction(
+      de({ transaction_type: 'services_non_eu', items: [{ vat_rate: 'np I', kind: 'service' }] }),
+    )
     expect(ok.errors).toEqual([])
     expect(ok.reverseCharge).toBe(false)
     expect(ok.annotations).toEqual([FT_ANNOTATIONS.services_non_eu])
-    const ua = classifyTransaction({ buyer_country: 'UA', buyer_id_type: 'NIP', buyer_tax_id: '12345678', transaction_type: 'export', items: [{ vat_rate: '0 EX', kind: 'product' }] })
+    const ua = classifyTransaction({
+      buyer_country: 'UA',
+      buyer_id_type: 'NIP',
+      buyer_tax_id: '12345678',
+      transaction_type: 'export',
+      items: [{ vat_rate: '0 EX', kind: 'product' }],
+    })
     expect(ua.errors).toContain(FT_T.exportOutsideEu)
   })
   it('0% razem ze stawką krajową i niepotwierdzony VIES nabywcy z UE: do potwierdzenia', () => {
-    const c = classifyTransaction(de({ transaction_type: 'export', vies_status: 'invalid', items: [{ vat_rate: '0 EX', kind: 'product' }, { vat_rate: '20', kind: 'product' }] }))
+    const c = classifyTransaction(
+      de({
+        transaction_type: 'export',
+        vies_status: 'invalid',
+        items: [
+          { vat_rate: '0 EX', kind: 'product' },
+          { vat_rate: '20', kind: 'product' },
+        ],
+      }),
+    )
     expect(c.needsConfirmation).toBe(true)
     expect(c.reasons).toContain(FT_T.reasonMixedRates)
   })
@@ -88,11 +124,20 @@ describe('wystawienie: buildInvoice pilnuje klasyfikacji (UA)', () => {
       expect(ok.row.exchange_rate_source).toBe('nbu')
       expect(ok.row.vat_total).toBe(0)
     }
-    const i = input({ transaction_type: 'services_non_eu', items: [{ name: 'Olej', quantity: 1, unit_price: 100, vat_rate: 'np I', supply_kind: 'product' }] })
+    const i = input({
+      transaction_type: 'services_non_eu',
+      items: [{ name: 'Olej', quantity: 1, unit_price: 100, vat_rate: 'np I', supply_kind: 'product' }],
+    })
     const r = buildInvoice(i, true)
     expect('errors' in r && r.errors[0]).toContain(FT_T.needsConfirmation)
     const fp = classificationFingerprint({ ...i, items: [{ vat_rate: 'np I', kind: 'product' }] })
-    expect('row' in buildInvoice({ ...i, classification_fingerprint: fp, classification_confirmed_at: '2026-12-08T10:00:00Z' }, true)).toBe(true)
+    expect(
+      'row' in
+        buildInvoice(
+          { ...i, classification_fingerprint: fp, classification_confirmed_at: '2026-12-08T10:00:00Z' },
+          true,
+        ),
+    ).toBe(true)
   })
 })
 
@@ -104,8 +149,17 @@ describe('VIES', () => {
     expect(splitVatNumber('DE', '')).toBeNull()
   })
   it('odpowiedź VIES: aktywny z numerem konsultacji, nieaktywny, niedostępny', () => {
-    const v = parseViesResponse({ valid: true, name: 'MUSTER GMBH', address: 'STR 1\n10115 BERLIN', requestIdentifier: 'WAPIAAAAZ1' }, 'DE', '811569869')
-    expect(v).toMatchObject({ status: 'valid', name: 'MUSTER GMBH', address: 'STR 1, 10115 BERLIN', requestId: 'WAPIAAAAZ1' })
+    const v = parseViesResponse(
+      { valid: true, name: 'MUSTER GMBH', address: 'STR 1\n10115 BERLIN', requestIdentifier: 'WAPIAAAAZ1' },
+      'DE',
+      '811569869',
+    )
+    expect(v).toMatchObject({
+      status: 'valid',
+      name: 'MUSTER GMBH',
+      address: 'STR 1, 10115 BERLIN',
+      requestId: 'WAPIAAAAZ1',
+    })
     expect(parseViesResponse({ valid: false, name: '---' }, 'DE', '1').status).toBe('invalid')
     expect(parseViesResponse({ valid: false, userError: 'MS_UNAVAILABLE' }, 'DE', '1').status).toBe('unavailable')
   })

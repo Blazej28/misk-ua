@@ -1,16 +1,20 @@
 import { hasTaxIdLength } from '@/lib/country/ua/ids'
 import { generateText } from '@/lib/ai/private'
+import { assertAiBudget } from '@/lib/ai/budget'
 import { recordAiTokens } from '@/lib/billing/usage'
 import { z } from 'zod'
 import { cleanNip } from './validators'
-import { intOrNull, normalizeCosts, pctOrNull, round2, type CostTerm } from './contract-terms'
+import { intOrNull, normalizeCosts, pctOrNull, type CostTerm } from './contract-terms'
+import { round2 } from '@/lib/utils'
+import { AI_MODELS } from '@/lib/ai/models'
+import { isCut, limitPdfPages, type PagesRead } from '@/lib/pdf/limit-pages'
 
 /**
  * Odczyt umowy z kontrahentem przez AI (Vercel AI Gateway): strony, numer, wartość,
  * kaucje gwarancyjne (krótko- i długoterminowa), potrącenia za koszty budowy i termin płatności.
  */
 
-const MODELS = [process.env.CONTRACT_AI_MODEL, 'anthropic/claude-sonnet-5.5', process.env.DOCUMENT_AI_MODEL, 'anthropic/claude-haiku-5.5'].filter(
+const MODELS = [process.env.CONTRACT_AI_MODEL, AI_MODELS.smart, process.env.DOCUMENT_AI_MODEL, AI_MODELS.fast].filter(
   (m, i, a): m is string => !!m && a.indexOf(m) === i,
 )
 const MAX_BYTES = 20 * 1024 * 1024
@@ -60,7 +64,14 @@ export interface ContractReading {
   other_terms: string | null
 }
 
-export const prompt = (company: { name: string; nip: string | null }) => `Jesteś asystentem polskiego biura rachunkowego firmy budowlanej. Przeczytaj CAŁĄ załączoną umowę (także aneksy i załączniki) i wyciągnij warunki rozliczeń.
+export const prompt = (
+  company: { name: string; nip: string | null },
+  coverage: PagesRead | null = null,
+) => `Jesteś asystentem polskiego biura rachunkowego firmy budowlanej. ${
+  isCut(coverage)
+    ? `Załączony plik to tylko strony 1–${coverage.read} umowy, która ma ${coverage.pages} stron. Przeczytaj wszystkie załączone strony`
+    : 'Przeczytaj CAŁĄ załączoną umowę (także aneksy i załączniki)'
+} i wyciągnij warunki rozliczeń.
 Nasza firma: "${company.name}"${company.nip ? `, NIP ${company.nip}` : ''}. Kontrahent to druga strona umowy (zwykle zamawiający / generalny wykonawca).
 
 Odpowiedz WYŁĄCZNIE jednym obiektem JSON (bez komentarzy, bez \`\`\`):
@@ -79,11 +90,11 @@ Odpowiedz WYŁĄCZNIE jednym obiektem JSON (bez komentarzy, bez \`\`\`):
  "retention_long_months": po ilu miesiącach od odbioru końcowego zwracana jest (okres rękojmi/gwarancji w miesiącach, np. 5 lat = 60) albo null,
  "retention_long_text": cytat / streszczenie zapisu o tej kaucji (z numerem paragrafu),
  "deductions": lista potrąceń kosztowych z każdej faktury, np. media (woda, prąd), zaplecze budowy, ochrona, sprzątanie, ubezpieczenie budowy, wywóz odpadów, koordynacja:
-   [{ "label": krótka nazwa po polsku, "mode": "percent" | "amount", "value": liczba (procent albo kwota w грн od każdej faktury), "base": "net" | "gross" }],
+   [{ "label": krótka nazwa po ukraińsku, "mode": "percent" | "amount", "value": liczba (procent albo kwota w грн od każdej faktury), "base": "net" | "gross" }],
  "payment_days": termin płatności faktur w dniach albo null,
  "other_terms": inne warunki wpływające na płatności (kary umowne, zatrzymania, kaucja wnoszona gwarancją bankową itp.), krótko, albo null,
  "confidence": pewność odczytu od 0 do 1,
- "note": jedno krótkie zdanie po polsku podsumowujące warunki
+ "note": jedno krótkie zdanie po ukraińsku podsumowujące warunki
 }
 Zasady:
 - Jeśli umowa podaje jedną kaucję, np. "10% wartości faktury, z czego 70% zwrot po odbiorze końcowym, 30% po upływie rękojmi", rozdziel ją: retention_short_percent = 7, retention_long_percent = 3.
@@ -103,26 +114,23 @@ function parse(text: string) {
   }
 }
 
-async function limitPages(buf: Uint8Array): Promise<Uint8Array> {
-  const { PDFDocument } = await import('pdf-lib')
-  const src = await PDFDocument.load(buf, { ignoreEncryption: true })
-  if (src.getPageCount() <= MAX_PDF_PAGES) return buf
-  const out = await PDFDocument.create()
-  const pages = await out.copyPages(src, Array.from({ length: MAX_PDF_PAGES }, (_, i) => i))
-  pages.forEach(p => out.addPage(p))
-  return out.save()
-}
-
 const str = (s: string | null | undefined, max = 500) => {
   const v = (s ?? '').replace(/\s+/g, ' ').trim().slice(0, max)
   return v || null
 }
-const isoDate = (s: string | null | undefined) => (s && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s)) ? s : null)
+const isoDate = (s: string | null | undefined) =>
+  s && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s)) ? s : null
 
-/** Zamienia odpowiedź modelu na pola umowy (z walidacją zakresów). */
-export function toReading(ai: z.infer<typeof Ai>): ContractReading {
+/**
+ * Zamienia odpowiedź modelu na pola umowy (z walidacją zakresów). Umowa ucięta do pierwszych stron nigdy nie jest
+ * „odczytana”: warunki mógł zmienić aneks na dalszych stronach, więc zostaje do sprawdzenia z podanym zakresem.
+ */
+export function toReading(ai: z.infer<typeof Ai>, coverage: PagesRead | null = null): ContractReading {
   const nip = cleanNip(ai.counterparty_nip)
-  const value = typeof ai.contract_value === 'number' && ai.contract_value > 0 && ai.contract_value < 1e12 ? round2(ai.contract_value) : null
+  const value =
+    typeof ai.contract_value === 'number' && ai.contract_value > 0 && ai.contract_value < 1e12
+      ? round2(ai.contract_value)
+      : null
   const reading: ContractReading = {
     ai_status: 'to_verify',
     ai_note: '',
@@ -152,6 +160,10 @@ export function toReading(ai: z.infer<typeof Ai>): ContractReading {
     reading.ai_status = ai.confidence >= 0.8 ? 'ok' : 'to_verify'
     reading.ai_note = str(ai.note, 300) ?? 'Odczytano warunki umowy'
   }
+  if (isCut(coverage)) {
+    reading.ai_status = 'to_verify'
+    reading.ai_note = `Przeczytano strony 1–${coverage.read} z ${coverage.pages}. Resztę (np. aneksy) sprawdź ręcznie. ${reading.ai_note}`
+  }
   return reading
 }
 
@@ -163,16 +175,24 @@ export async function analyzeContract(opts: {
 }): Promise<Pick<ContractReading, 'ai_status' | 'ai_note'> & Partial<ContractReading>> {
   const { bytes, mime } = opts.file
   const isPdf = mime === 'application/pdf'
-  if (!isPdf && !IMAGE_TYPES.includes(mime)) return { ai_status: 'failed', ai_note: 'Automatycznie czytamy umowy w PDF albo jako zdjęcie (JPG, PNG)' }
-  if (bytes.length > MAX_BYTES) return { ai_status: 'failed', ai_note: 'Plik jest za duży do automatycznego odczytu (limit 20 MB)' }
+  if (!isPdf && !IMAGE_TYPES.includes(mime))
+    return { ai_status: 'failed', ai_note: 'Automatycznie czytamy umowy w PDF albo jako zdjęcie (JPG, PNG)' }
+  if (bytes.length > MAX_BYTES)
+    return { ai_status: 'failed', ai_note: 'Plik jest za duży do automatycznego odczytu (limit 20 MB)' }
   let data: Uint8Array
+  let coverage: PagesRead | null = null
   try {
-    data = isPdf ? await limitPages(bytes) : bytes
+    if (isPdf) {
+      const cut = await limitPdfPages(bytes, MAX_PDF_PAGES)
+      data = cut.bytes
+      coverage = cut
+    } else data = bytes
   } catch {
     return { ai_status: 'failed', ai_note: 'Nie udało się otworzyć pliku PDF' }
   }
   for (const model of MODELS) {
     try {
+      await assertAiBudget(opts.companyId)
       const { text, usage } = await generateText({
         model,
         abortSignal: AbortSignal.timeout(50_000),
@@ -181,15 +201,17 @@ export async function analyzeContract(opts: {
           {
             role: 'user',
             content: [
-              isPdf ? { type: 'file', data, mediaType: 'application/pdf' } : { type: 'image', image: data, mediaType: mime },
-              { type: 'text', text: prompt(opts.company) },
+              isPdf
+                ? { type: 'file', data, mediaType: 'application/pdf' }
+                : { type: 'image', image: data, mediaType: mime },
+              { type: 'text', text: prompt(opts.company, coverage) },
             ],
           },
         ],
       })
       await recordAiTokens({ companyId: opts.companyId, source: 'contracts', model: String(model), usage })
       const ai = parse(text)
-      if (ai) return toReading(ai)
+      if (ai) return toReading(ai, coverage)
     } catch (e) {
       console.error('[contract-ai]', model, e instanceof Error ? e.message : e)
     }

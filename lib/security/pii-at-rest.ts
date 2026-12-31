@@ -20,12 +20,45 @@ const LEGACY = ['SESSION_SECRET', 'SUPABASE_SERVICE_ROLE_KEY'] as const
 
 /** Tabele i kolumny z numerami identyfikacyjnymi osób. */
 export const PII_COLUMNS: Record<string, readonly string[]> = {
-  // AML: РНОКПП і номер документа з картки клієнта бюро
+  // AML: PESEL i numer dokumentu tożsamości z karty klienta biura
   aml_persons: ['id_number', 'id_document'],
-  attendance_workers: ['pesel'],
-  employees: ['pesel'],
+  // id_doc_number: seria i numer dowodu albo paszportu (audyt T1-02)
+  attendance_workers: ['pesel', 'id_doc_number'],
+  employees: ['pesel', 'id_doc_number'],
+  // Kancelaria notarialna: strony aktów i osoby, które je reprezentują
+  notary_clients: ['pesel', 'id_document', 'rep_pesel', 'rep_document'],
   personal_accounts: ['pesel'],
   zus_client_settings: ['owner_pesel'],
+}
+
+/**
+ * Kolumny JSON z numerami osób w środku (np. wniosek „Załóż firmę”: PESEL właściciela, zarządu i wspólników).
+ * Przy zapisie szyfrowane są wartości pod tymi kluczami na każdym poziomie JSON-a. Odczyt jak wyżej (`pp1.`).
+ */
+export const PII_JSON_KEYS: Record<string, { column: string; keys: readonly string[] }> = {
+  company_formations: { column: 'data', keys: ['pesel', 'idNumber'] },
+  notary_clients: { column: 'owners', keys: ['pesel'] },
+}
+
+/** Szyfruje wartości tekstowe pod kluczami PII w dowolnie zagnieżdżonym JSON-ie. */
+export function sealPiiJson(
+  v: unknown,
+  keys: readonly string[],
+  seal: (s: string) => string = s => sealPii(s) as string,
+): unknown {
+  if (Array.isArray(v)) return v.map(x => sealPiiJson(x, keys, seal))
+  if (v && typeof v === 'object') {
+    const out: Record<string, unknown> = {}
+    for (const [k, x] of Object.entries(v as Record<string, unknown>))
+      out[k] = keys.includes(k) && typeof x === 'string' ? seal(x) : sealPiiJson(x, keys, seal)
+    return out
+  }
+  return v
+}
+
+/** Nazwy pól w treści zapisu, które oznaczają dane do zaszyfrowania w tej tabeli. */
+function piiBodyFields(table: string): string[] {
+  return [...(PII_COLUMNS[table] ?? []), ...(PII_JSON_KEYS[table] ? [PII_JSON_KEYS[table].column] : [])]
 }
 
 function macKey(enc: Buffer): Buffer {
@@ -70,12 +103,14 @@ export function piiIsCurrent(value: string): boolean {
 
 /** Zapis: szyfruje kolumny PII w obiekcie albo tablicy obiektów. */
 export function sealPiiRows(table: string, body: unknown): unknown {
-  const cols = PII_COLUMNS[table]
-  if (!cols) return body
+  const cols = PII_COLUMNS[table] ?? []
+  const json = PII_JSON_KEYS[table]
+  if (!cols.length && !json) return body
   const one = (row: unknown) => {
     if (!row || typeof row !== 'object' || Array.isArray(row)) return row
     const out = { ...(row as Record<string, unknown>) }
     for (const c of cols) if (c in out) out[c] = sealPii(out[c])
+    if (json && json.column in out) out[json.column] = sealPiiJson(out[json.column], json.keys)
     return out
   }
   return Array.isArray(body) ? body.map(one) : one(body)
@@ -129,7 +164,11 @@ export function sealPiiFilters(url: URL, table: string): URL {
             .map(x => {
               const q = x.startsWith('"') && x.endsWith('"')
               const plain = q ? x.slice(1, -1) : x
-              return plain ? sealedVariants(plain).map(v => `"${v}"`).join(',') : x
+              return plain
+                ? sealedVariants(plain)
+                    .map(v => `"${v}"`)
+                    .join(',')
+                : x
             })
             .join(',')})`,
         )
@@ -148,7 +187,11 @@ function restTable(url: URL): string | null {
  * fetch dla klienta bazy: szyfruje PII w zapisach i filtrach, odszyfrowuje w odpowiedziach.
  * `next` – fetch, który faktycznie wysyła żądanie (np. z nagłówkami historii działań).
  */
-export async function piiFetch(input: RequestInfo | URL, init: RequestInit | undefined, next: typeof fetch = fetch): Promise<Response> {
+export async function piiFetch(
+  input: RequestInfo | URL,
+  init: RequestInit | undefined,
+  next: typeof fetch = fetch,
+): Promise<Response> {
   let urlStr = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url
   let url: URL
   try {
@@ -160,11 +203,13 @@ export async function piiFetch(input: RequestInfo | URL, init: RequestInit | und
 
   const table = restTable(url)
   let reqInit = init
-  if (table && PII_COLUMNS[table]) {
-    url = sealPiiFilters(url, table)
-    urlStr = url.toString()
+  if (table && (PII_COLUMNS[table] || PII_JSON_KEYS[table])) {
+    if (PII_COLUMNS[table]) {
+      url = sealPiiFilters(url, table)
+      urlStr = url.toString()
+    }
     const body = init?.body
-    if (typeof body === 'string' && body && /"(pesel|owner_pesel)"/.test(body)) {
+    if (typeof body === 'string' && body && piiBodyFields(table).some(c => body.includes(`"${c}"`))) {
       try {
         reqInit = { ...init, body: JSON.stringify(sealPiiRows(table, JSON.parse(body))) }
       } catch {
@@ -178,7 +223,12 @@ export async function piiFetch(input: RequestInfo | URL, init: RequestInit | und
   const type = res.headers.get('content-type') ?? ''
   if (!type.includes('json') || [101, 204, 205, 304].includes(res.status)) return res
   const text = await res.text()
-  if (!text.includes(PII_PREFIX)) return new Response(text === '' ? null : text, { status: res.status, statusText: res.statusText, headers: res.headers })
+  if (!text.includes(PII_PREFIX))
+    return new Response(text === '' ? null : text, {
+      status: res.status,
+      statusText: res.statusText,
+      headers: res.headers,
+    })
   let outText = text
   try {
     outText = JSON.stringify(openPiiDeep(JSON.parse(text)))

@@ -1,11 +1,12 @@
 'use client'
 
 import { Suspense, use, useEffect, useState } from 'react'
+import { recordCompany, useFollowCompany } from '@/lib/use-follow-company'
 import { useSearchParams } from 'next/navigation'
 import { Loader2, Printer } from 'lucide-react'
 import { useApp } from '@/lib/context'
 import { Button } from '@/components/ui/button'
-import { api } from '@/components/invoicing/api'
+import { api } from '@/lib/http/client'
 import { T } from '@/lib/przechowalnia/texts'
 import { fmtDate, fmtDateTime } from '@/lib/przechowalnia/country'
 import type { Condition, Season } from '@/lib/przechowalnia/core'
@@ -32,7 +33,14 @@ interface PrintCard {
   customer: { name: string; phone: string | null; email: string | null } | null
   vehicle: { plate: string; make: string | null; model: string | null } | null
   location: { code: string } | null
-  stays: { received_at: string; received_by_name: string | null; released_at: string | null; released_by_name: string | null; tread_out: number[] | null; condition_out: string | null }[]
+  stays: {
+    received_at: string
+    received_by_name: string | null
+    released_at: string | null
+    released_by_name: string | null
+    tread_out: number[] | null
+    condition_out: string | null
+  }[]
   bookingPath: string | null
 }
 
@@ -48,26 +56,36 @@ function useQr(url: string | null, size: number) {
   return src
 }
 
-const treadStr = (t: number[] | null | undefined) => (t?.length ? `${t.map(n => String(n).replace('.', ',')).join(' / ')} mm` : '—')
+const treadStr = (t: number[] | null | undefined) =>
+  t?.length ? `${t.map(n => String(n).replace('.', ',')).join(' / ')} mm` : '—'
 
 /** Wydruki kompletu: etykieta z kodem QR (na worek / opony), potwierdzenie przyjęcia i wydania dla klienta. */
 function PrintView({ id }: { id: string }) {
   const sp = useSearchParams()
   const typ = sp.get('typ') ?? 'etykieta'
   const { activeCompany } = useApp()
+  const [failed, setFailed] = useState<string | null>(null)
   const [card, setCard] = useState<PrintCard | null>(null)
   const [origin, setOrigin] = useState<string | null>(null)
+  // Zmiana firmy w nagłówku zamyka kartę poprzedniej firmy
+  const { mismatch } = useFollowCompany(recordCompany(card?.set), '/przechowalnia/komplety')
   useEffect(() => {
     setOrigin(window.location.origin)
-    api<PrintCard>(`/api/przechowalnia/sets/${id}`).then(setCard).catch(() => {})
+    api<PrintCard>(`/api/przechowalnia/sets/${id}`)
+      .then(setCard)
+      .catch(e => setFailed((e as Error).message))
   }, [id])
   const labelQr = useQr(origin ? `${origin}/przechowalnia/komplety/${id}` : null, 220)
   const clientQr = useQr(origin && card?.bookingPath ? `${origin}${card.bookingPath}` : null, 140)
 
+  if (mismatch) return <p className="p-6 text-sm text-muted-foreground">Przełączam firmę…</p>
+  if (failed) return <p className="p-10 text-center text-sm text-muted-foreground">{failed}</p>
   if (!card) return <Loader2 className="mx-auto mt-10 h-6 w-6 animate-spin text-muted-foreground" />
   const s = card.set
   const stay = card.stays[0]
-  const tires = [`${s.quantity} ${T.print.pieces}`, T.season[s.season], s.brand, s.model, s.size].filter(Boolean).join(' · ')
+  const tires = [`${s.quantity} ${T.print.pieces}`, T.season[s.season], s.brand, s.model, s.size]
+    .filter(Boolean)
+    .join(' · ')
 
   return (
     <div className="mx-auto max-w-3xl p-6 print:p-0">
@@ -90,7 +108,12 @@ function PrintView({ id }: { id: string }) {
           <p className="text-lg font-semibold">{card.customer?.name}</p>
           <p className="font-mono text-xl">{card.vehicle?.plate}</p>
           <p className="text-sm">{tires}</p>
-          {s.rims !== 'none' && <p className="text-sm">{T.rims[s.rims]}{s.tpms ? ` · ${T.card.tpmsYes}` : ''}</p>}
+          {s.rims !== 'none' && (
+            <p className="text-sm">
+              {T.rims[s.rims]}
+              {s.tpms ? ` · ${T.card.tpmsYes}` : ''}
+            </p>
+          )}
           <p className="font-mono text-2xl font-bold">{card.location?.code}</p>
         </div>
       ) : (
@@ -102,7 +125,9 @@ function PrintView({ id }: { id: string }) {
             </div>
             <p className="font-mono text-xl font-bold">{s.number}</p>
           </div>
-          <h1 className="text-center text-lg font-bold">{typ === 'wydanie' ? T.print.releaseTitle : T.print.receiptTitle}</h1>
+          <h1 className="text-center text-lg font-bold">
+            {typ === 'wydanie' ? T.print.releaseTitle : T.print.receiptTitle}
+          </h1>
           <table className="w-full border-collapse [&_td]:border [&_td]:border-black [&_td]:p-1.5">
             <tbody>
               <tr>
@@ -111,7 +136,11 @@ function PrintView({ id }: { id: string }) {
               </tr>
               <tr>
                 <td className="font-medium">{T.sets.vehicle}</td>
-                <td>{card.vehicle ? `${card.vehicle.plate} ${[card.vehicle.make, card.vehicle.model].filter(Boolean).join(' ')}` : '—'}</td>
+                <td>
+                  {card.vehicle
+                    ? `${card.vehicle.plate} ${[card.vehicle.make, card.vehicle.model].filter(Boolean).join(' ')}`
+                    : '—'}
+                </td>
               </tr>
               <tr>
                 <td className="font-medium">{T.print.set}</td>
@@ -146,14 +175,18 @@ function PrintView({ id }: { id: string }) {
               <tr>
                 <td className="font-medium">{typ === 'wydanie' ? T.card.releasedBy : T.card.storedBy}</td>
                 <td>
-                  {typ === 'wydanie' ? `${fmtDateTime(stay?.released_at)} ${stay?.released_by_name ?? ''}` : `${fmtDateTime(stay?.received_at)} ${stay?.received_by_name ?? ''}`}
+                  {typ === 'wydanie'
+                    ? `${fmtDateTime(stay?.released_at)} ${stay?.released_by_name ?? ''}`
+                    : `${fmtDateTime(stay?.received_at)} ${stay?.received_by_name ?? ''}`}
                 </td>
               </tr>
             </tbody>
           </table>
           <p className="text-xs">{typ === 'wydanie' ? T.print.clauseOut : T.print.clause}</p>
           <div className="flex items-end justify-between pt-10">
-            <div className="w-56 border-t border-black pt-1 text-center text-xs">{typ === 'wydanie' ? T.print.signCompanyOut : T.print.signCompany}</div>
+            <div className="w-56 border-t border-black pt-1 text-center text-xs">
+              {typ === 'wydanie' ? T.print.signCompanyOut : T.print.signCompany}
+            </div>
             {/* eslint-disable-next-line @next/next/no-img-element */}
             {clientQr && typ !== 'wydanie' && <img src={clientQr} alt="QR" width={100} height={100} />}
             <div className="w-56 border-t border-black pt-1 text-center text-xs">{T.print.signCustomer}</div>

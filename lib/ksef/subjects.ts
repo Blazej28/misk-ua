@@ -21,7 +21,8 @@ export const KSEF_SUBJECT_LABEL: Record<KsefSubject, string> = {
   SubjectAuthorized: 'Podmiot upoważniony',
 }
 
-export const isOtherRole = (s: string | null | undefined): s is KsefOtherRole => s === 'Subject3' || s === 'SubjectAuthorized'
+export const isOtherRole = (s: string | null | undefined): s is KsefOtherRole =>
+  s === 'Subject3' || s === 'SubjectAuthorized'
 
 /** Ustawienie z kreatora: NULL albo pusta lista = wszystkie typy. Nieznane wartości są pomijane. */
 export function normalizeSubjects(v: unknown): KsefSubject[] | null {

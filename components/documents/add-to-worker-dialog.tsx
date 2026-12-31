@@ -6,7 +6,14 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Label } from '@/components/ui/label'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { SearchableSelect } from '@/components/ui/searchable-select'
 import { KIND_LABELS } from '@/lib/hr/documents/kinds'
@@ -26,7 +33,7 @@ export interface ToWorkerSource {
   name: string
   /** Kilka dokumentów naraz (np. załączniki z jednego maila) – ta sama osoba dla wszystkich */
   ids?: string[]
-  /** Osoba proponowana przez MiSKĘ (imię i nazwisko w nazwie pliku) */
+  /** Osoba proponowana przez MiSKę (imię i nazwisko w nazwie pliku) */
   suggestWorkerId?: string
 }
 
@@ -88,7 +95,12 @@ export function AddToWorkerDialog({
     setSaving(true)
     try {
       const ids = source.ids?.length ? source.ids : [source.id]
-      let j: { worker?: { first_name: string; last_name: string }; file?: { id?: string }; duplicate?: boolean; error?: string } = {}
+      let j: {
+        worker?: { first_name: string; last_name: string }
+        file?: { id?: string }
+        duplicate?: boolean
+        error?: string
+      } = {}
       for (const docId of ids) {
         const res = await fetch(`/api/documents/${docId}/to-worker`, {
           method: 'POST',
@@ -138,6 +150,7 @@ export function AddToWorkerDialog({
             <div className="space-y-1.5">
               <Label>{TW.worker}</Label>
               <SearchableSelect
+                aria-label={TW.worker}
                 options={options}
                 value={workerId}
                 onChange={v => setWorkerId(v)}
@@ -148,7 +161,7 @@ export function AddToWorkerDialog({
             <div className="space-y-1.5">
               <Label>{TW.kind}</Label>
               <Select value={kind} onValueChange={setKind}>
-                <SelectTrigger>
+                <SelectTrigger aria-label={TW.kind}>
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>

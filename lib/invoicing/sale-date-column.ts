@@ -1,7 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 
 /**
- * Czy baza ma już kolumnę ksef_imported_invoices.sale_date (migracja scripts/169).
+ * Czy baza ma już kolumnę ksef_imported_invoices.sale_date (migracja 169).
  * Do czasu jej uruchomienia faktury z KSeF liczymy wg daty wystawienia, zamiast zgubić je z zestawień.
  */
 let known: boolean | null = null

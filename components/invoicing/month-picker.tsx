@@ -1,5 +1,6 @@
 'use client'
 
+import { APP_LOCALE } from '@/lib/country'
 import { Check, ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -10,11 +11,12 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
+import { todayInCountry } from '@/lib/today'
 
 /** 'RRRR-MM' albo 'all' */
 export type MonthValue = string
 
-export const currentMonth = (): MonthValue => new Date().toISOString().slice(0, 7)
+export const currentMonth = (): MonthValue => todayInCountry().slice(0, 7)
 
 /** Zakres dat (od–do) dla miesiąca; dla 'all' puste. */
 export function monthRange(m: MonthValue): { from: string; to: string } | null {
@@ -33,7 +35,7 @@ function shift(m: MonthValue, d: number): MonthValue {
 const label = (m: MonthValue) => {
   if (m === 'all') return 'Wszystkie miesiące'
   const [y, mm] = m.split('-').map(Number)
-  const name = new Date(Date.UTC(y, mm - 1, 1)).toLocaleDateString('pl-PL', { month: 'long', timeZone: 'UTC' })
+  const name = new Date(Date.UTC(y, mm - 1, 1)).toLocaleDateString(APP_LOCALE, { month: 'long', timeZone: 'UTC' })
   return `${name} ${y}`
 }
 
@@ -51,10 +53,20 @@ function recentMonths(n = 24): MonthValue[] {
 export function MonthPicker({ value, onChange }: { value: MonthValue; onChange: (v: MonthValue) => void }) {
   const all = value === 'all'
   const now = currentMonth()
-  const arrow = 'flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-card hover:text-foreground disabled:pointer-events-none disabled:opacity-40'
+  const arrow =
+    'flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-card hover:text-foreground disabled:pointer-events-none disabled:opacity-40'
   return (
-    <div role="group" aria-label="Okres" className="flex items-center rounded-lg border border-border/70 bg-muted/60 p-0.5">
-      <button type="button" className={arrow} onClick={() => onChange(all ? now : shift(value, -1))} aria-label="Poprzedni miesiąc">
+    <div
+      role="group"
+      aria-label="Okres"
+      className="flex items-center rounded-lg border border-border/70 bg-muted/60 p-0.5"
+    >
+      <button
+        type="button"
+        className={arrow}
+        onClick={() => onChange(all ? now : shift(value, -1))}
+        aria-label="Poprzedni miesiąc"
+      >
         <ChevronLeft className="h-4 w-4" />
       </button>
       <DropdownMenu>

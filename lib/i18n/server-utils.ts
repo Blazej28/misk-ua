@@ -1,6 +1,11 @@
 import type { TargetLanguage } from './core'
 
-const LANG_NAME: Record<TargetLanguage, string> = { en: 'English', de: 'German (Deutsch)', ru: 'Russian (русский)', uk: 'Ukrainian (українська)' }
+const LANG_NAME: Record<TargetLanguage, string> = {
+  en: 'English',
+  de: 'German (Deutsch)',
+  ru: 'Russian (русский)',
+  uk: 'Ukrainian (українська)',
+}
 
 const RULES = (lang: TargetLanguage) => [
   `You translate the user interface of MiSKA, a Polish web app for accounting offices and their business clients (invoices, KSeF e-invoicing, taxes, HR and payroll), from Polish to ${LANG_NAME[lang]}.`,
@@ -58,7 +63,9 @@ export function parseGroupTranslations(raw: string, sizes: number[]): (string[] 
   const arr = jsonArray(raw)
   if (!arr || arr.length !== sizes.length) return null
   return arr.map((v, i) =>
-    Array.isArray(v) && v.length === sizes[i] && v.every(x => typeof x === 'string' && x.trim()) ? (v as string[]).map(x => x.trim()) : null,
+    Array.isArray(v) && v.length === sizes[i] && v.every(x => typeof x === 'string' && x.trim())
+      ? (v as string[]).map(x => x.trim())
+      : null,
   )
 }
 
@@ -67,7 +74,13 @@ const KEEP = /KSeF|Super Księgowa|Księgowa|MiSKA|Fachowcy|PKWiU|KPiR/g
 export function looksUntranslated(source: string, text: string, lang: TargetLanguage): boolean {
   const t = text.replace(KEEP, '')
   if (/[ąćęłńśźżĄĆĘŁŃŚŹŻ]/.test(t)) return true
-  if ((lang === 'ru' || lang === 'uk') && /\p{L}{4,}/u.test(source.replace(KEEP, '')) && !/[а-яёіїєґ]/i.test(t) && /[a-ząćęłńóśźż]{4,}/i.test(t)) return true
+  if (
+    (lang === 'ru' || lang === 'uk') &&
+    /\p{L}{4,}/u.test(source.replace(KEEP, '')) &&
+    !/[а-яёіїєґ]/i.test(t) &&
+    /[a-ząćęłńóśźż]{4,}/i.test(t)
+  )
+    return true
   // Ukraiński nie może wyjść po rosyjsku (litery ы, э, ъ, ё są tylko w rosyjskim)
   if (lang === 'uk' && /[ыэъё]/i.test(t)) return true
   // Dłuższe zdanie zostawione bez zmian

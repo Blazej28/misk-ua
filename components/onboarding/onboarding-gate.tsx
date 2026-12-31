@@ -5,6 +5,7 @@ import Image from 'next/image'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { LogOut, Sparkles, X } from 'lucide-react'
+import { useFeature } from '@/lib/feature-flags/client'
 import { useApp } from '@/lib/context'
 import { useAuth } from '@/lib/auth'
 import { Button } from '@/components/ui/button'
@@ -29,7 +30,7 @@ export function refreshOnboardingStatus(companyId: string) {
 
 /** Stan onboardingu firmy dla zalogowanej osoby. null = jeszcze nie wiadomo (wtedy nic nie blokujemy). */
 export function useOnboardingStatus(companyId: string | null | undefined): Status | null {
-  const [status, setStatus] = useState<Status | null>(() => (companyId ? cache.get(companyId) ?? null : null))
+  const [status, setStatus] = useState<Status | null>(() => (companyId ? (cache.get(companyId) ?? null) : null))
   const [version, setVersion] = useState(0)
   useEffect(() => {
     const on = (e: Event) => {
@@ -97,7 +98,8 @@ export function OnboardingGate({ children, disabled = false }: { children: React
             <CardContent className="space-y-2 p-6">
               <p className="font-semibold">Фірма завершує налаштування</p>
               <p className="text-sm text-muted-foreground">
-                Власник фірми {activeCompany.name} зараз заповнює опис діяльності. Панель стане доступною, коли він завершить.
+                Власник фірми {activeCompany.name} зараз заповнює опис діяльності. Панель стане доступною, коли він
+                завершить.
               </p>
             </CardContent>
           </Card>
@@ -108,12 +110,15 @@ export function OnboardingGate({ children, disabled = false }: { children: React
 }
 
 /** Podpowiedź na pulpicie dla firm sprzed onboardingu: dobrowolne „Poznajmy Twoją firmę”. */
-export function OnboardingSuggestion() {
+export function OnboardingSuggestion({ place = 'layout' }: { place?: 'layout' | 'today' }) {
   const pathname = usePathname()
+  // Nowy układ: podpowiedź pod sprawami do decyzji (wstawia ją ekran „Dziś”), żeby ich nie spychała w dół
+  const below = useFeature('workspace_v2').on
   const { activeCompany } = useApp()
   const onDashboard = pathname === '/client' || pathname === '/'
   const status = useOnboardingStatus(onDashboard ? activeCompany?.id : null)
   const [hidden, setHidden] = useState(false)
+  if (below !== (place === 'today')) return null
   if (!onDashboard || !activeCompany || !status?.suggest || hidden) return null
   const dismiss = () => {
     setHidden(true)
@@ -131,12 +136,19 @@ export function OnboardingSuggestion() {
         <Sparkles className="mt-0.5 h-5 w-5 shrink-0 text-primary" />
         <div className="min-w-0 flex-1 space-y-2">
           <p className="text-sm font-medium">Налаштуйте панель під свою фірму</p>
-          <p className="text-sm text-muted-foreground">Розкажіть MiSKA, чим займається фірма. Вона запропонує модулі та ярлики під вашу діяльність.</p>
+          <p className="text-sm text-muted-foreground">
+            Розкажіть MiSKA, чим займається фірма. Вона запропонує модулі та ярлики під вашу діяльність.
+          </p>
           <Button asChild size="sm">
             <Link href="/onboarding">Познайомимося з вашою фірмою</Link>
           </Button>
         </div>
-        <button type="button" onClick={dismiss} aria-label="Більше не показувати" className="rounded p-1 text-muted-foreground hover:bg-muted">
+        <button
+          type="button"
+          onClick={dismiss}
+          aria-label="Більше не показувати"
+          className="rounded p-1 text-muted-foreground hover:bg-muted"
+        >
           <X className="h-4 w-4" />
         </button>
       </CardContent>

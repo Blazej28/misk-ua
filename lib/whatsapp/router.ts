@@ -37,8 +37,12 @@ export interface WaContext {
   companies: { id: string; name: string; role?: string; permissions?: Permission[] }[]
   /** Wiadomość głosowa: id nagrań (voice_messages), tekst to ich transkrypcja; confirmed = osoba potwierdziła TAK */
   voice?: { ids: string[]; confirmed: boolean }
-  /** Skąd polecenie: WhatsApp (domyślnie) albo czat MiSKI w aplikacji (wtedy bez telefonu i bez odpowiedzi TAK/NIE) */
+  /** Skąd polecenie: WhatsApp (domyślnie) albo czat MiSKi w aplikacji (wtedy bez telefonu i bez odpowiedzi TAK/NIE) */
   channel?: 'whatsapp' | 'app'
+  /** Dokument od nadawcy spoza firmy (np. mail na adres firmy): zostaje w tej firmie, bez przenoszenia do innych firm osoby */
+  stayInCompany?: boolean
+  /** Firmy, w których ta osoba nie może teraz nic zmienić (zawieszone biuro), i odpowiedź dla niej (audyt SEC-24) */
+  writeBlocked?: { companyIds: string[]; text: string }
 }
 
 export interface WaResult {
@@ -57,6 +61,11 @@ export interface WhatsAppAction {
   key: string
   /** Wyższy priorytet sprawdzany wcześniej (domyślnie 0) */
   priority?: number
+  /**
+   * Co przy zawieszonym biurze: brak = akcja zmienia dane firmy z ctx.company, więc router ją zatrzymuje;
+   * 'read' = nic nie zmienia; 'self' = akcja sama sprawdza firmę, której dotyczy zapis.
+   */
+  whenSuspended?: 'read' | 'self'
   match: (ctx: WaContext) => boolean | Promise<boolean>
   handle: (ctx: WaContext) => Promise<WaResult | null>
 }
@@ -75,13 +84,7 @@ export function registeredActions(): readonly WhatsAppAction[] {
 }
 
 export function normalizeText(s: string): string {
-  return s
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
-    .replace(/ł/g, 'l')
-    .replace(/\s+/g, ' ')
-    .trim()
+  return s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/ł/g, 'l').replace(/\s+/g, ' ').trim()
 }
 
 /** Pierwsza akcja, która pasuje i zwróci wynik. Błąd akcji nie psuje odpowiedzi – idziemy dalej. */
@@ -89,6 +92,9 @@ export async function routeWhatsApp(ctx: WaContext): Promise<WaResult | null> {
   for (const a of actions) {
     try {
       if (!(await a.match(ctx))) continue
+      const blocked = ctx.writeBlocked
+      if (blocked && !a.whenSuspended && ctx.company && blocked.companyIds.includes(ctx.company.id))
+        return { intent: a.key, reply: blocked.text }
       const r = await a.handle(ctx)
       if (r) return r
     } catch (e) {

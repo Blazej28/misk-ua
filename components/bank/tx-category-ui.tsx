@@ -103,7 +103,11 @@ export function CategoryIcon({ category, className = '' }: { category: TxCategor
   const c = CATEGORY_UI[category]
   const Icon = c.icon
   return (
-    <span className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full ${c.cls} ${className}`} title={c.label} aria-label={c.label}>
+    <span
+      className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full ${c.cls} ${className}`}
+      title={c.label}
+      aria-label={c.label}
+    >
       <Icon className="h-4 w-4" />
     </span>
   )

@@ -66,7 +66,13 @@ describe('odczyt zdjęcia faktury zakupowej', () => {
 
   it('pozycje nie sumują się do kwoty z dokumentu → jedna pozycja na całą kwotę', () => {
     const r = toPurchaseReading(
-      ai({ prices: 'gross', items: [{ name: 'Klej', quantity: 2, value: 30, vat_rate: 20 }], gross_total: 100, vat_total: 16.67, summary: 'Materiały budowlane' }),
+      ai({
+        prices: 'gross',
+        items: [{ name: 'Klej', quantity: 2, value: 30, vat_rate: 20 }],
+        gross_total: 100,
+        vat_total: 16.67,
+        summary: 'Materiały budowlane',
+      }),
     )
     expect(r.lines).toHaveLength(1)
     expect(r.lines[0].gross).toBe(100)
@@ -125,7 +131,10 @@ describe('XML ze zdjęcia czyta reszta aplikacji', () => {
   })
 
   it('przelew bez zapłaty: brak oznaczenia zapłaty, termin w XML', () => {
-    const x = buildPurchaseXml({ ...reading, paid: false, paymentMethod: 'transfer', dueDate: '2026-12-04' }, { name: 'F', nip: null })
+    const x = buildPurchaseXml(
+      { ...reading, paid: false, paymentMethod: 'transfer', dueDate: '2026-12-04' },
+      { name: 'F', nip: null },
+    )
     expect(spotPaymentFromXml(x, null)).toBeNull()
     expect(parseFaXml(x).payment?.dueDates).toEqual(['2026-12-04'])
   })
@@ -137,7 +146,9 @@ describe('XML ze zdjęcia czyta reszta aplikacji', () => {
   })
 
   it('poprawka pozycji przelicza kwoty', () => {
-    const r = readingFromEdit(reading, [{ name: 'Płyta GK', unit: 'szt.', quantity: 10, rate: '20', value: 300, prices: 'gross' }])
+    const r = readingFromEdit(reading, [
+      { name: 'Płyta GK', unit: 'szt.', quantity: 10, rate: '20', value: 300, prices: 'gross' },
+    ])
     expect(r.gross).toBe(300)
     expect(r.net).toBe(250)
   })

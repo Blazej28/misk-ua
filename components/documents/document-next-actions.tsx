@@ -4,14 +4,39 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import {
   BadgeCheck,
-  Briefcase, Calculator, Check, ClipboardCheck, ExternalLink, FileText, Trash2, X, FolderOpen, Forward, Loader2, Receipt, Send, ShieldCheck, ShoppingCart, Sparkles, Stamp, UserPlus, Landmark,
+  Briefcase,
+  Calculator,
+  Check,
+  ClipboardCheck,
+  ExternalLink,
+  FileText,
+  Trash2,
+  X,
+  FolderOpen,
+  Forward,
+  Loader2,
+  Receipt,
+  Send,
+  ShieldCheck,
+  ShoppingCart,
+  Sparkles,
+  Stamp,
+  UserPlus,
+  Landmark,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Textarea } from '@/components/ui/textarea'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
 import { SearchableSelect } from '@/components/ui/searchable-select'
 import { ProjectSelect, type ProjectChoice } from '@/components/invoicing/project-select'
 import { AddToWorkerDialog, type ToWorkerSource } from '@/components/documents/add-to-worker-dialog'
@@ -37,7 +62,14 @@ export interface NextActionsInfo {
   documentType: string
   kind: DocKind
   confident: boolean
-  done: { purchase: string | null; sales: string | null; policy: Target | null; project: Target | null; license?: string | null }
+  done: {
+    purchase: string | null
+    sales: string | null
+    policy: Target | null
+    project: Target | null
+    /** Nazwa licencji, gdy dokument jest już w Moje dokumenty → Licencje */
+    license?: string | null
+  }
   suggest: { policy?: Target; worker?: Target; project?: Target }
   /** Tak ta firma robiła z podobnymi dokumentami (2 zgodne decyzje) */
   learned?: DocAction | null
@@ -146,7 +178,11 @@ export function DocumentNextActions({
     setConfirmDel(null)
     setHover(null)
     let cancelled = false
-    postJson<{ documents: NextActionsInfo[]; can: Can }>('/api/documents/next-actions', { companyId, ids: key.split(','), texts: mail?.texts ?? [] })
+    postJson<{ documents: NextActionsInfo[]; can: Can }>('/api/documents/next-actions', {
+      companyId,
+      ids: key.split(','),
+      texts: mail?.texts ?? [],
+    })
       .then(r => {
         if (cancelled) return
         setDocs(r.documents)
@@ -181,7 +217,10 @@ export function DocumentNextActions({
       many: base.length > 1,
     })
     // MiSKa pamięta, co ta firma robi z takimi dokumentami – ta akcja na pierwszym miejscu
-    return applyLearned(rankActions(base, avail), base.map(d => d.learned ?? null))
+    return applyLearned(
+      rankActions(base, avail),
+      base.map(d => d.learned ?? null),
+    )
   }, [docs, can, mail, chosen, list])
 
   // polecenie z czatu MiSKi: od razu właściwa akcja
@@ -194,7 +233,12 @@ export function DocumentNextActions({
   const mark = (a: DocAction, note: string, ids?: string[]) => {
     setDone(d => ({ ...d, [a]: note }))
     // MiSKa zapamiętuje wybór (w tle, błąd niczego nie blokuje)
-    if (ids?.length) void fetch('/api/documents/next-actions/learn', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ companyId, ids, action: a, texts: mail?.texts ?? [] }) }).catch(() => {})
+    if (ids?.length)
+      void fetch('/api/documents/next-actions/learn', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ companyId, ids, action: a, texts: mail?.texts ?? [] }),
+      }).catch(() => {})
     if (!ids?.length) return
     const label = note ? `${NA.doneAction[a]}: ${note}` : NA.doneAction[a]
     setDocDone(m => {
@@ -211,7 +255,10 @@ export function DocumentNextActions({
       })
     }
   }
-  const eligible = (a: DocAction) => chosen.filter(d => (a === 'sign' ? isPdf(d) : a === 'invoice' || a === 'protocol' || a === 'purchase' ? isReadable(d) : true))
+  const eligible = (a: DocAction) =>
+    chosen.filter(d =>
+      a === 'sign' ? isPdf(d) : a === 'invoice' || a === 'protocol' || a === 'purchase' ? isReadable(d) : true,
+    )
 
   const run = async (a: DocAction, only?: string) => {
     if (!docs) return
@@ -222,7 +269,9 @@ export function DocumentNextActions({
     const ids = targets.map(d => d.id)
     switch (a) {
       case 'save':
-        toast.success(ids.length > 1 ? NA.savedNoteMany(ids.length) : NA.savedNote, { action: { label: NA.openDocuments, onClick: () => window.open(`/client/documents?doc=${ids[0]}`, '_blank') } })
+        toast.success(ids.length > 1 ? NA.savedNoteMany(ids.length) : NA.savedNote, {
+          action: { label: NA.openDocuments, onClick: () => window.open(`/client/documents?doc=${ids[0]}`, '_blank') },
+        })
         if (!many) return onClose()
         return mark(a, '', ids)
       case 'mail':
@@ -252,7 +301,9 @@ export function DocumentNextActions({
         if (!ok) return toast.dismiss(tid)
         toast.success(targets.length > 1 ? `${NA.purchaseDone}. ${NA.partial(ok, targets.length)}` : NA.purchaseDone, {
           id: tid,
-          action: last ? { label: NA.purchaseOpen, onClick: () => window.open(`/ksef/${last}?from=invoices`, '_blank') } : undefined,
+          action: last
+            ? { label: NA.purchaseOpen, onClick: () => window.open(`/ksef/${last}?from=invoices`, '_blank') }
+            : undefined,
           duration: 8000,
         })
         return mark(a, '', okIds)
@@ -279,7 +330,10 @@ export function DocumentNextActions({
         let last = ''
         for (const d of targets) {
           try {
-            const r = await postJson<{ message: string }>('/api/licencje', { company_id: companyId, document_id: d.id })
+            const r = await postJson<{ message: string; license: { name: string } }>('/api/licencje', {
+              company_id: companyId,
+              document_id: d.id,
+            })
             okIds.push(d.id)
             last = r.message
           } catch (e) {
@@ -310,13 +364,29 @@ export function DocumentNextActions({
 
   const docName = (id: string) => docs?.find(d => d.id === id)?.name ?? ''
   const suggestFor = (a: DocAction): Target | undefined => {
-    const s = (chosen.length ? chosen : list).map(d => (a === 'policy' ? d.suggest.policy : a === 'worker' ? d.suggest.worker : a === 'project' ? d.suggest.project : undefined)).find(Boolean)
+    const s = (chosen.length ? chosen : list)
+      .map(d =>
+        a === 'policy'
+          ? d.suggest.policy
+          : a === 'worker'
+            ? d.suggest.worker
+            : a === 'project'
+              ? d.suggest.project
+              : undefined,
+      )
+      .find(Boolean)
     return s
   }
   const targetLine = (a: DocAction) => {
     const t = suggestFor(a)
     if (!t) return null
-    return a === 'policy' ? NA.target.policy(t.label) : a === 'worker' ? NA.target.worker(t.label) : a === 'project' ? NA.target.project(t.label) : null
+    return a === 'policy'
+      ? NA.target.policy(t.label)
+      : a === 'worker'
+        ? NA.target.worker(t.label)
+        : a === 'project'
+          ? NA.target.project(t.label)
+          : null
   }
 
   const card = (a: DocAction, big: boolean) => {
@@ -334,17 +404,33 @@ export function DocumentNextActions({
           big ? 'bg-gradient-to-br from-primary/[0.06] to-transparent p-3 shadow-sm' : 'p-2.5'
         } ${isDone ? 'border-emerald-300 bg-emerald-50/60 dark:bg-emerald-950/20' : ''}`}
       >
-        <span className={`flex shrink-0 items-center justify-center rounded-lg ${big ? 'h-9 w-9 bg-primary/10 text-primary' : 'h-7 w-7 bg-muted text-muted-foreground'}`}>
-          {busy === a ? <Loader2 className="h-4 w-4 animate-spin" /> : isDone ? <Check className="h-4 w-4 text-emerald-600" /> : <Icon className="h-4 w-4" />}
+        <span
+          className={`flex shrink-0 items-center justify-center rounded-lg ${big ? 'h-9 w-9 bg-primary/10 text-primary' : 'h-7 w-7 bg-muted text-muted-foreground'}`}
+        >
+          {busy === a ? (
+            <Loader2 className="h-4 w-4 animate-spin" />
+          ) : isDone ? (
+            <Check className="h-4 w-4 text-emerald-700 dark:text-emerald-400" />
+          ) : (
+            <Icon className="h-4 w-4" />
+          )}
         </span>
         <span className="min-w-0 flex-1">
           <span className={`block font-medium leading-tight ${big ? 'text-[14px]' : 'text-[13px]'}`}>
             {a === 'protocol' && !mail ? NA.action.protocolMove : NA.action[a]}
-            {manyChosen && n > 1 && !SINGLE.includes(a) && a !== 'save' && <span className="font-normal text-muted-foreground"> · {NA.forAll(n)}</span>}
+            {manyChosen && n > 1 && !SINGLE.includes(a) && a !== 'save' && (
+              <span className="font-normal text-muted-foreground"> · {NA.forAll(n)}</span>
+            )}
           </span>
           {target && <span className="mt-0.5 block truncate text-[12px] font-medium text-primary">→ {target}</span>}
-          {big && <span className="mt-0.5 block text-[12px] leading-snug text-muted-foreground">{a === 'protocol' && !mail ? NA.actionHint.protocolMove : NA.actionHint[a]}</span>}
-          {big && actions.learned === a && <span className="mt-0.5 block text-[12px] font-medium text-emerald-700">★ {NA.learnedHint}</span>}
+          {big && (
+            <span className="mt-0.5 block text-[12px] leading-snug text-muted-foreground">
+              {a === 'protocol' && !mail ? NA.actionHint.protocolMove : NA.actionHint[a]}
+            </span>
+          )}
+          {big && actions.learned === a && (
+            <span className="mt-0.5 block text-[12px] font-medium text-emerald-700">★ {NA.learnedHint}</span>
+          )}
           {isDone && done[a] && <span className="mt-0.5 block text-[12px] text-emerald-700">✓ {done[a]}</span>}
         </span>
       </button>
@@ -362,7 +448,8 @@ export function DocumentNextActions({
 
   const doneChips = (d: NextActionsInfo) => {
     const chips: string[] = []
-    if (d.done.purchase || (['cost_invoice', 'receipt'].includes(d.documentType) && d.kind !== 'policy')) chips.push(NA.doneLabel.purchase)
+    if (d.done.purchase || (['cost_invoice', 'receipt'].includes(d.documentType) && d.kind !== 'policy'))
+      chips.push(NA.doneLabel.purchase)
     if (d.done.sales) chips.push(NA.doneLabel.sales)
     if (d.done.license) chips.push(`${NA.doneLabel.license}: ${d.done.license}`)
     if (d.done.policy) chips.push(`${NA.doneLabel.policy}${d.done.policy.label ? `: ${d.done.policy.label}` : ''}`)
@@ -413,7 +500,8 @@ export function DocumentNextActions({
     const box = contentRef.current?.getBoundingClientRect()
     if (!box || !hover || typeof window === 'undefined') return null
     const w = 360
-    const left = box.right + 16 + w <= window.innerWidth ? box.right + 16 : box.left - 16 - w >= 0 ? box.left - 16 - w : null
+    const left =
+      box.right + 16 + w <= window.innerWidth ? box.right + 16 : box.left - 16 - w >= 0 ? box.left - 16 - w : null
     if (left === null) return null
     const top = Math.max(16, Math.min(hover.top - 40, window.innerHeight - 520))
     return { left, top, w }
@@ -449,9 +537,14 @@ export function DocumentNextActions({
         <div className="min-w-0 flex-1 cursor-default" onClick={() => many && toggle(d.id)}>
           <p className="truncate text-[13px] font-medium">{d.name}</p>
           <div className="mt-0.5 flex flex-wrap items-center gap-1">
-            <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground">{d.confident ? NA.kind[d.kind] : NA.kind.other}</span>
+            <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground">
+              {d.confident ? NA.kind[d.kind] : NA.kind.other}
+            </span>
             {chips.map(c => (
-              <span key={c} className="rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-200">
+              <span
+                key={c}
+                className="rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-200"
+              >
                 ✓ {c}
               </span>
             ))}
@@ -460,7 +553,13 @@ export function DocumentNextActions({
         {confirmDel === d.id ? (
           <div className="flex shrink-0 items-center gap-1">
             <span className="hidden text-[12px] text-red-700 sm:inline">{NA.deleteConfirm}</span>
-            <Button size="sm" variant="destructive" className="h-7 px-2 text-xs" disabled={deleting === d.id} onClick={() => deleteDoc(d.id)}>
+            <Button
+              size="sm"
+              variant="destructive"
+              className="h-7 px-2 text-xs"
+              disabled={deleting === d.id}
+              onClick={() => deleteDoc(d.id)}
+            >
               {deleting === d.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : NA.deleteYes}
             </Button>
             <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={() => setConfirmDel(null)}>
@@ -470,15 +569,30 @@ export function DocumentNextActions({
         ) : (
           <div className="flex shrink-0 items-center gap-0.5 sm:opacity-60 sm:group-hover:opacity-100">
             {d.fileUrl && (
-              <button type="button" title={NA.openFile} onClick={() => window.open(d.fileUrl as string, '_blank')} className="rounded p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground">
+              <button
+                type="button"
+                title={NA.openFile}
+                onClick={() => window.open(d.fileUrl as string, '_blank')}
+                className="rounded p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+              >
                 <ExternalLink className="h-3.5 w-3.5" />
               </button>
             )}
-            <button type="button" title={NA.deleteDoc} onClick={() => setConfirmDel(d.id)} className="rounded p-1.5 text-muted-foreground hover:bg-red-50 hover:text-red-600">
+            <button
+              type="button"
+              title={NA.deleteDoc}
+              onClick={() => setConfirmDel(d.id)}
+              className="rounded p-1.5 text-muted-foreground hover:bg-red-50 hover:text-red-600"
+            >
               <Trash2 className="h-3.5 w-3.5" />
             </button>
             {many && (
-              <button type="button" title={NA.removeFromList} onClick={() => dropFromList(d.id)} className="rounded p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground">
+              <button
+                type="button"
+                title={NA.removeFromList}
+                onClick={() => dropFromList(d.id)}
+                className="rounded p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+              >
                 <X className="h-3.5 w-3.5" />
               </button>
             )}
@@ -523,20 +637,36 @@ export function DocumentNextActions({
                   <div className="flex flex-wrap items-center justify-between gap-2 px-0.5">
                     <p className="font-medium">{NA.selectedOf(chosen.length, list.length)}</p>
                     <div className="flex gap-1 text-[12px]">
-                      <button type="button" className="rounded px-1.5 py-0.5 text-primary hover:bg-primary/10" onClick={() => setSel(new Set(list.map(d => d.id)))}>
+                      <button
+                        type="button"
+                        className="rounded px-1.5 py-0.5 text-primary hover:bg-primary/10"
+                        onClick={() => setSel(new Set(list.map(d => d.id)))}
+                      >
                         {NA.selectAll}
                       </button>
-                      <button type="button" className="rounded px-1.5 py-0.5 text-primary hover:bg-primary/10" onClick={() => setSel(new Set(list.filter(d => !doneChips(d).length).map(d => d.id)))}>
+                      <button
+                        type="button"
+                        className="rounded px-1.5 py-0.5 text-primary hover:bg-primary/10"
+                        onClick={() => setSel(new Set(list.filter(d => !doneChips(d).length).map(d => d.id)))}
+                      >
                         {NA.selectNotDone}
                       </button>
-                      <button type="button" className="rounded px-1.5 py-0.5 text-muted-foreground hover:bg-muted" onClick={() => setSel(new Set())}>
+                      <button
+                        type="button"
+                        className="rounded px-1.5 py-0.5 text-muted-foreground hover:bg-muted"
+                        onClick={() => setSel(new Set())}
+                      >
                         {NA.selectNone}
                       </button>
                     </div>
                   </div>
                 )}
                 <div className="max-h-[260px] space-y-1.5 overflow-y-auto">{list.map(docRow)}</div>
-                {many && <p className="px-0.5 text-[12px] text-muted-foreground">{chosen.length ? NA.multiHint : NA.noneSelected}</p>}
+                {many && (
+                  <p className="px-0.5 text-[12px] text-muted-foreground">
+                    {chosen.length ? NA.multiHint : NA.noneSelected}
+                  </p>
+                )}
               </div>
 
               {pick ? (
@@ -545,7 +675,12 @@ export function DocumentNextActions({
                     {NA.action[pick]}: {NA.perDocHint}
                   </p>
                   {eligible(pick).map(d => (
-                    <button key={d.id} type="button" onClick={() => run(pick, d.id)} className="flex w-full items-center gap-2 rounded-lg border p-2 text-left text-sm hover:border-primary/50">
+                    <button
+                      key={d.id}
+                      type="button"
+                      onClick={() => run(pick, d.id)}
+                      className="flex w-full items-center gap-2 rounded-lg border p-2 text-left text-sm hover:border-primary/50"
+                    >
                       <FileText className="h-4 w-4 shrink-0 text-muted-foreground" />
                       <span className="truncate">{d.name}</span>
                     </button>
@@ -558,20 +693,29 @@ export function DocumentNextActions({
                 <>
                   {!!actions.top.length && (
                     <div className="space-y-2">
-                      <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{NA.proposeHead}</p>
+                      <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                        {NA.proposeHead}
+                      </p>
                       <div className="grid gap-2">{actions.top.map(a => card(a, true))}</div>
                     </div>
                   )}
                   <div className="space-y-2">
-                    <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{actions.top.length ? NA.otherHead : NA.allHead}</p>
-                    <div className="grid gap-1.5 sm:grid-cols-2">{actions.rest.map(a => card(a, !actions.top.length))}</div>
+                    <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                      {actions.top.length ? NA.otherHead : NA.allHead}
+                    </p>
+                    <div className="grid gap-1.5 sm:grid-cols-2">
+                      {actions.rest.map(a => card(a, !actions.top.length))}
+                    </div>
                   </div>
                 </>
               )}
             </div>
           )}
           <DialogFooter>
-            <Button variant="outline" onClick={() => window.open(`/client/documents${docIds[0] ? `?doc=${docIds[0]}` : ''}`, '_blank')}>
+            <Button
+              variant="outline"
+              onClick={() => window.open(`/client/documents${docIds[0] ? `?doc=${docIds[0]}` : ''}`, '_blank')}
+            >
               {NA.openDocuments}
             </Button>
             <Button onClick={onClose} disabled={!!busy}>
@@ -630,7 +774,12 @@ export function DocumentNextActions({
         companyId={companyId}
         source={
           sub?.action === 'worker'
-            ? ({ id: sub.ids[0], name: sub.ids.length > 1 ? sub.ids.map(docName).join(', ') : docName(sub.ids[0]), ids: sub.ids, suggestWorkerId: suggestFor('worker')?.id } satisfies ToWorkerSource)
+            ? ({
+                id: sub.ids[0],
+                name: sub.ids.length > 1 ? sub.ids.map(docName).join(', ') : docName(sub.ids[0]),
+                ids: sub.ids,
+                suggestWorkerId: suggestFor('worker')?.id,
+              } satisfies ToWorkerSource)
             : null
         }
         onSaved={who => sub && mark('worker', who, sub.ids)}
@@ -641,7 +790,12 @@ export function DocumentNextActions({
         companyId={companyId}
         onClose={() => setDialog(null)}
         onDone={r => {
-          toast.success(`${NA.doneLabel.protocol}: ${r.number}`, { action: { label: NA.open, onClick: () => window.open(`/invoices/protokoly-robot/${r.protocolId}`, '_blank') } })
+          toast.success(`${NA.doneLabel.protocol}: ${r.number}`, {
+            action: {
+              label: NA.open,
+              onClick: () => window.open(`/invoices/protokoly-robot/${r.protocolId}`, '_blank'),
+            },
+          })
           mark('protocol', r.number, sub?.ids)
           setDialog(null)
         }}
@@ -654,7 +808,12 @@ export function DocumentNextActions({
           onDone={() => mark('sign', '', [firstSub.id])}
         />
       )}
-      {hoverDoc && previewPos && open && !sub && !suspended && typeof document !== 'undefined' &&
+      {hoverDoc &&
+        previewPos &&
+        open &&
+        !sub &&
+        !suspended &&
+        typeof document !== 'undefined' &&
         createPortal(
           <div
             className="pointer-events-none fixed z-[60] rounded-xl border bg-background p-2 shadow-2xl"
@@ -665,12 +824,29 @@ export function DocumentNextActions({
           </div>,
           document.body,
         )}
-      {sub?.action === 'contract' && firstSub && <FolderStep companyId={companyId} doc={firstSub} onClose={() => setDialog(null)} onDone={() => mark('contract', '', [firstSub.id])} />}
+      {sub?.action === 'contract' && firstSub && (
+        <FolderStep
+          companyId={companyId}
+          doc={firstSub}
+          onClose={() => setDialog(null)}
+          onDone={() => mark('contract', '', [firstSub.id])}
+        />
+      )}
     </>
   )
 }
 
-function FolderStep({ companyId, doc, onClose, onDone }: { companyId: string; doc: NextActionsInfo; onClose: () => void; onDone: () => void }) {
+function FolderStep({
+  companyId,
+  doc,
+  onClose,
+  onDone,
+}: {
+  companyId: string
+  doc: NextActionsInfo
+  onClose: () => void
+  onDone: () => void
+}) {
   const f = useDocumentFolders(companyId)
   return (
     <DocumentFolderDialog
@@ -697,7 +873,19 @@ interface PolicyRow {
   status: string
 }
 
-function PolicyDialog({ companyId, ids, suggested, onClose, onDone }: { companyId: string; ids: string[]; suggested: Target | null; onClose: () => void; onDone: (label: string) => void }) {
+function PolicyDialog({
+  companyId,
+  ids,
+  suggested,
+  onClose,
+  onDone,
+}: {
+  companyId: string
+  ids: string[]
+  suggested: Target | null
+  onClose: () => void
+  onDone: (label: string) => void
+}) {
   const [list, setList] = useState<PolicyRow[] | null>(null)
   const [err, setErr] = useState<string | null>(null)
   const [policyId, setPolicyId] = useState(suggested?.id ?? '')
@@ -724,12 +912,22 @@ function PolicyDialog({ companyId, ids, suggested, onClose, onDone }: { companyI
     let ok = 0
     try {
       for (const id of ids) {
-        const r = await postJson<{ label: string; message: string; expired?: boolean }>(`/api/documents/${id}/to-policy`, mode === 'link' ? { policyId } : { auto: true })
+        const r = await postJson<{ label: string; message: string; expired?: boolean }>(
+          `/api/documents/${id}/to-policy`,
+          mode === 'link' ? { policyId } : { auto: true },
+        )
         label = r.label || label
         ok++
-        if (mode === 'auto' || ids.length === 1) (r.expired ? toast.warning : toast.success)(r.message, { duration: 9000, action: { label: NA.policyOpen, onClick: () => window.open('/client/insurance', '_blank') } })
+        if (mode === 'auto' || ids.length === 1)
+          (r.expired ? toast.warning : toast.success)(r.message, {
+            duration: 9000,
+            action: { label: NA.policyOpen, onClick: () => window.open('/client/insurance', '_blank') },
+          })
       }
-      if (mode === 'link' && ids.length > 1) toast.success(NA.policyLinked(label), { action: { label: NA.policyOpen, onClick: () => window.open('/client/insurance', '_blank') } })
+      if (mode === 'link' && ids.length > 1)
+        toast.success(NA.policyLinked(label), {
+          action: { label: NA.policyOpen, onClick: () => window.open('/client/insurance', '_blank') },
+        })
       onDone(label)
     } catch (e) {
       toast.error((e as Error).message, { duration: 10000 })
@@ -752,13 +950,24 @@ function PolicyDialog({ companyId, ids, suggested, onClose, onDone }: { companyI
         ) : (
           <div className="space-y-3">
             <Button className="w-full" variant="secondary" disabled={!!busy} onClick={() => go('auto')}>
-              {busy === 'auto' ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Sparkles className="mr-2 h-4 w-4" />}
+              {busy === 'auto' ? (
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+              ) : (
+                <Sparkles className="mr-2 h-4 w-4" />
+              )}
               {busy === 'auto' ? NA.policyAutoBusy : NA.policyAuto}
             </Button>
             {list.length ? (
               <div className="space-y-1.5">
                 <Label>{NA.policyPick}</Label>
-                <SearchableSelect options={options} value={policyId} onChange={setPolicyId} placeholder={NA.policyPickPlaceholder} searchPlaceholder={NA.policyPickPlaceholder} />
+                <SearchableSelect
+                  aria-label={NA.policyPick}
+                  options={options}
+                  value={policyId}
+                  onChange={setPolicyId}
+                  placeholder={NA.policyPickPlaceholder}
+                  searchPlaceholder={NA.policyPickPlaceholder}
+                />
               </div>
             ) : (
               <p className="text-sm text-muted-foreground">{NA.policyNone}</p>
@@ -779,18 +988,43 @@ function PolicyDialog({ companyId, ids, suggested, onClose, onDone }: { companyI
   )
 }
 
-function ProjectDialog({ companyId, ids, suggested, onClose, onDone }: { companyId: string; ids: string[]; suggested: string | null; onClose: () => void; onDone: (label: string) => void }) {
+function ProjectDialog({
+  companyId,
+  ids,
+  suggested,
+  onClose,
+  onDone,
+}: {
+  companyId: string
+  ids: string[]
+  suggested: string | null
+  onClose: () => void
+  onDone: (label: string) => void
+}) {
   const [projects, setProjects] = useState<ProjectChoice[] | null>(null)
   const [value, setValue] = useState<string | null>(suggested)
   const [busy, setBusy] = useState(false)
   useEffect(() => {
     fetch(`/api/projects?company_id=${encodeURIComponent(companyId)}`)
       .then(r => (r.ok ? r.json() : { projects: [] }))
-      .then(j => setProjects(((j.projects ?? []) as ProjectChoice[]).map(p => ({ id: p.id, name: p.name, status: p.status, contract_number: p.contract_number }))))
+      .then(j =>
+        setProjects(
+          ((j.projects ?? []) as ProjectChoice[]).map(p => ({
+            id: p.id,
+            name: p.name,
+            status: p.status,
+            kind: p.kind,
+            contract_number: p.contract_number,
+          })),
+        ),
+      )
       .catch(() => setProjects([]))
   }, [companyId])
   const create = async (name: string) => {
-    const j = await postJson<{ project: { id: string; name: string } }>('/api/projects', { company_id: companyId, name })
+    const j = await postJson<{ project: { id: string; name: string } }>('/api/projects', {
+      company_id: companyId,
+      name,
+    })
     const p = { id: j.project.id, name: j.project.name }
     setProjects(l => [p, ...(l ?? [])])
     setValue(p.id)
@@ -817,7 +1051,11 @@ function ProjectDialog({ companyId, ids, suggested, onClose, onDone }: { company
           <DialogTitle>{NA.projectTitle}</DialogTitle>
           <DialogDescription>{NA.actionHint.project}</DialogDescription>
         </DialogHeader>
-        {!projects ? <Loader2 className="mx-auto h-5 w-5 animate-spin text-muted-foreground" /> : <ProjectSelect projects={projects} value={value} onChange={v => setValue(v)} onCreate={create} />}
+        {!projects ? (
+          <Loader2 className="mx-auto h-5 w-5 animate-spin text-muted-foreground" />
+        ) : (
+          <ProjectSelect projects={projects} value={value} onChange={v => setValue(v)} onCreate={create} />
+        )}
         <DialogFooter>
           <Button variant="outline" onClick={onClose} disabled={busy}>
             {NA.close}
@@ -832,7 +1070,15 @@ function ProjectDialog({ companyId, ids, suggested, onClose, onDone }: { company
   )
 }
 
-function CoworkerDialog({ ids, onClose, onDone }: { ids: string[]; onClose: () => void; onDone: (label: string) => void }) {
+function CoworkerDialog({
+  ids,
+  onClose,
+  onDone,
+}: {
+  ids: string[]
+  onClose: () => void
+  onDone: (label: string) => void
+}) {
   const [people, setPeople] = useState<{ id: string; name: string; role: string }[] | null>(null)
   const [userId, setUserId] = useState('')
   const [note, setNote] = useState('')
@@ -848,9 +1094,26 @@ function CoworkerDialog({ ids, onClose, onDone }: { ids: string[]; onClose: () =
     setBusy(true)
     try {
       // Jedna rozmowa w Wiadomościach ze wszystkimi plikami (widać ją w „Wiadomościach” u obu osób)
-      const r = await postJson<{ threadId?: string }>(`/api/documents/${ids[0]}/action`, { action: 'message', ids, userId, note, sign })
+      const r = await postJson<{ threadId?: string }>(`/api/documents/${ids[0]}/action`, {
+        action: 'message',
+        ids,
+        userId,
+        note,
+        sign,
+      })
       const name = people?.find(p => p.id === userId)?.name ?? ''
-      toast.success(NA.coworkerDone(name), r?.threadId ? { action: { label: NA.coworkerOpen, onClick: () => window.open(`/messages?rozmowa=${r.threadId}`, '_blank') }, duration: 8000 } : undefined)
+      toast.success(
+        NA.coworkerDone(name),
+        r?.threadId
+          ? {
+              action: {
+                label: NA.coworkerOpen,
+                onClick: () => window.open(`/messages?rozmowa=${r.threadId}`, '_blank'),
+              },
+              duration: 8000,
+            }
+          : undefined,
+      )
       onDone(name)
     } catch (e) {
       toast.error((e as Error).message)
@@ -874,7 +1137,12 @@ function CoworkerDialog({ ids, onClose, onDone }: { ids: string[]; onClose: () =
             <div className="space-y-1.5">
               <Label>{NA.coworkerPerson}</Label>
               <SearchableSelect
-                options={people.map(p => ({ value: p.id, label: `${p.name}${p.role ? ` · ${p.role}` : ''}`, keywords: p.name }))}
+                aria-label={NA.coworkerPerson}
+                options={people.map(p => ({
+                  value: p.id,
+                  label: `${p.name}${p.role ? ` · ${p.role}` : ''}`,
+                  keywords: p.name,
+                }))}
                 value={userId}
                 onChange={setUserId}
                 placeholder={NA.coworkerPlaceholder}
@@ -883,7 +1151,14 @@ function CoworkerDialog({ ids, onClose, onDone }: { ids: string[]; onClose: () =
             </div>
             <div className="space-y-1.5">
               <Label>{NA.coworkerNote}</Label>
-              <Textarea value={note} onChange={e => setNote(e.target.value)} rows={2} placeholder={NA.coworkerNotePlaceholder} maxLength={1000} />
+              <Textarea
+                aria-label={NA.coworkerNote}
+                value={note}
+                onChange={e => setNote(e.target.value)}
+                rows={2}
+                placeholder={NA.coworkerNotePlaceholder}
+                maxLength={1000}
+              />
             </div>
             <label className="flex items-start gap-2 text-sm">
               <Checkbox checked={sign} onCheckedChange={v => setSign(v === true)} className="mt-0.5" />

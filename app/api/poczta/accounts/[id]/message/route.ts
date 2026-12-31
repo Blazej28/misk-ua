@@ -7,7 +7,9 @@ export const dynamic = 'force-dynamic'
 export const maxDuration = 60
 
 const ref = (folder: unknown, mid: unknown) =>
-  typeof folder === 'string' && typeof mid === 'string' && folder.length <= 500 && mid && mid.length <= 500 ? { folder, mid } : null
+  typeof folder === 'string' && typeof mid === 'string' && folder.length <= 500 && mid && mid.length <= 500
+    ? { folder, mid }
+    : null
 
 /** GET /api/poczta/accounts/[id]/message?folder=&id= — pełna wiadomość (treść, załączniki); oznacza jako przeczytaną. */
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -17,7 +19,17 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   const r = ref(request.nextUrl.searchParams.get('folder'), request.nextUrl.searchParams.get('id'))
   if (!r) return NextResponse.json({ error: MT.errMessage }, { status: 400 })
   try {
-    return NextResponse.json({ message: await withMailSession(g.account, s => s.get(r.folder, r.mid, request.nextUrl.searchParams.get('peek') === '1'), 'wiadomosc-get') }, noStore)
+    return NextResponse.json(
+      {
+        message: await withMailSession(
+          g.account,
+          // Sam podgląd nie zmienia skrzynki: mail zostaje nieprzeczytany dla jej właściciela
+          s => s.get(r.folder, r.mid, g.access.readOnly || request.nextUrl.searchParams.get('peek') === '1'),
+          'wiadomosc-get',
+        ),
+      },
+      noStore,
+    )
   } catch (e) {
     return mailErrorResponse(e)
   }
@@ -26,7 +38,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
 /** PATCH — { folder, id, seen?, flagged? } */
 export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
-  const g = await requireMailAccount(id)
+  const g = await requireMailAccount(id, { write: true })
   if (g.error) return g.error
   const b = (await request.json().catch(() => ({}))) as Record<string, unknown>
   const r = ref(b.folder, b.id)
@@ -46,13 +58,16 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
 /** DELETE — { folder, id }: do kosza (w koszu: na stałe). */
 export async function DELETE(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
-  const g = await requireMailAccount(id)
+  const g = await requireMailAccount(id, { write: true })
   if (g.error) return g.error
   const b = (await request.json().catch(() => ({}))) as Record<string, unknown>
   const r = ref(b.folder, b.id)
   if (!r) return NextResponse.json({ error: MT.errMessage }, { status: 400 })
   try {
-    return NextResponse.json({ ok: true, result: await withMailSession(g.account, s => s.remove(r.folder, r.mid), 'wiadomosc-remove') }, noStore)
+    return NextResponse.json(
+      { ok: true, result: await withMailSession(g.account, s => s.remove(r.folder, r.mid), 'wiadomosc-remove') },
+      noStore,
+    )
   } catch (e) {
     return mailErrorResponse(e)
   }

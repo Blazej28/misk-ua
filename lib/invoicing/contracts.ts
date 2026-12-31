@@ -1,17 +1,26 @@
 import { createServiceRoleClient } from '@/lib/supabase/server'
-import { loadTarget, recalcPayments, refColumn, tableFor, type InvoiceRef, type PaymentTarget } from './payments'
+import {
+  loadTarget,
+  recalcPayments,
+  refColumn,
+  targetDue,
+  tableFor,
+  type InvoiceRef,
+  type PaymentTarget,
+} from './payments'
 import {
   compareShortfall,
   expectedDeductions,
   normalizeCosts,
   retentionDueDates,
-  round2,
   sumLines,
   type ContractTerms,
   type DeductionLine,
 } from './contract-terms'
 import type { Project } from './projects'
 import { companiesWithModuleDisabled, retentionEnabled } from '@/lib/modules/server'
+import { round2 } from '@/lib/utils'
+import { todayInCountry } from '@/lib/today'
 
 export const CONTRACTS_BUCKET = 'invoice-attachments'
 
@@ -104,11 +113,14 @@ export async function invoiceNet(ref: InvoiceRef): Promise<number | null> {
 
 export async function appliedDeductions(ref: InvoiceRef): Promise<AppliedDeduction[]> {
   const supabase = createServiceRoleClient()
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from('invoice_deductions')
     .select('id, kind, label, amount, due_date, contract_id, payment_id, created_at')
     .eq(refColumn(ref.source), ref.id)
     .order('created_at')
+    .order('id')
+  // Awaria odczytu to nie „brak rozpisania” – inaczej potrącenia zapisałyby się drugi raz
+  if (error) throw new Error(error.message)
   return (data ?? []).map(r => ({ ...r, amount: Number(r.amount) })) as AppliedDeduction[]
 }
 
@@ -118,18 +130,20 @@ export async function deductionState(t: PaymentTarget) {
   const supabase = createServiceRoleClient()
   const [applied, project] = await Promise.all([
     appliedDeductions(ref),
-    t.project_id ? supabase.from('projects').select('id, name, end_date').eq('id', t.project_id).maybeSingle() : Promise.resolve({ data: null }),
+    t.project_id
+      ? supabase.from('projects').select('id, name, end_date').eq('id', t.project_id).maybeSingle()
+      : Promise.resolve({ data: null }),
   ])
-  const contract = t.project_id ? (await contractsForProjects([t.project_id])).get(t.project_id) ?? null : null
+  const contract = t.project_id ? ((await contractsForProjects([t.project_id])).get(t.project_id) ?? null) : null
   const net = contract ? await invoiceNet(ref) : null
   const expected = contract ? expectedDeductions(contract, { gross: t.gross, net }, project.data?.end_date ?? null) : []
-  const shortfall = round2(Math.max(0, t.gross - t.paid_amount))
+  const shortfall = round2(Math.max(0, targetDue(t) - t.paid_amount))
   return {
     contract,
     project: project.data ?? null,
     expected,
     expectedTotal: sumLines(expected),
-    expectedTransfer: round2(t.gross - sumLines(expected)),
+    expectedTransfer: round2(targetDue(t) - sumLines(expected)),
     comparison: compareShortfall(expected, shortfall),
     hasPayments: t.paid_amount > 0.005,
     applied,
@@ -138,13 +152,19 @@ export async function deductionState(t: PaymentTarget) {
 }
 
 /** Kaucja na fakturze z rozpisania: suma pozycji kaucyjnych. */
-const retentionOf = (lines: Pick<DeductionLine, 'kind' | 'amount'>[]) => sumLines(lines.filter(l => l.kind === 'retention_short' || l.kind === 'retention_long'))
+const retentionOf = (lines: Pick<DeductionLine, 'kind' | 'amount'>[]) =>
+  sumLines(lines.filter(l => l.kind === 'retention_short' || l.kind === 'retention_long'))
 
 /**
  * Zapisuje rozpisanie: kaucje trafiają do retention_amount faktury (moduł kaucji),
  * koszty i inne potrącenia są księgowane jako wpłata-kompensata, więc faktura się rozlicza.
  */
-export async function applyDeductions(t: PaymentTarget, lines: DeductionLine[], contractId: string | null, userId: string | null) {
+export async function applyDeductions(
+  t: PaymentTarget,
+  lines: DeductionLine[],
+  contractId: string | null,
+  userId: string | null,
+) {
   if (!lines.length) throw new Error('Brak pozycji do rozpisania')
   const ref: InvoiceRef = { source: t.source, id: t.id }
   const existing = await appliedDeductions(ref)
@@ -152,9 +172,13 @@ export async function applyDeductions(t: PaymentTarget, lines: DeductionLine[], 
   const total = sumLines(lines)
   if (total > t.gross + 0.005) throw new Error('Potrącenia nie mogą przekraczać kwoty brutto faktury')
   const supabase = createServiceRoleClient()
-  const today = new Date().toISOString().slice(0, 10)
+  const today = todayInCountry()
   const col = refColumn(t.source)
   const rows: Record<string, unknown>[] = []
+  const payments: string[] = []
+  const rollback = async () => {
+    if (payments.length) await supabase.from('sales_invoice_payments').delete().in('id', payments)
+  }
   for (const l of lines) {
     let payment_id: string | null = null
     if (l.kind === 'cost' || l.kind === 'other') {
@@ -173,8 +197,12 @@ export async function applyDeductions(t: PaymentTarget, lines: DeductionLine[], 
         })
         .select('id')
         .single()
-      if (error) throw new Error(error.message)
+      if (error) {
+        await rollback()
+        throw new Error(error.message)
+      }
       payment_id = data.id
+      payments.push(data.id)
     }
     rows.push({
       company_id: t.company_id,
@@ -188,11 +216,29 @@ export async function applyDeductions(t: PaymentTarget, lines: DeductionLine[], 
       created_by: userId,
     })
   }
-  const { error } = await supabase.from('invoice_deductions').insert(rows)
-  if (error) throw new Error(error.message)
+  const { data: saved, error } = await supabase.from('invoice_deductions').insert(rows).select('id')
+  if (error) {
+    await rollback()
+    throw new Error(error.message)
+  }
+  // Rozpisanie z automatu (po przelewie) i ręczne w tej samej chwili: zostaje pierwsze, nasze wpłaty-kompensaty znikają (AR1-N11)
+  const mine = new Set((saved ?? []).map(r => r.id as string))
+  const first = (await appliedDeductions(ref))[0]
+  if (first && !mine.has(first.id)) {
+    await supabase
+      .from('invoice_deductions')
+      .delete()
+      .in('id', [...mine])
+    await rollback()
+    await recalcPayments(ref)
+    throw new Error('Ta faktura ma już rozpisane potrącenia. Cofnij je, aby rozpisać od nowa.')
+  }
   const retention = retentionOf(lines)
   const update: Record<string, unknown> = { retention_amount: retention }
-  const dues = lines.filter(l => l.kind.startsWith('retention') && l.due_date).map(l => l.due_date as string).sort()
+  const dues = lines
+    .filter(l => l.kind.startsWith('retention') && l.due_date)
+    .map(l => l.due_date as string)
+    .sort()
   if (dues.length && !t.retention_due_date) update.retention_due_date = dues[dues.length - 1]
   const { error: upErr } = await supabase.from(tableFor(t.source)).update(update).eq('id', t.id)
   if (upErr) throw new Error(upErr.message)
@@ -205,8 +251,12 @@ export async function undoDeductions(t: PaymentTarget) {
   const supabase = createServiceRoleClient()
   const rows = await appliedDeductions(ref)
   const paymentIds = rows.map(r => r.payment_id).filter(Boolean) as string[]
-  if (paymentIds.length) await supabase.from('sales_invoice_payments').delete().in('id', paymentIds)
-  await supabase.from('invoice_deductions').delete().eq(refColumn(t.source), t.id)
+  if (paymentIds.length) {
+    const { error } = await supabase.from('sales_invoice_payments').delete().in('id', paymentIds)
+    if (error) throw new Error(error.message)
+  }
+  const { error: dedErr } = await supabase.from('invoice_deductions').delete().eq(refColumn(t.source), t.id)
+  if (dedErr) throw new Error(dedErr.message)
   let retention = 0
   if (t.project_id && (await retentionEnabled(t.company_id))) {
     const { data: p } = await supabase.from('projects').select('retention_percent').eq('id', t.project_id).maybeSingle()
@@ -239,7 +289,11 @@ export async function autoApplyAfterPayment(ref: InvoiceRef, userId: string | nu
  * Przy zatwierdzeniu umowy: procent kaucji projektu = krótka + długa, przypomnienie o kaucji długoterminowej
  * po N miesiącach od zakończenia, termin zwrotu kaucji krótkoterminowej w umowie.
  */
-export function projectPatchFromContract(c: ContractTerms & { contract_number: string | null }, p: Project, retentionOn = true) {
+export function projectPatchFromContract(
+  c: ContractTerms & { contract_number: string | null },
+  p: Project,
+  retentionOn = true,
+) {
   const pct = round2((c.retention_short_percent ?? 0) + (c.retention_long_percent ?? 0))
   const patch: Record<string, unknown> = {}
   if (retentionOn && pct > 0) patch.retention_percent = pct
@@ -254,14 +308,20 @@ export function projectPatchFromContract(c: ContractTerms & { contract_number: s
 /** Termin zwrotu kaucji krótkoterminowej liczony od daty zakończenia projektu. */
 export async function syncContractDueDates(project: Pick<Project, 'id' | 'end_date'>) {
   const supabase = createServiceRoleClient()
-  const { data } = await supabase.from('project_contracts').select('id, retention_short_days, retention_long_months, retention_short_due_date').eq('project_id', project.id)
+  const { data } = await supabase
+    .from('project_contracts')
+    .select('id, retention_short_days, retention_long_months, retention_short_due_date')
+    .eq('project_id', project.id)
   for (const r of data ?? []) {
     const due = retentionDueDates(
       { retention_short_days: r.retention_short_days ?? null, retention_long_months: r.retention_long_months ?? null },
       project.end_date,
     ).short
     if (due !== r.retention_short_due_date) {
-      await supabase.from('project_contracts').update({ retention_short_due_date: due, short_reminder_sent_at: null }).eq('id', r.id)
+      await supabase
+        .from('project_contracts')
+        .update({ retention_short_due_date: due, short_reminder_sent_at: null })
+        .eq('id', r.id)
     }
   }
 }

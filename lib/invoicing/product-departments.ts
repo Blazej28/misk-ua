@@ -16,24 +16,37 @@ export interface ProductDepartment {
 export const ALL_DEPARTMENTS = '__all__'
 
 export function sortDepartments<T extends { name: string; sort: number; is_fallback?: boolean }>(list: T[]): T[] {
-  return [...list].sort((a, b) => Number(!!a.is_fallback) - Number(!!b.is_fallback) || a.sort - b.sort || a.name.localeCompare(b.name, 'pl'))
+  return [...list].sort(
+    (a, b) =>
+      Number(!!a.is_fallback) - Number(!!b.is_fallback) || a.sort - b.sort || a.name.localeCompare(b.name, 'pl'),
+  )
 }
 
 /** Dział pozycji do filtrowania: brak działu albo dział usunięty = dział zapasowy „Inne” (jeśli firma go ma). */
-export function departmentOf(product: { department_id?: string | null }, departments: ProductDepartment[]): string | null {
+export function departmentOf(
+  product: { department_id?: string | null },
+  departments: ProductDepartment[],
+): string | null {
   const id = product.department_id
   if (id && departments.some(d => d.id === id)) return id
   return departments.find(d => d.is_fallback)?.id ?? null
 }
 
 /** Pozycje widoczne w wybranym dziale (ALL_DEPARTMENTS = wszystkie). */
-export function inDepartment<T extends { department_id?: string | null }>(products: T[], departments: ProductDepartment[], selected: string): T[] {
+export function inDepartment<T extends { department_id?: string | null }>(
+  products: T[],
+  departments: ProductDepartment[],
+  selected: string,
+): T[] {
   if (selected === ALL_DEPARTMENTS || !departments.some(d => d.id === selected)) return products
   return products.filter(p => departmentOf(p, departments) === selected)
 }
 
 /** Liczba pozycji w każdym dziale (po id działu). */
-export function departmentCounts(products: { department_id?: string | null }[], departments: ProductDepartment[]): Map<string, number> {
+export function departmentCounts(
+  products: { department_id?: string | null }[],
+  departments: ProductDepartment[],
+): Map<string, number> {
   const out = new Map<string, number>()
   for (const p of products) {
     const d = departmentOf(p, departments)
@@ -57,9 +70,16 @@ export interface ClassifyItem {
   description: string | null
 }
 
-export function buildDepartmentPrompt(departments: { name: string }[], items: ClassifyItem[], companyName: string): string {
+export function buildDepartmentPrompt(
+  departments: { name: string }[],
+  items: ClassifyItem[],
+  companyName: string,
+): string {
   const list = items
-    .map(p => `${p.i}. ${p.name.slice(0, 300)}${p.category ? ` | kategoria: ${p.category}` : ''}${p.description ? ` | opis: ${p.description.slice(0, 200)}` : ''}`)
+    .map(
+      p =>
+        `${p.i}. ${p.name.slice(0, 300)}${p.category ? ` | kategoria: ${p.category}` : ''}${p.description ? ` | opis: ${p.description.slice(0, 200)}` : ''}`,
+    )
     .join('\n')
   return `Jesteś kosztorysantem w firmie wykonawczej „${companyName}”.
 Przypisz każdą pozycję cennika usług do jednego działu z listy. Używaj wyłącznie nazw z listy, dokładnie tak, jak są zapisane.

@@ -1,12 +1,25 @@
 import { createClient as createRawClient } from '@supabase/supabase-js'
+import { fetchAll } from '@/lib/supabase/fetch-all'
 import { createServiceRoleClient } from '@/lib/supabase/server'
-import { PII_COLUMNS, PII_PREFIX, openPii, piiIsCurrent, sealPii } from '@/lib/security/pii-at-rest'
+import { SERVER_AUTH } from '@/lib/supabase/server-auth'
+import {
+  PII_COLUMNS,
+  PII_JSON_KEYS,
+  PII_PREFIX,
+  openPii,
+  piiIsCurrent,
+  sealPii,
+  sealPiiJson,
+} from '@/lib/security/pii-at-rest'
 import { DATA_KEY_ENV, type Sealer } from '@/lib/security/data-key'
+import { bankSessionSealer } from '@/lib/enable-banking/seal'
 import { mailSealer } from '@/lib/mail/secret'
 import { ksefCredentialSealer } from '@/lib/ksef/credentials'
 import { ksefTokenSealer } from '@/lib/ksef/token-at-rest'
 import { shopSealer } from '@/lib/ecommerce/secret'
 import { clientCommSealer } from '@/lib/client-comm/secret'
+import { payuSealer } from '@/lib/payu/secret'
+import { projectServiceSealer } from '@/lib/it-projects/secret'
 import { totpSealer } from '@/lib/auth/totp'
 
 /**
@@ -25,7 +38,14 @@ interface Target {
   sealPlain?: boolean
 }
 
-const T = (table: string, column: string, sealer: Sealer, extra: Partial<Target> = {}): Target => ({ table, pk: 'id', column, sealer, prefix: 'v1.', ...extra })
+const T = (table: string, column: string, sealer: Sealer, extra: Partial<Target> = {}): Target => ({
+  table,
+  pk: 'id',
+  column,
+  sealer,
+  prefix: 'v1.',
+  ...extra,
+})
 
 export const REENCRYPT_TARGETS: Target[] = [
   T('ksef_credentials', 'encrypted', ksefCredentialSealer),
@@ -39,6 +59,9 @@ export const REENCRYPT_TARGETS: Target[] = [
   T('shop_connections', 'refresh_token_enc', shopSealer),
   T('shop_connections', 'client_secret_enc', shopSealer),
   T('customer_comm_channels', 'secret_sealed', clientCommSealer),
+  T('payu_settings', 'md5_key_enc', payuSealer, { pk: 'company_id' }),
+  T('project_services', 'api_key_enc', projectServiceSealer),
+  T('project_service_secrets', 'value_enc', projectServiceSealer),
   T('users', 'totp_secret_enc', totpSealer),
   T('users', 'totp_pending_enc', totpSealer),
 ]
@@ -64,8 +87,23 @@ export async function reencryptAll(apply: boolean): Promise<ColumnReport[]> {
   const supabase = createServiceRoleClient()
   const out: ColumnReport[] = []
   for (const t of REENCRYPT_TARGETS) {
-    const rep: ColumnReport = { table: t.table, column: t.column, total: 0, current: 0, old: 0, plain: 0, unreadable: 0, updated: 0 }
-    const { data, error } = await supabase.from(t.table).select(`${t.pk}, ${t.column}`).not(t.column, 'is', null).limit(5000)
+    const rep: ColumnReport = {
+      table: t.table,
+      column: t.column,
+      total: 0,
+      current: 0,
+      old: 0,
+      plain: 0,
+      unreadable: 0,
+      updated: 0,
+    }
+    // Wszystkie wiersze stronami (dawniej ucięte do 1000 – reszta zostawała starym kluczem)
+    const { data, error } = await fetchAll((a, b) =>
+      supabase.from(t.table).select(`${t.pk}, ${t.column}`).not(t.column, 'is', null).order(t.pk).range(a, b),
+    ).then(
+      d => ({ data: d, error: null }),
+      (e: Error) => ({ data: null, error: e }),
+    )
     if (error) {
       out.push({ ...rep, missing: true })
       continue
@@ -95,7 +133,10 @@ export async function reencryptAll(apply: boolean): Promise<ColumnReport[]> {
         }
       }
       if (apply && plain !== null) {
-        const { error: upErr } = await supabase.from(t.table).update({ [t.column]: t.sealer.seal(plain) }).eq(t.pk, row[t.pk] as string)
+        const { error: upErr } = await supabase
+          .from(t.table)
+          .update({ [t.column]: t.sealer.seal(plain) })
+          .eq(t.pk, row[t.pk] as string)
         if (!upErr) rep.updated++
       }
     }
@@ -110,7 +151,7 @@ function rawClient() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY
   if (!url || !key) throw new Error('Missing NEXT_PUBLIC_SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY')
-  return createRawClient(url, key, { auth: { persistSession: false } })
+  return createRawClient(url, key, { auth: SERVER_AUTH })
 }
 
 /** PESEL i podobne (lib/security/pii-at-rest.ts): jawne → zaszyfrowane, starym kluczem → bieżącym. */
@@ -122,7 +163,12 @@ async function reencryptPii(apply: boolean): Promise<ColumnReport[]> {
     const pk = PK[table] ?? 'id'
     for (const column of cols) {
       const rep: ColumnReport = { table, column, total: 0, current: 0, old: 0, plain: 0, unreadable: 0, updated: 0 }
-      const { data, error } = await db.from(table).select(`${pk}, ${column}`).not(column, 'is', null).neq(column, '').limit(10000)
+      const { data, error } = await fetchAll((a, b) =>
+        db.from(table).select(`${pk}, ${column}`).not(column, 'is', null).neq(column, '').order(pk).range(a, b),
+      ).then(
+        d => ({ data: d, error: null }),
+        (e: Error) => ({ data: null, error: e }),
+      )
       if (error) {
         out.push({ ...rep, missing: true })
         continue
@@ -148,12 +194,69 @@ async function reencryptPii(apply: boolean): Promise<ColumnReport[]> {
           plain = o
         }
         if (apply) {
-          const { error: upErr } = await db.from(table).update({ [column]: sealPii(plain) }).eq(pk, row[pk] as string)
+          const { error: upErr } = await db
+            .from(table)
+            .update({ [column]: sealPii(plain) })
+            .eq(pk, row[pk] as string)
           if (!upErr) rep.updated++
         }
       }
       out.push(rep)
     }
+  }
+  out.push(...(await reencryptPiiJson(apply)))
+  return out
+}
+
+/** PESEL w kolumnach JSON (PII_JSON_KEYS): jawne i starym kluczem → bieżącym kluczem. Strony po 500 wierszy. */
+async function reencryptPiiJson(apply: boolean): Promise<ColumnReport[]> {
+  const db = rawClient()
+  const out: ColumnReport[] = []
+  for (const [table, { column, keys }] of Object.entries(PII_JSON_KEYS)) {
+    const rep: ColumnReport = { table, column, total: 0, current: 0, old: 0, plain: 0, unreadable: 0, updated: 0 }
+    let missing = false
+    for (let from = 0; ; from += 500) {
+      const { data, error } = await db
+        .from(table)
+        .select(`id, ${column}`)
+        .not(column, 'is', null)
+        .order('id')
+        .range(from, from + 499)
+      if (error) {
+        missing = true
+        break
+      }
+      const rows = (data ?? []) as unknown as Record<string, unknown>[]
+      for (const row of rows) {
+        let changed = false
+        const sealed = sealPiiJson(row[column], keys, v => {
+          if (v === '') return v
+          rep.total++
+          if (!v.startsWith(PII_PREFIX)) {
+            rep.plain++
+          } else if (piiIsCurrent(v)) {
+            rep.current++
+            return v
+          } else if (openPii(v) === v) {
+            rep.unreadable++
+            return v
+          } else {
+            rep.old++
+          }
+          changed = true
+          return sealPii(openPii(v)) as string
+        })
+        if (apply && changed) {
+          const { error: upErr } = await db
+            .from(table)
+            .update({ [column]: sealed })
+            .eq('id', row.id as string)
+          if (!upErr) rep.updated++
+        }
+      }
+      if (rows.length < 500) break
+    }
+    out.push(missing ? { ...rep, missing: true } : rep)
   }
   return out
 }

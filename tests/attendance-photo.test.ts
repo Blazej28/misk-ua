@@ -31,7 +31,16 @@ describe('lista obecności ze zdjęcia', () => {
   })
 
   it('dni poza okresem umowy nie liczą się do rachunku', () => {
-    const s = buildSchedule({ period: '2026-11', hours: 0, mode: 'exact', contractStart: '2026-11-03', exactDays: [{ day: 2, hours: 8 }, { day: 3, hours: 8 }] })
+    const s = buildSchedule({
+      period: '2026-11',
+      hours: 0,
+      mode: 'exact',
+      contractStart: '2026-11-03',
+      exactDays: [
+        { day: 2, hours: 8 },
+        { day: 3, hours: 8 },
+      ],
+    })
     expect(s.total).toBe(8)
     expect(s.missing).toBe(8)
   })
@@ -41,8 +50,21 @@ describe('lista obecności ze zdjęcia', () => {
       {
         period: '2026-11',
         people: [
-          { id: W[0].id, name: 'Kowalski Jan', days: [{ day: 2, hours: 8, from: null, to: null }, { day: 40, hours: 8, from: null, to: null }], total_hours: 8 },
-          { id: null, name: 'Herusowa Olena', days: [{ day: 5, hours: null, from: '07:00', to: '17:30' }], total_hours: 12 },
+          {
+            id: W[0].id,
+            name: 'Kowalski Jan',
+            days: [
+              { day: 2, hours: 8, from: null, to: null },
+              { day: 40, hours: 8, from: null, to: null },
+            ],
+            total_hours: 8,
+          },
+          {
+            id: null,
+            name: 'Herusowa Olena',
+            days: [{ day: 5, hours: null, from: '07:00', to: '17:30' }],
+            total_hours: 12,
+          },
           { id: null, name: 'Nowak Adam', days: [], total_hours: null },
         ],
       },

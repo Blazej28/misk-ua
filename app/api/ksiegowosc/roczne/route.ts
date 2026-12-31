@@ -1,5 +1,7 @@
+import { apiError } from '@/lib/http/api-errors'
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
+import { glClient } from '@/lib/gl/db'
 import { requireCompanyAccess } from '@/lib/auth/company-access'
 import { isAccountantFor } from '@/lib/tax/access'
 import { isMissingTable } from '@/lib/db-missing'
@@ -8,31 +10,18 @@ import { validateEntry } from '@/lib/gl/auto'
 import { loadAccounts, loadLines, statements } from '@/lib/gl/ledger'
 import { cashFlow } from '@/lib/gl/cashflow'
 import { closingEntry, openingEntry } from '@/lib/gl/closing'
-import { computeCit, DEFAULT_CIT, monthlyPl, type CitAdjustment, type CitSettings } from '@/lib/gl/cit'
+import { computeCit, monthlyPl } from '@/lib/gl/cit'
+import { loadCit } from '@/lib/gl/cit-server'
+import { loadStatementData } from '@/lib/gl/statement-server'
+import { pickPrevious } from '@/lib/gl/previous-year'
 import { ensureYearOpen, insertEntry } from '@/lib/gl/store'
+import { safeErrorStatus, safeErrorText } from '@/lib/security/safe-error'
 
 export const maxDuration = 60
 export const dynamic = 'force-dynamic'
 
 const MISSING_045 = 'Najpierw uruchom skrypt SQL 045-cit-zamkniecie-roku.sql w Supabase.'
 const isDate = (v: unknown) => /^\d{4}-\d{2}-\d{2}$/.test(String(v ?? ''))
-
-async function loadCit(companyId: string, year: number) {
-  const supabase = createServiceRoleClient()
-  const [{ data: s, error: se }, { data: adj }, { data: flags, error: fe }] = await Promise.all([
-    supabase.from('cit_settings').select('*').eq('company_id', companyId).eq('year', year).maybeSingle(),
-    supabase.from('cit_adjustments').select('*').eq('company_id', companyId).eq('year', year).order('month'),
-    supabase.from('gl_accounts').select('number, tax_flag').eq('company_id', companyId),
-  ])
-  const ready = !se && !fe
-  const settings: CitSettings = s
-    ? { rate: Number(s.rate) === 9 ? 9 : 19, method: s.method, simplified_tax: s.simplified_tax == null ? null : Number(s.simplified_tax), loss_deduction: Number(s.loss_deduction) || 0, estonian: !!s.estonian }
-    : DEFAULT_CIT
-  const adjustments = ((ready ? adj : []) ?? []).map(a => ({ ...a, amount: Number(a.amount) })) as (CitAdjustment & { id: string })[]
-  const taxFlags: Record<string, 'nkup' | 'npnp' | null> = {}
-  for (const f of (ready ? flags : []) ?? []) if (f.tax_flag) taxFlags[f.number] = f.tax_flag
-  return { ready, settings, adjustments, taxFlags }
-}
 
 /**
  * GET /api/ksiegowosc/roczne?company_id&year[&to][&buffer=1]
@@ -51,18 +40,38 @@ export async function GET(request: NextRequest) {
   if (!ready) return NextResponse.json({ ready: false })
   try {
     const includeBuffer = sp.get('buffer') === '1'
-    const [lines, prevLines, cit, { data: keys }, { data: fy }] = await Promise.all([
-      loadLines(companyId!, year, { includeBuffer, to }),
-      loadLines(companyId!, year - 1, { includeBuffer }),
-      loadCit(companyId!, year),
-      supabase.from('gl_entries').select('source_key, status').eq('company_id', companyId!).in('source_key', [`zam:${year}`, `bo:${year + 1}`]),
-      supabase.from('gl_fiscal_years').select('year, status').eq('company_id', companyId!).in('year', [year, year + 1]),
-    ])
+    const [lines, prevLines, cit, { data: keys, error: keysErr }, { data: fy, error: fyErr }, saved] =
+      await Promise.all([
+        loadLines(companyId!, year, { includeBuffer, to }),
+        loadLines(companyId!, year - 1, { includeBuffer }),
+        loadCit(companyId!, year),
+        supabase
+          .from('gl_entries')
+          .select('source_key, status')
+          .eq('company_id', companyId!)
+          .in('source_key', [`zam:${year}`, `bo:${year + 1}`]),
+        supabase
+          .from('gl_fiscal_years')
+          .select('year, status')
+          .eq('company_id', companyId!)
+          .in('year', [year, year + 1]),
+        loadStatementData(companyId!, year),
+      ])
+    // Bez tego zamknięty rok wyglądałby jak otwarty (audyt A-10)
+    if (keysErr ?? fyErr) throw new Error((keysErr ?? fyErr)!.message)
     // dekret ZAM pomijamy: RZiS pokazuje obroty roku, a wynik i tak trafia do pasywów A.VII
     const noZam = (ls: typeof lines) => ls.filter(l => l.journal !== 'ZAM')
     const close = statements(noZam(lines), accounts, to)
-    const open = statements(lines.filter(l => l.journal === 'BO'), accounts, `${year}-01-01`)
-    const prev = prevLines.length ? statements(noZam(prevLines), accounts, `${year - 1}-12-31`) : null
+    const open = statements(
+      lines.filter(l => l.journal === 'BO'),
+      accounts,
+      `${year}-01-01`,
+    )
+    // rok poprzedni: z ksiąg albo wpisany ręcznie w zakładce „e-Sprawozdanie”
+    const prev = pickPrevious(
+      saved.previous,
+      prevLines.length ? statements(noZam(prevLines), accounts, `${year - 1}-12-31`) : null,
+    )
     const pl = monthlyPl(lines, accounts, cit.taxFlags)
     return NextResponse.json({
       ready: true,
@@ -74,7 +83,9 @@ export async function GET(request: NextRequest) {
       opening: open,
       cashFlow: cashFlow(open, close),
       cit: { ...cit, result: computeCit(pl, cit.adjustments, cit.settings, cit.settings.loss_deduction) },
-      plAccounts: accounts.filter(a => a.pl_position).map(a => ({ number: a.number, name: a.name, pl_position: a.pl_position })),
+      plAccounts: accounts
+        .filter(a => a.pl_position)
+        .map(a => ({ number: a.number, name: a.name, pl_position: a.pl_position })),
       closing: {
         zam: (keys ?? []).find(k => k.source_key === `zam:${year}`)?.status ?? null,
         bo: (keys ?? []).find(k => k.source_key === `bo:${year + 1}`)?.status ?? null,
@@ -83,7 +94,7 @@ export async function GET(request: NextRequest) {
       },
     })
   } catch (e) {
-    return NextResponse.json({ error: (e as Error).message }, { status: 500 })
+    return NextResponse.json({ error: safeErrorText(e) }, { status: safeErrorStatus(e) })
   }
 }
 
@@ -97,15 +108,18 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   const body = await request.json().catch(() => ({}))
   const companyId: string | undefined = body.company_id
-  const g = await requireCompanyAccess(companyId, { permission: 'finance' })
+  const g = await requireCompanyAccess(companyId, { permission: 'finance', write: true })
   if (g.error) return g.error
-  if (!isAccountantFor(g.access)) return NextResponse.json({ error: 'Księgi prowadzi księgowa' }, { status: 403 })
-  const supabase = createServiceRoleClient()
+  if (!isAccountantFor(g.access)) return apiError(403, 'books_by_accountant')
+  const supabase = glClient(g.access.user.id, `roczne:${String(body.action ?? '')}`)
   const year = Number(body.year)
-  if (!Number.isInteger(year) || year < 2000 || year > 2100) return NextResponse.json({ error: 'Nieprawidłowy rok' }, { status: 400 })
+  if (!Number.isInteger(year) || year < 2000 || year > 2100) return apiError(400, 'invalid_year')
   const fail = (err: { code?: string; message?: string } | null) => {
-    const missing = isMissingTable(err) || /tax_flag/.test(err?.message ?? '')
-    return NextResponse.json({ error: missing ? MISSING_045 : err?.message || 'Nie udało się' }, { status: missing ? 409 : 500 })
+    const missing = isMissingTable(err) || /tax_flag/.test(safeErrorText(err?.message) ?? '')
+    return NextResponse.json(
+      { error: missing ? MISSING_045 : safeErrorText(err?.message) || 'Nie udało się' },
+      { status: missing ? 409 : 500 },
+    )
   }
 
   switch (body.action) {
@@ -128,19 +142,39 @@ export async function POST(request: NextRequest) {
     case 'add_adjustment': {
       const month = Number(body.month)
       const amount = Number(String(body.amount ?? '').replace(',', '.'))
-      if (!(month >= 1 && month <= 12) || !(amount > 0) || !['nkup', 'npnp', 'kup', 'przychod', 'darowizna'].includes(body.kind)) return NextResponse.json({ error: 'Podaj miesiąc, rodzaj i kwotę' }, { status: 400 })
-      const { error } = await supabase.from('cit_adjustments').insert({ company_id: companyId, year, month, kind: body.kind, amount, description: String(body.description ?? '').slice(0, 300) || null })
+      if (
+        !(month >= 1 && month <= 12) ||
+        !(amount > 0) ||
+        !['nkup', 'npnp', 'kup', 'przychod', 'darowizna'].includes(body.kind)
+      )
+        return NextResponse.json({ error: 'Podaj miesiąc, rodzaj i kwotę' }, { status: 400 })
+      const { error } = await supabase.from('cit_adjustments').insert({
+        company_id: companyId,
+        year,
+        month,
+        kind: body.kind,
+        amount,
+        description: String(body.description ?? '').slice(0, 300) || null,
+      })
       if (error) return fail(error)
       return NextResponse.json({ ok: true })
     }
     case 'delete_adjustment': {
-      const { error } = await supabase.from('cit_adjustments').delete().eq('id', String(body.id ?? '')).eq('company_id', companyId!)
+      const { error } = await supabase
+        .from('cit_adjustments')
+        .delete()
+        .eq('id', String(body.id ?? ''))
+        .eq('company_id', companyId!)
       if (error) return fail(error)
       return NextResponse.json({ ok: true })
     }
     case 'tax_flag': {
       const flag = body.flag === 'nkup' || body.flag === 'npnp' ? body.flag : null
-      const { error } = await supabase.from('gl_accounts').update({ tax_flag: flag }).eq('company_id', companyId!).eq('number', String(body.number ?? ''))
+      const { error } = await supabase
+        .from('gl_accounts')
+        .update({ tax_flag: flag })
+        .eq('company_id', companyId!)
+        .eq('number', String(body.number ?? ''))
       if (error) return fail(error)
       return NextResponse.json({ ok: true })
     }
@@ -150,25 +184,62 @@ export async function POST(request: NextRequest) {
       const closed = await ensureYearOpen(companyId!, closingYear)
       if (closed) return NextResponse.json({ error: closed }, { status: 400 })
       const key = body.action === 'closing_entry' ? `zam:${year}` : `bo:${year + 1}`
-      const { data: existing } = await supabase.from('gl_entries').select('id, status').eq('company_id', companyId!).eq('source_key', key).maybeSingle()
-      if (existing?.status === 'posted') return NextResponse.json({ error: body.action === 'closing_entry' ? 'Dekret zamknięcia jest już zaksięgowany.' : 'Bilans otwarcia jest już zaksięgowany. Zmiany wprowadź PK w nowym roku.' }, { status: 400 })
+      const { data: existing } = await supabase
+        .from('gl_entries')
+        .select('id, status')
+        .eq('company_id', companyId!)
+        .eq('source_key', key)
+        .maybeSingle()
+      if (existing?.status === 'posted')
+        return NextResponse.json(
+          {
+            error:
+              body.action === 'closing_entry'
+                ? 'Dekret zamknięcia jest już zaksięgowany.'
+                : 'Bilans otwarcia jest już zaksięgowany. Zmiany wprowadź PK w nowym roku.',
+          },
+          { status: 400 },
+        )
       if (existing) await supabase.from('gl_entries').delete().eq('id', existing.id)
-      const { count } = await supabase.from('gl_entries').select('id', { count: 'exact', head: true }).eq('company_id', companyId!).eq('year', year).eq('status', 'buffer')
-      if (count) return NextResponse.json({ error: `W buforze roku ${year} jest ${count} dowodów. Zaksięguj je najpierw, żeby salda były ostateczne.` }, { status: 400 })
+      const { count, error: bufferErr } = await supabase
+        .from('gl_entries')
+        .select('id', { count: 'exact', head: true })
+        .eq('company_id', companyId!)
+        .eq('year', year)
+        .eq('status', 'buffer')
+      if (bufferErr || count === null)
+        return NextResponse.json(
+          { error: 'Nie udało się sprawdzić bufora. Dekret nie powstał – spróbuj ponownie za chwilę.' },
+          { status: 503 },
+        )
+      if (count)
+        return NextResponse.json(
+          { error: `W buforze roku ${year} jest ${count} dowodów. Zaksięguj je najpierw, żeby salda były ostateczne.` },
+          { status: 400 },
+        )
       const { accounts } = await loadAccounts(companyId!)
       const lines = await loadLines(companyId!, year, {})
-      const entry = body.action === 'closing_entry' ? closingEntry(lines, accounts, year) : openingEntry(lines, accounts, year)
+      const entry =
+        body.action === 'closing_entry' ? closingEntry(lines, accounts, year) : openingEntry(lines, accounts, year)
       if (!entry) return NextResponse.json({ error: 'Brak sald do przeniesienia' }, { status: 400 })
       const known = new Set(accounts.map(a => a.number))
-      const unknown = [...new Set(entry.lines.map(l => l.account_number).filter(n => !known.has(n) && !known.has(synthetic(n))))]
-      if (unknown.length) return NextResponse.json({ error: `Brak kont w planie kont: ${unknown.join(', ')}` }, { status: 400 })
+      const unknown = [
+        ...new Set(entry.lines.map(l => l.account_number).filter(n => !known.has(n) && !known.has(synthetic(n)))),
+      ]
+      if (unknown.length)
+        return NextResponse.json({ error: `Brak kont w planie kont: ${unknown.join(', ')}` }, { status: 400 })
       const err = validateEntry(entry)
       if (err) return NextResponse.json({ error: err }, { status: 400 })
-      const r = await insertEntry(companyId!, entry, g.access.user.id)
+      const r = await insertEntry(
+        companyId!,
+        entry,
+        g.access.user.id,
+        body.action === 'closing_entry' ? 'closing_entry' : 'opening_balance',
+      )
       if ('error' in r && r.error) return fail(r.error)
       return NextResponse.json({ ok: true, lines: entry.lines.length })
     }
     default:
-      return NextResponse.json({ error: 'Nieznana akcja' }, { status: 400 })
+      return apiError(400, 'unknown_action')
   }
 }

@@ -1,5 +1,6 @@
 'use client'
 
+import { APP_LOCALE } from '@/lib/country'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { AlertTriangle, CheckCircle2, ChevronDown, Download, Loader2, RefreshCw, RotateCcw, Square } from 'lucide-react'
 import { toast } from 'sonner'
@@ -75,11 +76,19 @@ const STATUS: Record<RunStatus, { label: string; cls: string }> = {
   error: { label: 'Błąd', cls: 'bg-red-500/15 text-red-300 border-red-500/30' },
 }
 
-const TRIGGER: Record<string, string> = { manual: 'ręcznie', cron: 'nocny', retry: 'ponowienie błędów', miska: 'z MiSKI' }
+const TRIGGER: Record<string, string> = {
+  manual: 'ręcznie',
+  cron: 'nocny',
+  retry: 'ponowienie błędów',
+  miska: 'z MiSKi',
+}
 
-const fmtTime = (iso: string | null) => (iso ? new Date(iso).toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' }) : '–')
+const fmtTime = (iso: string | null) =>
+  iso ? new Date(iso).toLocaleTimeString(APP_LOCALE, { hour: '2-digit', minute: '2-digit' }) : '–'
 const fmtDateTime = (iso: string | null) =>
-  iso ? new Date(iso).toLocaleString('pl-PL', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '–'
+  iso
+    ? new Date(iso).toLocaleString(APP_LOCALE, { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
+    : '–'
 
 function fmtDuration(ms: number) {
   if (!Number.isFinite(ms) || ms <= 0) return '–'
@@ -94,7 +103,9 @@ const pct = (a: number, b: number) => (b > 0 ? Math.min(100, (a / b) * 100) : 0)
 function StatusBadge({ status }: { status: RunStatus }) {
   const s = STATUS[status] ?? STATUS.error
   return (
-    <span className={cn('inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium', s.cls)}>
+    <span
+      className={cn('inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium', s.cls)}
+    >
       {(status === 'running' || status === 'stopping') && <Loader2 className="h-3 w-3 animate-spin" />}
       {status === 'done' && <CheckCircle2 className="h-3 w-3" />}
       {(status === 'error' || status === 'limited') && <AlertTriangle className="h-3 w-3" />}
@@ -195,7 +206,8 @@ export function KsefXmlPanel() {
             {run && <StatusBadge status={run.status} />}
           </div>
           <CardDescription>
-            Pozycje faktur (potrzebne np. MiSCE do „policz pozycje ze słowem rigips”). Pobierane co noc; tu możesz uruchomić od razu.
+            Pozycje faktur (potrzebne np. MiSCe do „policz pozycje ze słowem rigips”). Pobierane co noc; tu możesz
+            uruchomić od razu.
             {state?.last_download && ` Ostatnio pobrana faktura: ${fmtDateTime(state.last_download)}.`}
           </CardDescription>
         </div>
@@ -205,18 +217,30 @@ export function KsefXmlPanel() {
           </Button>
           {errorsTotal > 0 && (
             <Button variant="outline" onClick={() => act('retry')} disabled={!!busy}>
-              {busy === 'retry' ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <RotateCcw className="mr-2 h-4 w-4" />}
+              {busy === 'retry' ? (
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+              ) : (
+                <RotateCcw className="mr-2 h-4 w-4" />
+              )}
               Ponów błędy ({errorsTotal})
             </Button>
           )}
           {running ? (
             <Button variant="outline" onClick={() => act('stop')} disabled={!!busy || run?.status === 'stopping'}>
-              {busy === 'stop' ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Square className="mr-2 h-4 w-4" />}
+              {busy === 'stop' ? (
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+              ) : (
+                <Square className="mr-2 h-4 w-4" />
+              )}
               Zatrzymaj
             </Button>
           ) : (
             <Button onClick={() => act('start')} disabled={!!busy || toDo === 0}>
-              {busy === 'start' ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Download className="mr-2 h-4 w-4" />}
+              {busy === 'start' ? (
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+              ) : (
+                <Download className="mr-2 h-4 w-4" />
+              )}
               Pobierz treść faktur z KSeF
             </Button>
           )}
@@ -229,10 +253,12 @@ export function KsefXmlPanel() {
           <div className="space-y-2">
             <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
               <span className="font-medium">
-                Pobrano {done.toLocaleString('pl-PL')} z {total.toLocaleString('pl-PL')} ({pct(done, total).toFixed(1)}%)
+                Pobrano {done.toLocaleString(APP_LOCALE)} z {total.toLocaleString(APP_LOCALE)} (
+                {pct(done, total).toFixed(1)}
+                %)
               </span>
               <span className="text-muted-foreground tabular-nums">
-                zostało {toDo.toLocaleString('pl-PL')}
+                zostało {toDo.toLocaleString(APP_LOCALE)}
                 {gaveUp > 0 && ` · ${gaveUp} wstrzymanych po ${state.max_attempts} próbach`}
               </span>
             </div>
@@ -258,7 +284,14 @@ export function KsefXmlPanel() {
               <div className="flex flex-wrap gap-x-5 gap-y-1 text-xs text-muted-foreground">
                 <span>Czas: {fmtDuration(elapsed)}</span>
                 {ratePerMin > 0 && <span>Tempo: {ratePerMin.toFixed(1)} faktur/min</span>}
-                {running && <span>Szacowany koniec: {Number.isFinite(eta) ? `za ~${fmtDuration(eta)} (ok. ${fmtTime(new Date(now + eta).toISOString())})` : 'liczę…'}</span>}
+                {running && (
+                  <span>
+                    Szacowany koniec:{' '}
+                    {Number.isFinite(eta)
+                      ? `za ~${fmtDuration(eta)} (ok. ${fmtTime(new Date(now + eta).toISOString())})`
+                      : 'liczę…'}
+                  </span>
+                )}
                 {!running && run.finished_at && <span>Koniec: {fmtDateTime(run.finished_at)}</span>}
                 {run.message && <span className="text-foreground/80">{run.message}</span>}
               </div>
@@ -286,17 +319,25 @@ export function KsefXmlPanel() {
                     </div>
                     <Progress
                       value={pct(r.with_xml, r.total)}
-                      className={cn('h-1.5', r.with_xml >= r.total && r.total > 0 && '[&>[data-slot=progress-indicator]]:bg-emerald-500')}
+                      className={cn(
+                        'h-1.5',
+                        r.with_xml >= r.total && r.total > 0 && '[&>[data-slot=progress-indicator]]:bg-emerald-500',
+                      )}
                     />
                     <div className="flex flex-wrap gap-x-4 text-xs text-muted-foreground">
                       {left === 0 && r.total > 0 && r.errors === 0 && <span className="text-emerald-400">Komplet</span>}
                       {left > 0 && <span>zostało {left}</span>}
                       {p && p.downloaded > 0 && <span>w tym przebiegu +{p.downloaded}</span>}
                       {running && compRate > 0 && left > 0 && <span>~{fmtDuration((left / compRate) * 60_000)}</span>}
-                      {p?.note && (running || !p.limited) && <span className={cn(active ? 'text-blue-300' : 'text-foreground/70')}>{p.note}</span>}
+                      {p?.note && (running || !p.limited) && (
+                        <span className={cn(active ? 'text-blue-300' : 'text-foreground/70')}>{p.note}</span>
+                      )}
                       {p?.limited && !running && (
                         <span className="text-amber-400">
-                          limit zapytań KSeF{p.retry_at && Date.parse(p.retry_at) > now ? ` – można ponowić po ${fmtTime(p.retry_at)}` : ''}
+                          limit zapytań KSeF
+                          {p.retry_at && Date.parse(p.retry_at) > now
+                            ? ` – można ponowić po ${fmtTime(p.retry_at)}`
+                            : ''}
                         </span>
                       )}
                       {p?.error && <span className="text-red-400">brak połączenia z KSeF: {p.error}</span>}
@@ -355,14 +396,18 @@ export function KsefXmlPanel() {
               </CollapsibleTrigger>
               <CollapsibleContent className="mt-2 space-y-1 text-xs">
                 {state.runs.slice(1).map(r => (
-                  <div key={r.id} className="flex flex-wrap items-center justify-between gap-2 border-b border-border/40 py-1 last:border-0">
+                  <div
+                    key={r.id}
+                    className="flex flex-wrap items-center justify-between gap-2 border-b border-border/40 py-1 last:border-0"
+                  >
                     <span className="flex items-center gap-2">
                       <StatusBadge status={r.status} />
                       {fmtDateTime(r.started_at)} · {TRIGGER[r.trigger] ?? r.trigger}
                     </span>
                     <span className="tabular-nums text-muted-foreground">
                       +{r.downloaded}
-                      {r.failed > 0 && `, ${r.failed} błędów`} · {fmtDuration(Date.parse(r.finished_at ?? r.updated_at) - Date.parse(r.started_at))}
+                      {r.failed > 0 && `, ${r.failed} błędów`} ·{' '}
+                      {fmtDuration(Date.parse(r.finished_at ?? r.updated_at) - Date.parse(r.started_at))}
                     </span>
                   </div>
                 ))}

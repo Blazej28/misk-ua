@@ -2,17 +2,17 @@
  * Komunikacja firmy z JEJ klientami (zadania 28A–28C) – logika bez bazy, wspólna dla PL, SK i UA.
  * Testy: tests/client-comm.test.ts.
  *
- * Zasada nadrzędna: to jest kanał firmy (przedsiębiorcy) do jej klientów. Komunikacja MiSKI i biura
+ * Zasada nadrzędna: to jest kanał firmy (przedsiębiorcy) do jej klientów. Komunikacja MiSKi i biura
  * rachunkowego (lib/whatsapp/*, numer META_WA_PHONE_NUMBER_ID) to zupełnie inny kanał – nigdy się nie mieszają:
- *  - wysyłka do klienta firmy NIGDY nie idzie z numeru MiSKI (senderViolation),
- *  - wiadomość przychodząca na numer firmy NIGDY nie trafia do MiSKI AI ani do księgowej.
+ *  - wysyłka do klienta firmy NIGDY nie idzie z numeru MiSKi (senderViolation),
+ *  - wiadomość przychodząca na numer firmy NIGDY nie trafia do MiSKi AI ani do księgowej.
  */
 import { CC_COUNTRY } from './country'
 
 export type CommChannel = 'whatsapp' | 'sms' | 'email'
 /** own = własny numer firmy, misk = numer dostarczony przez MiSK, manual = wiadomość do wysłania z telefonu przedsiębiorcy. */
 export type SenderMode = 'own' | 'misk' | 'manual'
-export type Provider = 'meta' | 'twilio' | 'smsapi' | 'resend' | 'manual'
+export type Provider = 'meta' | 'smsapi' | 'resend' | 'manual'
 export type ChannelStatus = 'active' | 'pending' | 'off'
 export type MsgDirection = 'out' | 'in'
 export type MsgStatus =
@@ -43,7 +43,8 @@ export const EVENTS = [
   'review_request',
 ] as const
 export type CommEvent = (typeof EVENTS)[number]
-export const isEvent = (v: unknown): v is CommEvent => typeof v === 'string' && (EVENTS as readonly string[]).includes(v)
+export const isEvent = (v: unknown): v is CommEvent =>
+  typeof v === 'string' && (EVENTS as readonly string[]).includes(v)
 
 /** Zmienne w szablonach: {{name}} itd. Nazwy techniczne są wspólne dla wszystkich wersji; etykiety w texts.ts. */
 export const TEMPLATE_VARS = ['name', 'company', 'order', 'vehicle', 'amount', 'date', 'address', 'link'] as const
@@ -53,7 +54,8 @@ export type TemplateVars = Partial<Record<TemplateVar, string | null | undefined
 /** Do czego można przypiąć wiadomość. */
 export const REF_TYPES = ['invoice', 'order', 'vehicle', 'project', 'offer', 'protocol', 'other'] as const
 export type RefType = (typeof REF_TYPES)[number]
-export const isRefType = (v: unknown): v is RefType => typeof v === 'string' && (REF_TYPES as readonly string[]).includes(v)
+export const isRefType = (v: unknown): v is RefType =>
+  typeof v === 'string' && (REF_TYPES as readonly string[]).includes(v)
 
 /** Role, które domyślnie mogą pisać do klientów firmy. Księgowa celowo NIE: to kanał przedsiębiorcy, nie biura. */
 export const DEFAULT_ALLOWED_ROLES = ['company_owner', 'company_admin', 'invoicer'] as const
@@ -77,9 +79,16 @@ export function waWindowOpen(lastInboundAt: string | Date | null | undefined, no
  * Numer klienta w E.164 (+…). Numer krajowy bez kierunkowego dostaje kierunkowy kraju tej wersji programu.
  * Zwraca null dla niepoprawnego numeru.
  */
-export function normalizeCustomerPhone(input: unknown, cc: string = CC_COUNTRY.phoneCc, localDigits: number = CC_COUNTRY.phoneLocalDigits): string | null {
+export function normalizeCustomerPhone(
+  input: unknown,
+  cc: string = CC_COUNTRY.phoneCc,
+  localDigits: number = CC_COUNTRY.phoneLocalDigits,
+): string | null {
   if (typeof input !== 'string') return null
-  let s = input.trim().replace(/^(whatsapp|sms|tel):/i, '').replace(/[\s\-().\/]/g, '')
+  let s = input
+    .trim()
+    .replace(/^(whatsapp|sms|tel):/i, '')
+    .replace(/[\s\-().\/]/g, '')
   if (!s) return null
   if (s.startsWith('00')) s = '+' + s.slice(2)
   if (!/^\+?\d+$/.test(s)) return null
@@ -134,7 +143,13 @@ export function renderTemplate(body: string, vars: TemplateVars): { text: string
     return String(v)
   })
   // Po pustych zmiennych zostają podwójne spacje i „ ,” – sprzątamy
-  return { text: text.replace(/[ \t]{2,}/g, ' ').replace(/ +([,.!?])/g, '$1').trim(), missing: [...missing] }
+  return {
+    text: text
+      .replace(/[ \t]{2,}/g, ' ')
+      .replace(/ +([,.!?])/g, '$1')
+      .trim(),
+    missing: [...missing],
+  }
 }
 
 /** Zmienne użyte w szablonie (w kolejności) – do parametrów zatwierdzonego szablonu WhatsApp. */
@@ -151,7 +166,14 @@ export function templateVarsUsed(body: string): TemplateVar[] {
  * Klucz „to samo zdarzenie” – unikalny w firmie (indeks w bazie), więc powiadomienie nie wyjdzie dwa razy,
  * nawet przy dwóch kliknięciach naraz albo ponowionym cronie.
  */
-export function eventDedupeKey(e: { event: string; contractorKey: string; refType?: string | null; refId?: string | null; refLabel?: string | null; extra?: string | null }): string {
+export function eventDedupeKey(e: {
+  event: string
+  contractorKey: string
+  refType?: string | null
+  refId?: string | null
+  refLabel?: string | null
+  extra?: string | null
+}): string {
   const ref = e.refId || (e.refLabel ? e.refLabel.trim().toLowerCase().replace(/\s+/g, ' ') : '') || '-'
   return ['ev', e.event, e.contractorKey, e.refType || '-', ref, e.extra || ''].join('|').slice(0, 400)
 }
@@ -169,7 +191,7 @@ export interface ChannelConfig {
   provider_ref: string | null
 }
 
-/** Numery i identyfikatory MiSKI/biura – z nich firma nigdy nie pisze do swoich klientów. */
+/** Numery i identyfikatory MiSKi/biura – z nich firma nigdy nie pisze do swoich klientów. */
 export interface ReservedSenders {
   phoneNumberIds: string[]
   numbers: string[]
@@ -177,9 +199,13 @@ export interface ReservedSenders {
 
 /**
  * Twarda kontrola przed każdą wysyłką API: nadawca musi należeć do TEJ firmy, być aktywny
- * i nie może być numerem MiSKI. Zwraca powód blokady albo null.
+ * i nie może być numerem MiSKi. Zwraca powód blokady albo null.
  */
-export function senderViolation(companyId: string, cfg: ChannelConfig | null | undefined, reserved: ReservedSenders): string | null {
+export function senderViolation(
+  companyId: string,
+  cfg: ChannelConfig | null | undefined,
+  reserved: ReservedSenders,
+): string | null {
   if (!cfg) return 'no_sender'
   if (!companyId || cfg.company_id !== companyId) return 'wrong_company'
   if (cfg.status !== 'active') return 'inactive'
@@ -188,7 +214,7 @@ export function senderViolation(companyId: string, cfg: ChannelConfig | null | u
   if (ref && reserved.phoneNumberIds.filter(Boolean).includes(ref)) return 'reserved'
   const num = phoneDigits(cfg.sender_number)
   if (num && reserved.numbers.map(phoneDigits).filter(Boolean).includes(num)) return 'reserved'
-  if ((cfg.channel === 'whatsapp' || (cfg.channel === 'sms' && cfg.provider === 'twilio')) && !ref && !num) return 'no_sender'
+  if (cfg.channel === 'whatsapp' && !ref && !num) return 'no_sender'
   return null
 }
 
@@ -222,7 +248,14 @@ export function decideRoute(o: {
 
 // ── Statusy ─────────────────────────────────────────────────────────────────
 
-const RANK: Record<string, number> = { pending_approval: 0, manual_ready: 1, sent: 2, manual_confirmed: 2, delivered: 3, read: 4 }
+const RANK: Record<string, number> = {
+  pending_approval: 0,
+  manual_ready: 1,
+  sent: 2,
+  manual_confirmed: 2,
+  delivered: 3,
+  read: 4,
+}
 
 /** Statusy od dostawcy przychodzą w różnej kolejności – „dostarczono” nie może cofnąć „przeczytano”. */
 export function mergeStatus(current: string, incoming: string): string {
@@ -233,7 +266,7 @@ export function mergeStatus(current: string, incoming: string): string {
   return b > a ? incoming : current
 }
 
-/** Status dostawcy (Meta, Twilio) → nasz. */
+/** Status dostawcy (Meta) → nasz. */
 export function providerStatus(s: string): MsgStatus | null {
   const v = s.toLowerCase()
   if (v === 'read') return 'read'
@@ -245,7 +278,11 @@ export function providerStatus(s: string): MsgStatus | null {
 
 // ── Uprawnienia ─────────────────────────────────────────────────────────────
 
-export function canSendAs(role: string | null | undefined, allowedRoles: readonly string[] | null | undefined, isSuperAdmin = false): boolean {
+export function canSendAs(
+  role: string | null | undefined,
+  allowedRoles: readonly string[] | null | undefined,
+  isSuperAdmin = false,
+): boolean {
   if (isSuperAdmin) return false // superadmin nie pisze do klientów firm w ich imieniu
   if (role === 'company_owner') return true
   const allowed = allowedRoles && allowedRoles.length ? allowedRoles : DEFAULT_ALLOWED_ROLES
@@ -275,7 +312,11 @@ export function isContractorKey(v: unknown): v is string {
 }
 
 /** Koszt szacunkowy wiadomości wg stawek firmy (ręcznie i e-mail = 0). */
-export function estimateCost(channel: CommChannel, route: Route['kind'], prices: { price_sms?: number | null; price_wa?: number | null; price_wa_template?: number | null }): number {
+export function estimateCost(
+  channel: CommChannel,
+  route: Route['kind'],
+  prices: { price_sms?: number | null; price_wa?: number | null; price_wa_template?: number | null },
+): number {
   if (route === 'manual' || channel === 'email') return 0
   if (channel === 'sms') return Number(prices.price_sms ?? 0) || 0
   if (route === 'api_template') return Number(prices.price_wa_template ?? prices.price_wa ?? 0) || 0

@@ -13,8 +13,15 @@ import { ST } from '@/lib/stamps/texts'
 
 type Stamp = StampInfo & { allowed_user_ids?: string[] }
 type Member = StampMember
-type Use = { id: string; created_at: string; who: string; stamps: string[]; source_name: string | null; result_kind: string; file_name: string | null }
-
+type Use = {
+  id: string
+  created_at: string
+  who: string
+  stamps: string[]
+  source_name: string | null
+  result_kind: string
+  file_name: string | null
+}
 
 /** Ustawienia → „Pieczątki i podpisy”: skany pieczątek i podpisów odręcznych, kto może ich używać, podpisywanie PDF i historia. */
 export default function StampsSettingsPage() {
@@ -148,7 +155,9 @@ export default function StampsSettingsPage() {
                             {ST.whoCanUse}:{' '}
                             {s.allowed_user_ids.length === 1 && s.allowed_user_ids[0] === me
                               ? ST.onlyMe
-                              : s.allowed_user_ids.map(id => members.find(m => m.user_id === id)?.name ?? '—').join(', ') || '—'}
+                              : s.allowed_user_ids
+                                  .map(id => members.find(m => m.user_id === id)?.name ?? '—')
+                                  .join(', ') || '—'}
                           </div>
                         )}
                       </div>
@@ -212,7 +221,10 @@ export default function StampsSettingsPage() {
                         <span className="block text-xs text-muted-foreground">{u.stamps.join(', ')}</span>
                       </span>
                       <span className="text-xs text-muted-foreground">
-                        {ST.historyRow(u.who, new Date(u.created_at).toLocaleString(ST.locale, { dateStyle: 'short', timeStyle: 'short' }))}
+                        {ST.historyRow(
+                          u.who,
+                          new Date(u.created_at).toLocaleString(ST.locale, { dateStyle: 'short', timeStyle: 'short' }),
+                        )}
                       </span>
                     </li>
                   ))}
@@ -237,7 +249,9 @@ export default function StampsSettingsPage() {
           }}
         />
       )}
-      {source && companyId && <StampPdfDialog companyId={companyId} source={source} onClose={() => setSource(null)} onDone={() => load()} />}
+      {source && companyId && (
+        <StampPdfDialog companyId={companyId} source={source} onClose={() => setSource(null)} onDone={() => load()} />
+      )}
     </div>
   )
 }

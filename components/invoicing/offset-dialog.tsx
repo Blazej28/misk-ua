@@ -4,7 +4,14 @@ import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
 import { PAID_TEXTS as T } from '@/lib/invoicing/paid-status-texts'
 import { parseOffset, type OffsetInput } from '@/lib/invoicing/offset'
 
@@ -18,7 +25,9 @@ export interface OffsetTarget {
 const LOCALE = T.locale
 const DEFAULT_CURRENCY = T.currency
 const fmt = (n: number, c: string | null) =>
-  new Intl.NumberFormat(LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n) + ' ' + (c || DEFAULT_CURRENCY)
+  new Intl.NumberFormat(LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n) +
+  ' ' +
+  (c || DEFAULT_CURRENCY)
 const today = () => new Date().toLocaleDateString('sv-SE')
 
 /**
@@ -49,7 +58,13 @@ export function OffsetDialog({
   const remaining = target?.remaining ?? 0
   const parsed = parseOffset({ amount, date, doc }, remaining)
   const error =
-    parsed === 'amount' ? T.offsetBadAmount : parsed === 'too_much' ? T.offsetTooMuch : parsed === 'date' ? T.offsetBadDate : null
+    parsed === 'amount'
+      ? T.offsetBadAmount
+      : parsed === 'too_much'
+        ? T.offsetTooMuch
+        : parsed === 'date'
+          ? T.offsetBadDate
+          : null
   const ok = typeof parsed === 'object'
   const left = ok ? Math.max(0, Math.round((remaining - parsed.amount) * 100) / 100) : remaining
 
@@ -58,16 +73,31 @@ export function OffsetDialog({
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>{T.offsetTitle}</DialogTitle>
-          <DialogDescription>{T.offsetIntro(target?.number ?? '', fmt(remaining, target?.currency ?? null))}</DialogDescription>
+          <DialogDescription>
+            {T.offsetIntro(target?.number ?? '', fmt(remaining, target?.currency ?? null))}
+          </DialogDescription>
         </DialogHeader>
         <div className="space-y-3">
           <div className="space-y-1.5">
             <Label htmlFor="offset-amount">
               {T.offsetAmount} ({target?.currency || DEFAULT_CURRENCY})
             </Label>
-            <Input id="offset-amount" inputMode="decimal" autoFocus value={amount} onChange={e => setAmount(e.target.value)} placeholder="0,00" />
+            <Input
+              id="offset-amount"
+              inputMode="decimal"
+              autoFocus
+              value={amount}
+              onChange={e => setAmount(e.target.value)}
+              placeholder="0,00"
+            />
             <p className={`text-xs ${error && amount ? 'text-destructive' : 'text-muted-foreground'}`}>
-              {error && amount ? error : ok ? (left <= 0.005 ? T.offsetAll : T.offsetLeft(fmt(left, target?.currency ?? null))) : ''}
+              {error && amount
+                ? error
+                : ok
+                  ? left <= 0.005
+                    ? T.offsetAll
+                    : T.offsetLeft(fmt(left, target?.currency ?? null))
+                  : ''}
             </p>
           </div>
           <div className="space-y-1.5">
@@ -76,7 +106,13 @@ export function OffsetDialog({
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="offset-doc">{T.offsetDoc}</Label>
-            <Input id="offset-doc" value={doc} maxLength={200} onChange={e => setDoc(e.target.value)} placeholder={T.offsetDocPlaceholder} />
+            <Input
+              id="offset-doc"
+              value={doc}
+              maxLength={200}
+              onChange={e => setDoc(e.target.value)}
+              placeholder={T.offsetDocPlaceholder}
+            />
           </div>
         </div>
         <DialogFooter>

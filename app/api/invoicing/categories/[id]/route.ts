@@ -1,3 +1,4 @@
+import { apiError } from '@/lib/http/api-errors'
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { guardCompanyAdmin } from '@/lib/invoicing/api-guard'
@@ -9,7 +10,11 @@ export const dynamic = 'force-dynamic'
 
 async function load(id: string) {
   const supabase = createServiceRoleClient()
-  const { data } = await supabase.from('invoice_categories').select('id, company_id, archived_at').eq('id', id).maybeSingle()
+  const { data } = await supabase
+    .from('invoice_categories')
+    .select('id, company_id, archived_at')
+    .eq('id', id)
+    .maybeSingle()
   return data as { id: string; company_id: string; archived_at: string | null } | null
 }
 
@@ -30,7 +35,7 @@ async function usage(id: string): Promise<number> {
 export async function PUT(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
   const cat = await load(id)
-  if (!cat) return NextResponse.json({ error: 'Nie znaleziono kategorii' }, { status: 404 })
+  if (!cat) return apiError(404, 'category_not_found')
   const g = await guardCompanyAdmin(cat.company_id)
   if (g.error) return g.error
   const body = (await request.json().catch(() => ({}))) as Record<string, unknown>
@@ -51,12 +56,21 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
       update.spread_months = body.cost_spread === 'spread' ? clampMonths(body.spread_months) : null
     } else return NextResponse.json({ error: 'Zły sposób rozłożenia kosztu' }, { status: 400 })
   }
-  if (typeof body.archived === 'boolean') update.archived_at = body.archived ? cat.archived_at ?? new Date().toISOString() : null
+  if (typeof body.archived === 'boolean')
+    update.archived_at = body.archived ? (cat.archived_at ?? new Date().toISOString()) : null
   const supabase = createServiceRoleClient()
-  const { data, error } = await supabase.from('invoice_categories').update(update).eq('id', id).select(CATEGORY_COLUMNS).single()
+  const { data, error } = await supabase
+    .from('invoice_categories')
+    .update(update)
+    .eq('id', id)
+    .select(CATEGORY_COLUMNS)
+    .single()
   if (error) {
     const dup = /duplicate key|uq_invoice_categories_name/i.test(error.message)
-    return NextResponse.json({ error: dup ? 'Kategoria o tej nazwie już istnieje' : error.message }, { status: 400 })
+    return NextResponse.json(
+      { error: dup ? 'Kategoria o tej nazwie już istnieje' : safeErrorText(error.message) },
+      { status: 400 },
+    )
   }
   return NextResponse.json({ category: toCategory(data) })
 }
@@ -71,7 +85,7 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
 export async function DELETE(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
   const cat = await load(id)
-  if (!cat) return NextResponse.json({ error: 'Nie znaleziono kategorii' }, { status: 404 })
+  if (!cat) return apiError(404, 'category_not_found')
   const g = await guardCompanyAdmin(cat.company_id)
   if (g.error) return g.error
   const supabase = createServiceRoleClient()
@@ -90,10 +104,19 @@ export async function DELETE(request: NextRequest, { params }: { params: Promise
   if (replaceWith) {
     if (replaceWith === id) return NextResponse.json({ error: 'Wybierz inną kategorię' }, { status: 400 })
     const target = await load(replaceWith)
-    if (!target || target.company_id !== cat.company_id) return NextResponse.json({ error: 'Nie znaleziono kategorii docelowej' }, { status: 400 })
+    if (!target || target.company_id !== cat.company_id)
+      return NextResponse.json({ error: 'Nie znaleziono kategorii docelowej' }, { status: 400 })
     const [a, b] = await Promise.all([
-      supabase.from('ksef_imported_invoices').update({ category_id: replaceWith }).eq('category_id', id).eq('company_id', cat.company_id),
-      supabase.from('invoice_line_allocations').update({ category_id: replaceWith }).eq('category_id', id).eq('company_id', cat.company_id),
+      supabase
+        .from('ksef_imported_invoices')
+        .update({ category_id: replaceWith })
+        .eq('category_id', id)
+        .eq('company_id', cat.company_id),
+      supabase
+        .from('invoice_line_allocations')
+        .update({ category_id: replaceWith })
+        .eq('category_id', id)
+        .eq('company_id', cat.company_id),
     ])
     const err = a.error ?? b.error
     if (err) return NextResponse.json({ error: safeErrorText(err?.message) }, { status: 400 })

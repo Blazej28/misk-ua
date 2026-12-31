@@ -9,7 +9,7 @@ import type { AuthorKind, CaseChannel } from '@/lib/messages/case-core'
 export interface NewMessageInput {
   companyId: string
   threadId: string
-  /** null = wiadomość MiSKI (AI) albo systemowa */
+  /** null = wiadomość MiSKi (AI) albo systemowa */
   senderId: string | null
   body: string
   files: File[]
@@ -18,11 +18,11 @@ export interface NewMessageInput {
   replyToId?: string | null
   /** wiadomość przyszła z WhatsApp – nie odsyłamy jej z powrotem na WhatsApp */
   skipWhatsAppForward?: boolean
-  /** Kto pisze: klient / MiSKA (AI) / księgowa / system; brak = wg roli nadawcy w firmie */
+  /** Kto pisze: klient / MiSKa (AI) / księgowa / system; brak = wg roli nadawcy w firmie */
   authorKind?: AuthorKind
   /** Kanał, którym przyszła wiadomość (WhatsApp albo panel); brak = panel */
   channel?: CaseChannel
-  /** Notatka wewnętrzna: widzi ją tylko księgowa (np. propozycja odpowiedzi MiSKI) */
+  /** Notatka wewnętrzna: widzi ją tylko księgowa (np. propozycja odpowiedzi MiSKi) */
   internal?: boolean
   /** Wynik wysyłki na WhatsApp, gdy wysłano ją gdzie indziej (Centrum AI) */
   delivery?: string | null
@@ -63,7 +63,7 @@ export async function addMessage(input: NewMessageInput): Promise<{ id: string }
   const base = { thread_id: input.threadId, company_id: input.companyId, sender_id: input.senderId, body: input.body }
   const { authorKindFor, applyMessageToCase } = await import('@/lib/messages/cases')
   const kind: AuthorKind = input.authorKind ?? (await authorKindFor(input.companyId, input.senderId))
-  // Kolumny spraw z migracji 203; bez nich zapisujemy wiadomość jak wcześniej
+  // Kolumny spraw z migracji 218; bez nich zapisujemy wiadomość jak wcześniej
   const caseCols = {
     author_kind: kind,
     channel: input.channel ?? 'app',
@@ -72,7 +72,11 @@ export async function addMessage(input: NewMessageInput): Promise<{ id: string }
     ...(input.aiAnswerId ? { ai_answer_id: input.aiAnswerId } : {}),
   }
   const withReply = { ...base, ...(input.replyToId ? { reply_to_id: input.replyToId } : {}) }
-  let { data: msg, error } = await supabase.from('messages').insert({ ...withReply, ...caseCols }).select('id, created_at').single()
+  let { data: msg, error } = await supabase
+    .from('messages')
+    .insert({ ...withReply, ...caseCols })
+    .select('id, created_at')
+    .single()
   if (error && /author_kind|channel|internal|delivery|ai_answer_id/.test(error.message ?? '')) {
     ;({ data: msg, error } = await supabase.from('messages').insert(withReply).select('id, created_at').single())
   }
@@ -118,9 +122,16 @@ export async function addMessage(input: NewMessageInput): Promise<{ id: string }
       : Promise.resolve(null),
   ])
   if (!input.skipCase && !input.internal) {
-    await applyMessageToCase({ threadId: input.threadId, companyId: input.companyId, kind, at: msg.created_at as string, body: input.body, senderId: input.senderId, channel: input.channel ?? null, quiet: !!input.aiAnswerId }).catch(e =>
-      console.error('[messages] sprawa:', (e as Error).message),
-    )
+    await applyMessageToCase({
+      threadId: input.threadId,
+      companyId: input.companyId,
+      kind,
+      at: msg.created_at as string,
+      body: input.body,
+      senderId: input.senderId,
+      channel: input.channel ?? null,
+      quiet: !!input.aiAnswerId,
+    }).catch(e => console.error('[messages] sprawa:', (e as Error).message))
   }
   if (!input.skipWhatsAppForward && !input.internal && input.senderId) {
     const delivery = await forwardThreadMessageToWhatsApp({
@@ -134,7 +145,12 @@ export async function addMessage(input: NewMessageInput): Promise<{ id: string }
       console.error('[messages] WhatsApp:', (e as Error).message)
       return 'failed' as const
     })
-    if (delivery) await supabase.from('messages').update({ delivery }).eq('id', msg.id).then(() => undefined)
+    if (delivery)
+      await supabase
+        .from('messages')
+        .update({ delivery })
+        .eq('id', msg.id)
+        .then(() => undefined)
   }
   const senderId = input.senderId
   if (input.skipPush || input.internal || !senderId) return { id: msg.id as string }
@@ -158,7 +174,9 @@ export async function addMessage(input: NewMessageInput): Promise<{ id: string }
 
 /** Pliki z formularza (pole "files", wiele wartości). */
 export function filesFromForm(fd: FormData, field = 'files'): File[] {
-  return fd.getAll(field).filter((f): f is File => typeof f === 'object' && f !== null && 'size' in f && (f as File).size > 0)
+  return fd
+    .getAll(field)
+    .filter((f): f is File => typeof f === 'object' && f !== null && 'size' in f && (f as File).size > 0)
 }
 
 export function attachmentUrl(path: string | null | undefined): string | null {

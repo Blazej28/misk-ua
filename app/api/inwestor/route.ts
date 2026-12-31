@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { requireUser } from '@/lib/auth/company-access'
-import { companySummary, investorScope, investorToday, publicSummary } from '@/lib/investor/server'
+import { companySummary, investorScope, investorToday, mapLimit, publicSummary } from '@/lib/investor/server'
 
 export const dynamic = 'force-dynamic'
 
@@ -10,8 +10,9 @@ export async function GET() {
   if (u.error) return u.error
   const today = investorToday()
   const { companies, needsMigration } = await investorScope(u.user)
-  const summaries = await Promise.all(companies.map(c => companySummary(c, today).then(publicSummary)))
-  const add = (f: (s: (typeof summaries)[number]) => number | null | undefined) => Math.round(summaries.reduce((t, s) => t + (Number(f(s)) || 0), 0) * 100) / 100
+  const summaries = await mapLimit(companies, 4, c => companySummary(c, today).then(publicSummary))
+  const add = (f: (s: (typeof summaries)[number]) => number | null | undefined) =>
+    Math.round(summaries.reduce((t, s) => t + (Number(f(s)) || 0), 0) * 100) / 100
   const totals = {
     revenue: add(s => s.now.revenue),
     costs: add(s => s.now.costs),
@@ -28,5 +29,8 @@ export async function GET() {
     grantsPipeline: add(s => s.grants.pipeline),
     grantsToSpend: add(s => s.grants.toSpend),
   }
-  return NextResponse.json({ today, needsMigration, user: { name: u.user.name }, companies: summaries, totals }, { headers: { 'Cache-Control': 'no-store' } })
+  return NextResponse.json(
+    { today, needsMigration, user: { name: u.user.name }, companies: summaries, totals },
+    { headers: { 'Cache-Control': 'no-store' } },
+  )
 }

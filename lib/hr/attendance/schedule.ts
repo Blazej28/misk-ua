@@ -8,6 +8,7 @@
  *  - tryb „exact”: godziny dzień po dniu z wgranej listy obecności (zdjęcie / PDF); dni bez godzin są wolne.
  * Weekendy, święta, urlopy/dni wolne i dni poza okresem umowy ustawiają się same.
  */
+import { APP_LOCALE } from '@/lib/country'
 import { WEEKDAYS_PL, daysInMonth, iso, parsePeriod, polishHolidays, weekday } from './calendar'
 
 export type AbsenceType = 'urlop' | 'wolne' | 'choroba' | 'nieobecnosc'
@@ -94,7 +95,8 @@ function toMinutes(t: string) {
   if (!m) return 8 * 60
   return Math.min(23, Number(m[1])) * 60 + Math.min(59, Number(m[2]))
 }
-const hhmm = (min: number) => `${String(Math.floor(min / 60) % 24).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`
+const hhmm = (min: number) =>
+  `${String(Math.floor(min / 60) % 24).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`
 
 export function buildSchedule(input: ScheduleInput): ScheduleResult {
   const p = parsePeriod(input.period)
@@ -110,7 +112,16 @@ export function buildSchedule(input: ScheduleInput): ScheduleResult {
   for (let d = 1; d <= n; d++) {
     const date = iso(p.year, p.month, d)
     const wd = weekday(date)
-    const row: DayRow = { date, day: d, weekday: WEEKDAYS_PL[wd], kind: 'work', label: 'Praca', from: null, to: null, hours: 0 }
+    const row: DayRow = {
+      date,
+      day: d,
+      weekday: WEEKDAYS_PL[wd],
+      kind: 'work',
+      label: 'Praca',
+      from: null,
+      to: null,
+      hours: 0,
+    }
     const absence = (input.absences ?? []).find(a => d >= a.from && d <= a.to)
     if (hol.has(date)) {
       row.kind = 'holiday'
@@ -135,7 +146,13 @@ export function buildSchedule(input: ScheduleInput): ScheduleResult {
   const cap = maxDaily * 4
   const quarters = new Array<number>(available.length).fill(0)
   if (input.mode === 'random' && available.length > 0) {
-    randomFill(quarters, target, cap, Math.max(1, Math.min(maxDaily, input.minDaily ?? 2)) * 4, rng(`${input.seed ?? ''}|${input.period}`))
+    randomFill(
+      quarters,
+      target,
+      cap,
+      Math.max(1, Math.min(maxDaily, input.minDaily ?? 2)) * 4,
+      rng(`${input.seed ?? ''}|${input.period}`),
+    )
   } else if (input.mode === 'even' && available.length > 0) {
     const base = Math.floor(target / available.length)
     const extra = target % available.length
@@ -220,7 +237,7 @@ function exactSchedule(
 }
 
 export function fmtHours(h: number) {
-  return Number.isInteger(h) ? String(h) : h.toLocaleString('pl-PL', { maximumFractionDigits: 2 })
+  return Number.isInteger(h) ? String(h) : h.toLocaleString(APP_LOCALE, { maximumFractionDigits: 2 })
 }
 
 /** Prosty powtarzalny generator liczb losowych (mulberry32) z ziarnem z tekstu. */

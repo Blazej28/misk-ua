@@ -7,8 +7,12 @@
  * Plik bez zależności serwerowych, identyczny w PL, SK i UA.
  */
 
+import { mulRound, round2 } from '@/lib/utils'
+
 export interface FxPayment {
   id?: string
+  /** Numer faktury zaliczkowej, gdy wiersz to zaliczka rozliczona tą fakturą końcową */
+  advance?: string | null
   amount: number
   payment_date: string
   exchange_rate?: number | null
@@ -35,25 +39,23 @@ export interface FxSummary {
   missing: number
 }
 
-const r2 = (n: number) => Math.round(n * 100) / 100
-
 export function fxSettlement(invoiceRate: number | null | undefined, payments: FxPayment[]): FxSummary {
   const inv = Number(invoiceRate) || 0
   let positive = 0
   let negative = 0
   let missing = 0
   const rows = payments.map(p => {
-    const invoiceHome = r2(p.amount * inv)
+    const invoiceHome = mulRound(2, p.amount, inv)
     const rate = Number(p.exchange_rate) || 0
     if (!rate || !inv) {
       missing++
       return { ...p, home_amount: null, invoice_home_amount: invoiceHome, diff: null }
     }
-    const home = r2(p.amount * rate)
-    const diff = r2(home - invoiceHome)
-    if (diff > 0) positive = r2(positive + diff)
-    else if (diff < 0) negative = r2(negative + diff)
+    const home = mulRound(2, p.amount, rate)
+    const diff = round2(home - invoiceHome)
+    if (diff > 0) positive = round2(positive + diff)
+    else if (diff < 0) negative = round2(negative + diff)
     return { ...p, home_amount: home, invoice_home_amount: invoiceHome, diff }
   })
-  return { rows, total: r2(positive + negative), positive, negative, missing }
+  return { rows, total: round2(positive + negative), positive, negative, missing }
 }

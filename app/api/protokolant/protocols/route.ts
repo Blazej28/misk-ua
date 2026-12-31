@@ -1,7 +1,14 @@
 import { after, NextRequest, NextResponse } from 'next/server'
 import { notifyProtocolSubmitted } from '@/lib/invoicing/site-protocol-notify'
-import { insertSiteProtocol, ownWriterApproves, requireWriter, writerProjectFor, contractNumberFor } from '@/lib/invoicing/site-protocols-server'
+import {
+  insertSiteProtocol,
+  ownWriterApproves,
+  requireWriter,
+  writerProjectFor,
+  contractNumberFor,
+} from '@/lib/invoicing/site-protocols-server'
 import { missingForSubmit, siteProtocolFieldsFromBody, type SiteProtocol } from '@/lib/invoicing/site-protocols'
+import { todayInCountry } from '@/lib/today'
 
 export const dynamic = 'force-dynamic'
 
@@ -17,10 +24,14 @@ export async function POST(request: NextRequest) {
   if ('error' in proj) return NextResponse.json({ error: proj.error }, { status: 400 })
   const contract = contractNumberFor(proj.project, 'contract_number' in fields ? fields.contract_number : null)
   if (contract !== undefined) fields.contract_number = contract
-  const protocolDate = typeof fields.protocol_date === 'string' ? fields.protocol_date : new Date().toISOString().slice(0, 10)
+  const protocolDate = typeof fields.protocol_date === 'string' ? fields.protocol_date : todayInCountry()
   const submit = body.submit === true
   if (submit) {
-    const missing = missingForSubmit({ items: (fields.items ?? []) as SiteProtocol['items'], client_name: (fields.client_name as string | null) ?? null, protocol_date: protocolDate })
+    const missing = missingForSubmit({
+      items: (fields.items ?? []) as SiteProtocol['items'],
+      client_name: (fields.client_name as string | null) ?? null,
+      protocol_date: protocolDate,
+    })
     if (missing) return NextResponse.json({ error: missing }, { status: 400 })
   }
   const now = new Date().toISOString()

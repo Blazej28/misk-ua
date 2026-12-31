@@ -3,6 +3,9 @@
  * Czyste funkcje, bez bazy (testy: tests/office-time-core.test.ts).
  */
 
+import { APP_TIME_ZONE } from '@/lib/country'
+import { round2 } from '@/lib/utils'
+
 export const MAX_ENTRY_MINUTES = 24 * 60
 /** Domyślny próg stawki godzinowej, poniżej którego klient jest „źle wyceniony”. */
 export const DEFAULT_MIN_HOURLY_RATE = 100
@@ -24,7 +27,12 @@ export interface TimeEntryLike {
 
 /** Data w Polsce (YYYY-MM-DD). */
 export function warsawDate(d: Date = new Date()): string {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Warsaw', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d)
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: APP_TIME_ZONE,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(d)
 }
 
 /** Minuty między startem a stopem timera (zaokrąglone, co najmniej 1, najwyżej doba). */
@@ -34,18 +42,31 @@ export function timerMinutes(startedAt: string | Date, endedAt: string | Date): 
   return Math.min(MAX_ENTRY_MINUTES, Math.max(1, Math.round(ms / 60000)))
 }
 
-/** Czas wpisany ręcznie: liczba minut albo „1:30”, „1,5 h”, „90 min”. Zwraca null, gdy nie da się odczytać. */
-export function parseDuration(input: string | number | null | undefined): number | null {
-  if (typeof input === 'number') return Number.isFinite(input) && input > 0 && input <= MAX_ENTRY_MINUTES ? Math.round(input) : null
-  const s = String(input ?? '').trim().toLowerCase().replace(/\s+/g, ' ')
+/** Przy zapisie „godziny i minuty” minut jest najwyżej 59: „1:99” to literówka, a nie 2 h 39 min. */
+const hoursAndMinutes = (h: string, m: string) => (Number(m) > 59 ? null : Number(h) * 60 + Number(m))
+
+/**
+ * Czas wpisany ręcznie: liczba minut albo „1:30”, „1,5 h”, „90 min”. Zwraca null, gdy nie da się odczytać
+ * albo wychodzi więcej niż `max` minut (domyślnie doba).
+ */
+export function parseDuration(
+  input: string | number | null | undefined,
+  max: number = MAX_ENTRY_MINUTES,
+): number | null {
+  if (typeof input === 'number') return Number.isFinite(input) && input > 0 && input <= max ? Math.round(input) : null
+  const s = String(input ?? '')
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
   if (!s) return null
   let m: RegExpMatchArray | null
   let minutes: number | null = null
-  if ((m = s.match(/^(\d{1,2}):(\d{1,2})$/))) minutes = Number(m[1]) * 60 + Number(m[2])
-  else if ((m = s.match(/^(\d+(?:[.,]\d+)?) ?(h|godz\.?|godzin[ay]?)$/))) minutes = Math.round(Number(m[1].replace(',', '.')) * 60)
-  else if ((m = s.match(/^(\d+) ?h ?(\d+) ?(m|min\.?)?$/))) minutes = Number(m[1]) * 60 + Number(m[2])
+  if ((m = s.match(/^(\d{1,3}):(\d{1,2})$/))) minutes = hoursAndMinutes(m[1], m[2])
+  else if ((m = s.match(/^(\d+(?:[.,]\d+)?) ?(h|godz\.?|godzin[ay]?)$/)))
+    minutes = Math.round(Number(m[1].replace(',', '.')) * 60)
+  else if ((m = s.match(/^(\d+) ?h ?(\d+) ?(m|min\.?)?$/))) minutes = hoursAndMinutes(m[1], m[2])
   else if ((m = s.match(/^(\d+) ?(m|min\.?|minut[ay]?)?$/))) minutes = Number(m[1])
-  if (minutes === null || !Number.isFinite(minutes) || minutes <= 0 || minutes > MAX_ENTRY_MINUTES) return null
+  if (minutes === null || !Number.isFinite(minutes) || minutes <= 0 || minutes > max) return null
   return minutes
 }
 
@@ -58,7 +79,7 @@ export function formatMinutes(minutes: number): string {
   return r ? `${h} h ${r} min` : `${h} h`
 }
 
-export type PricingStatus = 'bad' | 'warn' | 'ok' | 'no_fee' | 'no_time'
+export type PricingStatus = 'bad' | 'warn' | 'ok' | 'no_fee' | 'no_time' | 'no_cost'
 
 export interface ClientProfit {
   company_id: string
@@ -69,9 +90,9 @@ export interface ClientProfit {
   effective_rate: number | null
   /** Koszt pracy: suma godzin każdej osoby × jej koszt godziny. */
   labor_cost: number
-  /** Opłata − koszt pracy; null bez opłaty. */
+  /** Opłata − koszt pracy; null bez opłaty i gdy części czasu brakuje kosztu godziny (chyba że już widać stratę). */
   margin: number | null
-  /** Marża w % opłaty; null bez opłaty albo przy opłacie 0. */
+  /** Marża w % opłaty; null jak wyżej i przy opłacie 0. */
   margin_pct: number | null
   /** Czas osób bez wpisanego kosztu godziny (koszt pracy jest wtedy zaniżony). */
   minutes_without_rate: number
@@ -79,14 +100,23 @@ export interface ClientProfit {
   by_user: { user_id: string; minutes: number; cost: number }[]
 }
 
-const round2 = (n: number) => Math.round(n * 100) / 100
-
-/** Ocena wyceny klienta: źle wyceniony (stawka poniżej progu albo strata), na granicy, dobrze. */
-export function pricingStatus(fee: number | null, minutes: number, margin: number | null, minRate: number): PricingStatus {
+/**
+ * Ocena wyceny klienta: źle wyceniony (stawka poniżej progu albo strata), na granicy, dobrze.
+ * Gdy części czasu brakuje kosztu godziny, dobrej oceny nie ma („no_cost”) – strata mogłaby się pod nią ukryć;
+ * zła ocena zostaje, bo brakujący koszt może ją tylko pogorszyć.
+ */
+export function pricingStatus(
+  fee: number | null,
+  minutes: number,
+  margin: number | null,
+  minRate: number,
+  minutesWithoutCost = 0,
+): PricingStatus {
   if (fee === null) return 'no_fee'
   if (minutes <= 0) return 'no_time'
   const rate = fee / (minutes / 60)
   if (rate < minRate || (margin !== null && margin < 0)) return 'bad'
+  if (minutesWithoutCost > 0) return 'no_cost'
   if (rate < minRate * WARN_FACTOR) return 'warn'
   return 'ok'
 }
@@ -120,30 +150,33 @@ export function clientProfitReport(
       minutes += m
       cost += c
       if (rate == null) withoutRate += m
-      return { user_id, minutes: m, cost: round2(c) }
+      return { user_id, minutes: Math.round(m), cost: round2(c) }
     })
     by_user.sort((a, b) => b.minutes - a.minutes)
     const feeRaw = fees[id]
     const fee = feeRaw == null ? null : Number(feeRaw)
     const hours = minutes / 60
-    const margin = fee === null ? null : round2(fee - cost)
+    // Zaokrąglenie dopiero tu, na sumie miesiąca; poniżej pół minuty = brak czasu
+    const shown = Math.round(minutes)
+    const partial = fee === null ? null : round2(fee - cost)
+    const margin = partial !== null && withoutRate > 0 && partial >= 0 ? null : partial
     return {
       company_id: id,
-      minutes,
+      minutes: shown,
       hours: round2(hours),
       fee,
-      effective_rate: fee !== null && minutes > 0 ? round2(fee / hours) : null,
+      effective_rate: fee !== null && shown > 0 ? round2(fee / hours) : null,
       labor_cost: round2(cost),
       margin,
-      margin_pct: fee ? round2(((fee - cost) / fee) * 100) : null,
-      minutes_without_rate: withoutRate,
-      status: pricingStatus(fee, minutes, margin, minRate),
+      margin_pct: fee && margin !== null ? round2((margin / fee) * 100) : null,
+      minutes_without_rate: withoutRate > 0 ? Math.max(1, Math.round(withoutRate)) : 0,
+      status: pricingStatus(fee, shown > 0 ? minutes : 0, margin, minRate, withoutRate),
       by_user,
     }
   })
 }
 
-const STATUS_ORDER: Record<PricingStatus, number> = { bad: 0, warn: 1, no_fee: 2, ok: 3, no_time: 4 }
+const STATUS_ORDER: Record<PricingStatus, number> = { bad: 0, warn: 1, no_cost: 2, no_fee: 3, ok: 4, no_time: 5 }
 
 /** Kolejność w raporcie: najpierw źle wycenieni, potem najniższa stawka i najwięcej godzin. */
 export function sortProfit(a: ClientProfit, b: ClientProfit): number {
@@ -164,7 +197,11 @@ export interface StaffMonth {
 }
 
 /** Rozliczenie czasu pracowników biura za miesiąc: godziny razem, liczba klientów i dni, koszt. */
-export function staffMonthReport(userIds: string[], entries: TimeEntryLike[], rates: Record<string, number | null | undefined>): StaffMonth[] {
+export function staffMonthReport(
+  userIds: string[],
+  entries: TimeEntryLike[],
+  rates: Record<string, number | null | undefined>,
+): StaffMonth[] {
   const ids = [...new Set([...userIds, ...entries.filter(e => !e.running && e.minutes > 0).map(e => e.user_id)])]
   return ids
     .map(user_id => {
@@ -173,7 +210,7 @@ export function staffMonthReport(userIds: string[], entries: TimeEntryLike[], ra
       const rate = rates[user_id]
       return {
         user_id,
-        minutes,
+        minutes: Math.round(minutes),
         hourly_cost: rate == null ? null : Number(rate),
         cost: rate == null ? 0 : round2((minutes / 60) * Number(rate)),
         clients: new Set(own.map(e => e.company_id)).size,
@@ -204,7 +241,11 @@ export interface TimeSuggestion {
  * Podpowiedzi czasu z aktywności w panelu klienta: dla każdego dnia i firmy, w której ktoś pracował
  * w programie, różnica między czasem aktywności a czasem już zapisanym (timer, ręczne wpisy).
  */
-export function activitySuggestions(activity: ActivityRow[], entries: TimeEntryLike[], allowedCompanies?: Set<string>): TimeSuggestion[] {
+export function activitySuggestions(
+  activity: ActivityRow[],
+  entries: TimeEntryLike[],
+  allowedCompanies?: Set<string>,
+): TimeSuggestion[] {
   const act = new Map<string, number>()
   for (const a of activity) {
     if (!a.company_id || (allowedCompanies && !allowedCompanies.has(a.company_id))) continue
@@ -258,11 +299,29 @@ export function autoTickMs(lastTick: number, now: number, lastInput: number, vis
  * Firmy, przy których czas osoby liczy się sam: jest w nich księgową, poza firmą biura (własna księgowość biura się nie liczy).
  * Właściciel w firmie klienta nie wyklucza – księgowa, która dodała klienta, zostaje też jego Właścicielem.
  */
-export function autoTrackedCompanies(memberships: { company_id: string; role: string }[], officeId: string | null): string[] {
-  return [...new Set(memberships.filter(m => (m.role === 'accountant' || m.role === 'accountant_admin') && m.company_id !== officeId).map(m => m.company_id))]
+export function autoTrackedCompanies(
+  memberships: { company_id: string; role: string }[],
+  officeId: string | null,
+): string[] {
+  return [
+    ...new Set(
+      memberships
+        .filter(m => (m.role === 'accountant' || m.role === 'accountant_admin') && m.company_id !== officeId)
+        .map(m => m.company_id),
+    ),
+  ]
 }
 
-/** Dzienne sumy czasu automatycznego jako wpisy do raportu (minuty zaokrąglone). */
-export function autoAsEntries(rows: { user_id: string; company_id: string; work_date: string; seconds: number }[]): TimeEntryLike[] {
-  return rows.map(r => ({ user_id: r.user_id, company_id: r.company_id, work_date: r.work_date, minutes: Math.round((Number(r.seconds) || 0) / 60) })).filter(e => e.minutes > 0)
+/** Dzienne sumy czasu automatycznego jako wpisy do raportu. Minuty dokładne (ułamki) – zaokrągla dopiero suma miesiąca. */
+export function autoAsEntries(
+  rows: { user_id: string; company_id: string; work_date: string; seconds: number }[],
+): TimeEntryLike[] {
+  return rows
+    .map(r => ({
+      user_id: r.user_id,
+      company_id: r.company_id,
+      work_date: r.work_date,
+      minutes: (Number(r.seconds) || 0) / 60,
+    }))
+    .filter(e => e.minutes > 0)
 }

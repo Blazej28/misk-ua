@@ -3,7 +3,17 @@
  * Bez importów serwerowych: używane w API, w akcji WhatsApp i w przeglądarce.
  */
 import { normalizeSearchText } from '@/lib/search-text'
-import { CONDITIONS, RIMS, SEASONS, cleanTread, normPlate, phoneDigits, type Condition, type Rims, type Season } from './core'
+import {
+  CONDITIONS,
+  RIMS,
+  SEASONS,
+  cleanTread,
+  normPlate,
+  phoneDigits,
+  type Condition,
+  type Rims,
+  type Season,
+} from './core'
 import { T } from './texts'
 
 export interface TireReading {
@@ -50,7 +60,13 @@ const text = (v: unknown, max = 120): string | null => {
 }
 
 const pick = <K extends string>(v: unknown, allowed: readonly K[]): K | null => {
-  const s = typeof v === 'string' ? v.trim().toLowerCase().replace(/[\s-]+/g, '_') : ''
+  const s =
+    typeof v === 'string'
+      ? v
+          .trim()
+          .toLowerCase()
+          .replace(/[\s-]+/g, '_')
+      : ''
   return (allowed as readonly string[]).includes(s) ? (s as K) : null
 }
 
@@ -58,7 +74,10 @@ const pick = <K extends string>(v: unknown, allowed: readonly K[]): K | null => 
 export function cleanSize(v: unknown): string | null {
   const s = text(v, 40)
   if (!s) return null
-  const m = /(\d{3})\s*[/\\]\s*(\d{2})\s*Z?R?\s*F?\s*(\d{2}(?:[.,]5)?)\s*C?\s*(\d{2,3}(?:\/\d{2,3})?)?\s*([A-Z]{1,2})?/i.exec(s.replace(/[–—]/g, '-'))
+  const m =
+    /(\d{3})\s*[/\\]\s*(\d{2})\s*Z?R?\s*F?\s*(\d{2}(?:[.,]5)?)\s*C?\s*(\d{2,3}(?:\/\d{2,3})?)?\s*([A-Z]{1,2})?/i.exec(
+      s.replace(/[–—]/g, '-'),
+    )
   if (!m) return s.toUpperCase()
   const load = m[4] && m[5] ? ` ${m[4]}${m[5].toUpperCase()}` : ''
   return `${m[1]}/${m[2]} R${m[3].replace(',', '.')}${load}`
@@ -110,13 +129,27 @@ export function mergeReadings(list: TireReading[]): TireReading {
   for (const r of list) {
     if (!r.is_tire) continue
     out.is_tire = true
-    for (const k of ['season', 'quantity', 'brand', 'model', 'size', 'dot', 'condition', 'rims', 'rims_info', 'tpms', 'plate', 'notes'] as const) {
+    for (const k of [
+      'season',
+      'quantity',
+      'brand',
+      'model',
+      'size',
+      'dot',
+      'condition',
+      'rims',
+      'rims_info',
+      'tpms',
+      'plate',
+      'notes',
+    ] as const) {
       if (out[k] === null && r[k] !== null) (out as unknown as Record<string, unknown>)[k] = r[k]
     }
     out.tread_mm.push(...r.tread_mm)
     if (r.damages && !damages.includes(r.damages)) damages.push(r.damages)
     // gorszy stan wygrywa
-    if (r.condition && out.condition && CONDITIONS.indexOf(r.condition) > CONDITIONS.indexOf(out.condition)) out.condition = r.condition
+    if (r.condition && out.condition && CONDITIONS.indexOf(r.condition) > CONDITIONS.indexOf(out.condition))
+      out.condition = r.condition
   }
   out.tread_mm = out.tread_mm.slice(0, 12)
   out.damages = damages.length ? damages.join('; ').slice(0, 500) : null
@@ -176,7 +209,10 @@ export function platesInText(text: string | null | undefined): string[] {
   const L = 'A-Z\\u00C0-\\u024F\\u0400-\\u04FF'
   const lettersOnly = new RegExp(`^[${L}]{1,3}$`)
   const plate = new RegExp(`^[${L}]{1,3}[${L}\\d]{2,7}$`)
-  const tokens = String(text ?? '').toUpperCase().split(/[\s,;:()„”"'!?]+/).filter(Boolean)
+  const tokens = String(text ?? '')
+    .toUpperCase()
+    .split(/[\s,;:()„”"'!?]+/)
+    .filter(Boolean)
   for (let i = 0; i < tokens.length; i++) {
     const t = normPlate(tokens[i])
     const cand = lettersOnly.test(t) && tokens[i + 1] && /\d/.test(tokens[i + 1]) ? t + normPlate(tokens[i + 1]) : t
@@ -226,7 +262,9 @@ export function matchCustomer(
     })
     if (full.length === 1) return { customerId: full[0].id, plate: firstPlate }
     const bySurname = customers.filter(c => {
-      const words = normalizeSearchText(c.name).split(' ').filter(w => w.length >= 4)
+      const words = normalizeSearchText(c.name)
+        .split(' ')
+        .filter(w => w.length >= 4)
       return words.length > 0 && hay.includes(` ${words[words.length - 1]} `)
     })
     if (bySurname.length === 1) return { customerId: bySurname[0].id, plate: firstPlate }

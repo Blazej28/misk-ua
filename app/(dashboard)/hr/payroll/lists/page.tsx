@@ -1,12 +1,13 @@
 'use client'
 
+import { APP_LOCALE } from '@/lib/country'
 import { useEffect, useState } from 'react'
 import { useApp } from '@/lib/context'
 import { PayrollList } from '@/lib/types'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
-import { Plus, Eye, Trash2 } from 'lucide-react'
+import { Plus, Eye, Trash2, FileSpreadsheet } from 'lucide-react'
 import Link from 'next/link'
 import { toast } from 'sonner'
 
@@ -72,12 +73,20 @@ export default function PayrollListsPage() {
           <h1 className="text-3xl font-bold tracking-tight">Listy wynagrodzeń</h1>
           <p className="text-gray-600 mt-2">Zarządzaj listami wynagrodzeń i procesami płacowymi</p>
         </div>
-        <Link href="/hr/payroll/new">
-          <Button>
-            <Plus className="w-4 h-4 mr-2" />
-            Nowa lista
-          </Button>
-        </Link>
+        <div className="flex flex-wrap gap-2">
+          <Link href="/hr/payroll/zbiorcza">
+            <Button variant="outline">
+              <FileSpreadsheet className="w-4 h-4 mr-2" />
+              Lista płac zbiorcza
+            </Button>
+          </Link>
+          <Link href="/hr/payroll/new">
+            <Button>
+              <Plus className="w-4 h-4 mr-2" />
+              Nowa lista
+            </Button>
+          </Link>
+        </div>
       </div>
 
       {payrolls.length === 0 ? (
@@ -91,33 +100,38 @@ export default function PayrollListsPage() {
         </Card>
       ) : (
         <div className="grid gap-4">
-          {payrolls.map((payroll) => (
+          {payrolls.map(payroll => (
             <Card key={payroll.id} className="hover:shadow-md transition-shadow">
               <CardContent className="pt-6">
                 <div className="flex justify-between items-start mb-4">
                   <div>
                     <h3 className="font-semibold text-lg">{payroll.name}</h3>
                     <p className="text-sm text-gray-600">
-                      {new Date(payroll.pay_period_start).toLocaleDateString('pl-PL')} - {new Date(payroll.pay_period_end).toLocaleDateString('pl-PL')}
+                      {new Date(payroll.pay_period_start).toLocaleDateString(APP_LOCALE)} -{' '}
+                      {new Date(payroll.pay_period_end).toLocaleDateString(APP_LOCALE)}
                     </p>
                   </div>
-                  <Badge className={getStatusColor(payroll.status)}>
-                    {getStatusLabel(payroll.status)}
-                  </Badge>
+                  <Badge className={getStatusColor(payroll.status)}>{getStatusLabel(payroll.status)}</Badge>
                 </div>
 
                 <div className="grid grid-cols-3 gap-4 mb-4 pb-4 border-b">
                   <div>
                     <p className="text-sm text-gray-600">Brutto</p>
-                    <p className="font-semibold">{payroll.total_gross.toLocaleString('pl-PL', { minimumFractionDigits: 2 })} PLN</p>
+                    <p className="font-semibold">
+                      {payroll.total_gross.toLocaleString(APP_LOCALE, { minimumFractionDigits: 2 })} PLN
+                    </p>
                   </div>
                   <div>
                     <p className="text-sm text-gray-600">Netto</p>
-                    <p className="font-semibold">{payroll.total_net.toLocaleString('pl-PL', { minimumFractionDigits: 2 })} PLN</p>
+                    <p className="font-semibold">
+                      {payroll.total_net.toLocaleString(APP_LOCALE, { minimumFractionDigits: 2 })} PLN
+                    </p>
                   </div>
                   <div>
                     <p className="text-sm text-gray-600">Składki pracodawcy</p>
-                    <p className="font-semibold">{payroll.total_company_contributions.toLocaleString('pl-PL', { minimumFractionDigits: 2 })} PLN</p>
+                    <p className="font-semibold">
+                      {payroll.total_company_contributions.toLocaleString(APP_LOCALE, { minimumFractionDigits: 2 })} PLN
+                    </p>
                   </div>
                 </div>
 
@@ -126,6 +140,12 @@ export default function PayrollListsPage() {
                     <Button variant="outline" size="sm">
                       <Eye className="w-4 h-4 mr-2" />
                       Szczegóły
+                    </Button>
+                  </Link>
+                  <Link href={`/hr/payroll/zbiorcza?month=${String(payroll.pay_period_start).slice(0, 7)}`}>
+                    <Button variant="ghost" size="sm">
+                      <FileSpreadsheet className="w-4 h-4 mr-2" />
+                      Zbiorcza za miesiąc
                     </Button>
                   </Link>
                 </div>

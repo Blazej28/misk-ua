@@ -5,10 +5,19 @@ import { Loader2, Search, Send } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { api } from '@/components/invoicing/api'
+import { api } from '@/lib/http/client'
 import { todayLocal } from '@/lib/przechowalnia/core'
 import { T, fmtSlot } from '@/lib/bookings/texts'
-import { CustomerFields, Field, MessageOutcome, emptyCustomer, selectCls, type Catalog, type MessageResult, type SlotRow } from './ui'
+import {
+  CustomerFields,
+  Field,
+  MessageOutcome,
+  emptyCustomer,
+  selectCls,
+  type Catalog,
+  type MessageResult,
+  type SlotRow,
+} from './ui'
 
 export interface ProposePrefill {
   customer_name?: string | null
@@ -21,10 +30,20 @@ export interface ProposePrefill {
 }
 
 /**
- * „Zaproponuj terminy”: MiSKA szuka wolnych terminów (różne dni), użytkownik zaznacza, które wysłać,
+ * „Zaproponuj terminy”: MiSKa szuka wolnych terminów (różne dni), użytkownik zaznacza, które wysłać,
  * wiadomość idzie SMS-em / WhatsAppem / e-mailem (albo czeka na wysłanie z telefonu firmy).
  */
-export function ProposeForm({ companyId, catalog, prefill, onDone }: { companyId: string; catalog: Catalog; prefill?: ProposePrefill; onDone?: () => void }) {
+export function ProposeForm({
+  companyId,
+  catalog,
+  prefill,
+  onDone,
+}: {
+  companyId: string
+  catalog: Catalog
+  prefill?: ProposePrefill
+  onDone?: () => void
+}) {
   const [c, setC] = useState({
     ...emptyCustomer,
     customer_name: prefill?.customer_name ?? '',
@@ -63,7 +82,14 @@ export function ProposeForm({ companyId, catalog, prefill, onDone }: { companyId
       const slots = (candidates ?? []).filter(s => picked.includes(s.start))
       const r = await api<{ message: MessageResult | null; text: string }>('/api/wizyty/offers', {
         method: 'POST',
-        body: JSON.stringify({ company_id: companyId, ...c, service_id: serviceId || null, resource_id: resourceId || null, slots, reschedule_of: prefill?.reschedule_of ?? null }),
+        body: JSON.stringify({
+          company_id: companyId,
+          ...c,
+          service_id: serviceId || null,
+          resource_id: resourceId || null,
+          slots,
+          reschedule_of: prefill?.reschedule_of ?? null,
+        }),
       })
       setResult(r)
       onDone?.()
@@ -79,7 +105,9 @@ export function ProposeForm({ companyId, catalog, prefill, onDone }: { companyId
   return (
     <Card className="border-primary">
       <CardHeader>
-        <CardTitle className="text-base">{prefill?.reschedule_of ? T.calendar.proposeMove : T.offers.newTitle}</CardTitle>
+        <CardTitle className="text-base">
+          {prefill?.reschedule_of ? T.calendar.proposeMove : T.offers.newTitle}
+        </CardTitle>
       </CardHeader>
       <CardContent className="space-y-4">
         <div className="grid items-end gap-3 sm:grid-cols-4">
@@ -114,7 +142,8 @@ export function ProposeForm({ companyId, catalog, prefill, onDone }: { companyId
             <input type="date" className={selectCls} value={fromDate} onChange={e => setFromDate(e.target.value)} />
           </Field>
           <Button variant="outline" onClick={search} disabled={busy}>
-            {busy ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Search className="mr-1.5 h-4 w-4" />} {T.offers.preview}
+            {busy ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Search className="mr-1.5 h-4 w-4" />}{' '}
+            {T.offers.preview}
           </Button>
         </div>
         {candidates && (
@@ -128,7 +157,9 @@ export function ProposeForm({ companyId, catalog, prefill, onDone }: { companyId
                   <button
                     key={s.start}
                     type="button"
-                    onClick={() => setPicked(p => (on ? p.filter(x => x !== s.start) : p.length >= 5 ? p : [...p, s.start]))}
+                    onClick={() =>
+                      setPicked(p => (on ? p.filter(x => x !== s.start) : p.length >= 5 ? p : [...p, s.start]))
+                    }
                     className={`rounded-md border px-3 py-1.5 text-sm ${on ? 'border-primary bg-primary text-primary-foreground' : 'hover:bg-muted'}`}
                   >
                     {fmtSlot(s.start)}

@@ -72,12 +72,12 @@ export default function WriterOfferPage({ params }: { params: Promise<{ token: s
         {done ? (
           <CardHeader>
             <div className="mb-2 flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-500/10">
-              <CheckCircle2 className="h-5 w-5 text-emerald-600" />
+              <CheckCircle2 className="h-5 w-5 text-emerald-700 dark:text-emerald-400" />
             </div>
             <CardTitle>Gotowe</CardTitle>
             <CardDescription>
-              {done.writer} ({done.client}) jest teraz protokolantem firmy {done.company}. Gdy prześle protokół, dostaniesz powiadomienie – zatwierdzisz go
-              i wystawisz fakturę w Faktury i sprzedaż → Protokoły odbioru robót.
+              {done.writer} ({done.client}) jest teraz protokolantem firmy {done.company}. Gdy prześle protokół,
+              dostaniesz powiadomienie – zatwierdzisz go i wystawisz fakturę w Sprzedaż → Protokoły odbioru robót.
             </CardDescription>
             <Button className="mt-3 w-full" asChild>
               <Link href="/invoices/protokoly-robot">Przejdź do protokołów</Link>
@@ -100,8 +100,9 @@ export default function WriterOfferPage({ params }: { params: Promise<{ token: s
               </div>
               <CardTitle>{info.from_company} chce sporządzać Twoje protokoły</CardTitle>
               <CardDescription>
-                {info.from_company} prosi, żeby {info.writer_name} był(a) protokolantem Twojej firmy{info.site ? ` (budowa: ${info.site})` : ''}. Zleceniodawca
-                sam przygotuje i prześle protokoły odbioru robót, a Ty tylko je zatwierdzisz i jednym kliknięciem wystawisz fakturę. Zleceniodawca nie zobaczy
+                {info.from_company} prosi, żeby {info.writer_name} był(a) protokolantem Twojej firmy
+                {info.site ? ` (budowa: ${info.site})` : ''}. Zleceniodawca sam przygotuje i prześle protokoły odbioru
+                robót, a Ty tylko je zatwierdzisz i jednym kliknięciem wystawisz fakturę. Zleceniodawca nie zobaczy
                 innych danych Twojej firmy, a dostęp odbierzesz w każdej chwili.
               </CardDescription>
               {info.note && <p className="mt-2 rounded-md bg-muted px-3 py-2 text-sm">{info.note}</p>}
@@ -112,8 +113,8 @@ export default function WriterOfferPage({ params }: { params: Promise<{ token: s
                   <p className="text-sm text-muted-foreground">Zalogowano jako {info.logged_in_as}.</p>
                   {info.companies.length === 0 ? (
                     <p className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:bg-amber-950/30 dark:text-amber-200">
-                      Na tym koncie nie ma firmy, w której jesteś Właścicielem albo Administratorem. Dodaj swoją firmę i wróć do tego linku albo zaloguj się na
-                      konto firmy.
+                      Na tym koncie nie ma firmy, w której jesteś Właścicielem albo Administratorem. Dodaj swoją firmę i
+                      wróć do tego linku albo zaloguj się na konto firmy.
                     </p>
                   ) : (
                     <div className="space-y-1.5">
@@ -139,7 +140,8 @@ export default function WriterOfferPage({ params }: { params: Promise<{ token: s
                     </Button>
                   ) : (
                     <Button className="w-full" disabled={busy || !companyId} onClick={accept}>
-                      {busy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />} Przyjmij – {info.writer_name} zostaje protokolantem
+                      {busy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />} Przyjmij – {info.writer_name} zostaje
+                      protokolantem
                     </Button>
                   )}
                   <Button
@@ -159,7 +161,9 @@ export default function WriterOfferPage({ params }: { params: Promise<{ token: s
                     <Link href={`/login?next=${encodeURIComponent(self)}`}>Mam konto w MiSK – zaloguj się</Link>
                   </Button>
                   <Button variant="outline" className="w-full" asChild>
-                    <Link href={`/register?next=${encodeURIComponent(self)}${info.target_email ? `&email=${encodeURIComponent(info.target_email)}` : ''}`}>
+                    <Link
+                      href={`/register?next=${encodeURIComponent(self)}${info.target_email ? `&email=${encodeURIComponent(info.target_email)}` : ''}`}
+                    >
                       Nie mam konta – załóż konto firmy
                     </Link>
                   </Button>

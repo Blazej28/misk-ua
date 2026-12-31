@@ -71,7 +71,13 @@ export function A4Pages({
     ro.observe(stack)
     // Zmiana treści (pozycje, logo, kody QR, ściśnięcie faktury) zmienia podział
     const mo = new MutationObserver(schedule)
-    mo.observe(flow, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['data-dense', 'src'] })
+    mo.observe(flow, {
+      childList: true,
+      subtree: true,
+      characterData: true,
+      attributes: true,
+      attributeFilter: ['data-dense', 'src'],
+    })
     flow.addEventListener('load', schedule, true)
     return () => {
       cancelAnimationFrame(frame)
@@ -91,7 +97,11 @@ export function A4Pages({
     >
       {/* Wydruk: A4 z marginesem 24 pt – tak samo jak kartka w podglądzie i w „Pobierz PDF” */}
       <style>{'@media print { @page { size: A4; margin: 24pt; } }'}</style>
-      <div ref={stackRef} className="a4-stack flex w-[210mm] flex-col gap-4" style={{ ['--a4-scale' as string]: scale, marginInline: scale < 1 ? 0 : 'auto' }}>
+      <div
+        ref={stackRef}
+        className="a4-stack flex w-[210mm] flex-col gap-4"
+        style={{ ['--a4-scale' as string]: scale, marginInline: scale < 1 ? 0 : 'auto' }}
+      >
         {pages.map((p, i) => {
           const head = p.head != null ? heads[p.head] : undefined
           const headH = head?.height ?? 0
@@ -106,9 +116,17 @@ export function A4Pages({
               <div className="a4-inner flex flex-col overflow-hidden" style={{ height: 'calc(297mm - 48pt - 1px)' }}>
                 {band}
                 <div ref={i === 0 ? slotRef : undefined} data-a4-slot className="relative min-h-0 flex-1">
-                  <div className="relative overflow-hidden" style={finite ? { height: headH + p.to - p.from } : { height: '100%' }}>
+                  <div
+                    className="relative overflow-hidden"
+                    style={finite ? { height: headH + p.to - p.from } : { height: '100%' }}
+                  >
                     {head && <RepeatedHead flowRef={flowRef} head={head} />}
-                    <div ref={i === 0 ? flowRef : undefined} className="relative" style={i === 0 ? undefined : { top: headH - p.from }} aria-hidden={i === 0 ? undefined : true}>
+                    <div
+                      ref={i === 0 ? flowRef : undefined}
+                      className="relative"
+                      style={i === 0 ? undefined : { top: headH - p.from }}
+                      aria-hidden={i === 0 ? undefined : true}
+                    >
                       {render(i === 0)}
                     </div>
                   </div>
@@ -136,12 +154,20 @@ function RepeatedHead({ flowRef, head }: { flowRef: React.RefObject<HTMLDivEleme
     const thead = src.tHead.cloneNode(true) as HTMLTableSectionElement
     const srcCells = src.tHead.rows[0]?.cells
     const cells = thead.rows[0]?.cells
-    if (srcCells && cells) for (let c = 0; c < cells.length; c++) cells[c].style.width = `${srcCells[c]?.getBoundingClientRect().width ?? 0}px`
+    if (srcCells && cells)
+      for (let c = 0; c < cells.length; c++)
+        cells[c].style.width = `${srcCells[c]?.getBoundingClientRect().width ?? 0}px`
     // Szerokości z getBoundingClientRect są w skali podglądu – przeliczone na px kartki
     const s = src.getBoundingClientRect().width / (src.offsetWidth || 1) || 1
     if (cells) for (let c = 0; c < cells.length; c++) cells[c].style.width = `${parseFloat(cells[c].style.width) / s}px`
     table.appendChild(thead)
     box.replaceChildren(table)
   })
-  return <div ref={ref} className="absolute inset-x-0 top-0 z-[1] bg-white" style={{ height: head.height, paddingLeft: head.left }} />
+  return (
+    <div
+      ref={ref}
+      className="absolute inset-x-0 top-0 z-[1] bg-white"
+      style={{ height: head.height, paddingLeft: head.left }}
+    />
+  )
 }

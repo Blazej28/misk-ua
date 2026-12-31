@@ -10,7 +10,7 @@ export function appendQueued(prev: string | null, text: string): string | null {
 }
 
 /**
- * Enter w czacie MiSKI wysyła zawsze, także gdy MiSKA jeszcze odpowiada:
+ * Enter w czacie MiSKi wysyła zawsze, także gdy MiSKa jeszcze odpowiada:
  * wtedy pytanie czeka w kolejce i wysyła się samo, gdy odpowiedź dojdzie.
  * `send` to zwykła funkcja wysyłania z komponentu (może być zdefiniowana później, bierzemy najświeższą).
  */
@@ -25,7 +25,7 @@ export function useQueuedSend(busy: boolean, send: (text: string) => void) {
     sendRef.current(queued)
   }, [busy, queued])
 
-  /** Gdy MiSKA pracuje: odkłada pytanie i zwraca true (pole można wyczyścić). Inaczej false. */
+  /** Gdy MiSKa pracuje: odkłada pytanie i zwraca true (pole można wyczyścić). Inaczej false. */
   const queueIfBusy = (text: string): boolean => {
     if (!busy || !text.trim()) return false
     setQueued(prev => appendQueued(prev, text))

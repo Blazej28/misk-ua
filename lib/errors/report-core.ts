@@ -15,7 +15,9 @@ const MAX_DETAIL = 2000
 
 /** Treść komunikatu: tekst, bez nadmiarowych spacji, najwyżej 1000 znaków. Pusty → null. */
 export function cleanErrorMessage(v: unknown): string | null {
-  const s = (typeof v === 'string' ? v : v instanceof Error ? v.message : v == null ? '' : String(v)).replace(/\s+/g, ' ').trim()
+  const s = (typeof v === 'string' ? v : v instanceof Error ? v.message : v == null ? '' : String(v))
+    .replace(/\s+/g, ' ')
+    .trim()
   return s ? s.slice(0, MAX_MESSAGE) : null
 }
 

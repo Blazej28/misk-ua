@@ -1,7 +1,9 @@
-import { generateText } from '@/lib/ai/private'
-import { monthRowSchema, matchWorker, parseSimple, type MonthRow, type WorkerLite } from './rows'
+import { generateTextTracked } from '@/lib/ai/tracked'
+import { matchWorker, parseSimple, type MonthRow, type WorkerLite } from './rows'
+import { monthRowSchema } from './rows-schema'
+import { AI_MODELS } from '@/lib/ai/models'
 
-const MODEL = process.env.ATTENDANCE_AI_MODEL || 'anthropic/claude-haiku-5.5'
+const MODEL = process.env.ATTENDANCE_AI_MODEL || AI_MODELS.fast
 
 const PROMPT = `Jesteś asystentem kadrowym. Użytkownik podał (często dyktując, z literówkami) listę zleceniobiorców
 i liczbę godzin na dany miesiąc, czasem z urlopami lub dniami wolnymi. Dopasuj każdą osobę do kartoteki
@@ -24,17 +26,20 @@ export async function parseWithAi(
 ): Promise<{ rows: MonthRow[]; unmatched: string[]; usedAi: boolean }> {
   const list = workers.map(w => `${w.id} – ${w.last_name} ${w.first_name}`).join('\n')
   try {
-    const { text: out } = await generateText({
-      model: MODEL,
-      maxOutputTokens: 4000,
-      abortSignal: AbortSignal.timeout(45_000),
-      messages: [
-        {
-          role: 'user',
-          content: `${PROMPT}\n\nKartoteka:\n${list}\n\nWiadomość użytkownika:\n${text.slice(0, 8000)}`,
-        },
-      ],
-    })
+    const { text: out } = await generateTextTracked(
+      { source: 'hr_attendance_parse' },
+      {
+        model: MODEL,
+        maxOutputTokens: 4000,
+        abortSignal: AbortSignal.timeout(45_000),
+        messages: [
+          {
+            role: 'user',
+            content: `${PROMPT}\n\nKartoteka:\n${list}\n\nWiadomość użytkownika:\n${text.slice(0, 8000)}`,
+          },
+        ],
+      },
+    )
     const rows: MonthRow[] = []
     const unmatched: string[] = []
     const ids = new Set(workers.map(w => w.id))
@@ -51,7 +56,12 @@ export async function parseWithAi(
         f[0] = w.id
       }
       const hours = /^pe/i.test(f[1]) ? fullHours : Number(f[1].replace(',', '.'))
-      const r = monthRowSchema.safeParse({ worker_id: f[0], hours, mode: f[2] === 'even' || f[2] === 'full' ? f[2] : 'random', absences: f[3] ?? '' })
+      const r = monthRowSchema.safeParse({
+        worker_id: f[0],
+        hours,
+        mode: f[2] === 'even' || f[2] === 'full' ? f[2] : 'random',
+        absences: f[3] ?? '',
+      })
       if (r.success && !rows.some(x => x.worker_id === r.data.worker_id)) rows.push(r.data)
     }
     if (rows.length > 0 || unmatched.length > 0) return { rows, unmatched, usedAi: true }

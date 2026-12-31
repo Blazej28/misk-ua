@@ -1,7 +1,7 @@
 import { makeSealer } from '@/lib/security/data-key'
 
 /**
- * Szyfrowanie tokenów dostępowych firm (Meta, Twilio, SMSAPI) – AES-256-GCM.
+ * Szyfrowanie tokenów dostępowych firm (Meta, SMSAPI) – AES-256-GCM.
  * Klucz: MISK_DATA_KEY (zalecany), inaczej CLIENT_COMM_ENCRYPTION_KEY / SESSION_SECRET / SUPABASE_SERVICE_ROLE_KEY –
  * z osobną domeną klucza; odczyt próbuje wszystkich (lib/security/data-key.ts). Tokeny nigdy nie wracają do przeglądarki.
  */

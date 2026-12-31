@@ -13,14 +13,23 @@ async function load(token: string) {
     .eq('token', token)
     .is('companies.deleted_at', null)
     .maybeSingle()
-  return data as unknown as { id: string; company_id: string; user_id: string | null; name: string; email: string | null; status: string; companies: { name: string } } | null
+  return data as unknown as {
+    id: string
+    company_id: string
+    user_id: string | null
+    name: string
+    email: string | null
+    status: string
+    companies: { name: string }
+  } | null
 }
 
 /** GET /api/protokolant/zaproszenie/[token] — podgląd zaproszenia protokolanta (bez logowania). */
 export async function GET(_request: NextRequest, { params }: { params: Promise<{ token: string }> }) {
   const { token } = await params
   const w = await load(token)
-  if (!w || w.status !== 'invited') return NextResponse.json({ error: 'Zaproszenie wygasło albo zostało już użyte' }, { status: 404 })
+  if (!w || w.status !== 'invited')
+    return NextResponse.json({ error: 'Zaproszenie wygasło albo zostało już użyte' }, { status: 404 })
   const user = await getSessionUser()
   return NextResponse.json(
     { company: w.companies.name, name: w.name, email: w.email, logged_in_as: user?.email ?? null },
@@ -34,7 +43,8 @@ export async function POST(_request: NextRequest, { params }: { params: Promise<
   const user = await getSessionUser()
   if (!user) return NextResponse.json({ error: 'Zaloguj się, żeby przyjąć zaproszenie' }, { status: 401 })
   const w = await load(token)
-  if (!w || w.status !== 'invited') return NextResponse.json({ error: 'Zaproszenie wygasło albo zostało już użyte' }, { status: 404 })
+  if (!w || w.status !== 'invited')
+    return NextResponse.json({ error: 'Zaproszenie wygasło albo zostało już użyte' }, { status: 404 })
   const r = await acceptWriterInvite(w.id, w.company_id, user.id)
   if ('error' in r) return NextResponse.json({ error: r.error }, { status: r.status })
   return NextResponse.json({ ok: true, company: w.companies.name })

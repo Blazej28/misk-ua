@@ -1,6 +1,12 @@
+import { apiError } from '@/lib/http/api-errors'
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
-import { requireCompanyAccess, requireStaff, requireSuperAdminUser } from '@/lib/auth/company-access'
+import {
+  requireCompanyAccess,
+  requireRowCompanyAccess,
+  requireStaff,
+  requireSuperAdminUser,
+} from '@/lib/auth/company-access'
 
 // Default quality scores by feedback type
 const DEFAULT_QUALITY_SCORES: Record<string, number> = {
@@ -8,23 +14,49 @@ const DEFAULT_QUALITY_SCORES: Record<string, number> = {
   acceptable: 70,
   suggest_better: 60,
   wrong: 0,
-  correction_sent: 20
+  correction_sent: 20,
 }
+
+/**
+ * Tabele ai_answer_feedback i ai_response_templates nigdy nie powstały w bazie (brak migracji),
+ * więc każde wywołanie kończyło się błędem 42P01. Do decyzji (migracja z RLS albo usunięcie panelu oceny)
+ * trasa odpowiada jasnym 503 zamiast próbować zapisu.
+ */
+const FEEDBACK_TABLES_READY = false
+const feedbackOff = () => NextResponse.json({ error: 'Ocena odpowiedzi AI jest chwilowo niedostępna' }, { status: 503 })
 
 // POST - Submit AI answer feedback
 export async function POST(request: NextRequest) {
   const __u = await requireStaff()
   if (__u.error) return __u.error
-  const __b = await request.clone().json().catch(() => ({}))
+  const __b = await request
+    .clone()
+    .json()
+    .catch(() => ({}))
   if (__b?.companyId) {
-    const __g = await requireCompanyAccess(__b.companyId)
+    const __g = await requireCompanyAccess(__b.companyId, { write: true })
     if (__g.error) return __g.error
+  } else if (__u.user.role !== 'super_admin') {
+    // Ocena bez firmy zmieniałaby wspólne wzorce odpowiedzi – tylko superadmin
+    return apiError(400, 'company_missing')
   }
+  if (__b?.aiInteractionId) {
+    const __i = await requireRowCompanyAccess('ai_interactions', String(__b.aiInteractionId), { write: true })
+    if (__i.error) return __i.error
+    if (__b.companyId && __i.companyId !== __b.companyId) return apiError(403, 'forbidden')
+  }
+  // Wiadomość WhatsApp musi być z firmy, do której osoba ma dostęp (przegląd 15.12, F-12)
+  if (__b?.messageId) {
+    const __m = await requireRowCompanyAccess('whatsapp_messages', String(__b.messageId), { write: true })
+    if (__m.error) return __m.error
+    if (__b.companyId && __m.companyId !== __b.companyId) return apiError(403, 'forbidden')
+  }
+  if (!FEEDBACK_TABLES_READY) return feedbackOff()
   const supabase = createServiceRoleClient()
-  
+
   try {
     const body = await request.json()
-    
+
     const {
       companyId,
       conversationId,
@@ -37,13 +69,14 @@ export async function POST(request: NextRequest) {
       qualityScore,
       shouldLearn = true,
       shouldSendCorrection = false,
-      accountantId,
       feedbackNote,
       intentKey,
       detectedIntent,
-      aiConfidence
+      aiConfidence,
     } = body
-    
+    // Oceniającą jest zawsze zalogowana osoba, nie id z przeglądarki
+    const accountantId = __u.user.id
+
     // Validate required fields
     if (!aiAnswer) {
       return NextResponse.json({ error: 'Brak odpowiedzi AI do oceny' }, { status: 400 })
@@ -57,24 +90,18 @@ export async function POST(request: NextRequest) {
     if (!['ok', 'acceptable', 'suggest_better', 'wrong', 'correction_sent'].includes(feedbackType)) {
       return NextResponse.json({ error: 'Nieprawidłowy typ oceny' }, { status: 400 })
     }
-    
+
     // Require correctedAnswer for suggest_better
     if (feedbackType === 'suggest_better' && !correctedAnswer) {
-      return NextResponse.json({ error: 'Zasugeruj lepszą odpowiedź wymaga podania poprawionej wersji' }, { status: 400 })
+      return NextResponse.json(
+        { error: 'Zasugeruj lepszą odpowiedź wymaga podania poprawionej wersji' },
+        { status: 400 },
+      )
     }
-    
+
     // Calculate quality score
     const finalQualityScore = qualityScore ?? DEFAULT_QUALITY_SCORES[feedbackType] ?? 50
-    
-    console.log('[ai-feedback] saving feedback', { 
-      feedbackType, 
-      qualityScore: finalQualityScore, 
-      shouldLearn, 
-      shouldSendCorrection,
-      messageId,
-      intentKey
-    })
-    
+
     // Insert feedback record
     const { data: feedback, error: feedbackError } = await supabase
       .from('ai_answer_feedback')
@@ -95,27 +122,27 @@ export async function POST(request: NextRequest) {
         detected_intent: detectedIntent || null,
         ai_confidence: aiConfidence || null,
         accountant_id: accountantId,
-        feedback_note: feedbackNote || null
+        feedback_note: feedbackNote || null,
       })
       .select()
       .single()
-    
+
     if (feedbackError) {
       console.error('[ai-feedback] Error saving feedback:', feedbackError)
       return NextResponse.json({ error: 'Nie udało się zapisać oceny' }, { status: 500 })
     }
-    
+
     // Update whatsapp_messages with feedback reference
     if (messageId) {
       await supabase
         .from('whatsapp_messages')
-        .update({ 
+        .update({
           ai_feedback_id: feedback.id,
-          ai_response_reviewed: true 
+          ai_response_reviewed: true,
         })
         .eq('id', messageId)
     }
-    
+
     // Learning logic - update or create templates
     if (shouldLearn) {
       await updateTemplatesFromFeedback(supabase, {
@@ -127,19 +154,19 @@ export async function POST(request: NextRequest) {
         accountantId,
         feedbackId: feedback.id,
         aiInteractionId,
-        qualityScore: finalQualityScore
+        qualityScore: finalQualityScore,
       })
     }
-    
-    // Update ai_intent_patterns statistics if applicable
-    if (intentKey || detectedIntent) {
+
+    // Globalne statystyki wzorców intencji zmienia tylko ocena superadmina (przegląd 15.12, F-12)
+    if ((intentKey || detectedIntent) && __u.user.role === 'super_admin') {
       await updateIntentPatternStats(supabase, {
         intentKey: intentKey || detectedIntent,
         feedbackType,
-        aiConfidence
+        aiConfidence,
       })
     }
-    
+
     // Handle correction sending
     let correctionResult = null
     if (shouldSendCorrection && correctedAnswer && conversationId) {
@@ -147,9 +174,9 @@ export async function POST(request: NextRequest) {
         conversationId,
         correctedAnswer,
         feedbackId: feedback.id,
-        companyId
+        companyId,
       })
-      
+
       // Update feedback record with correction info
       if (correctionResult?.success) {
         await supabase
@@ -157,19 +184,18 @@ export async function POST(request: NextRequest) {
           .update({
             correction_sent: true,
             correction_message_id: correctionResult.messageId,
-            feedback_type: 'correction_sent'
+            feedback_type: 'correction_sent',
           })
           .eq('id', feedback.id)
       }
     }
-    
+
     return NextResponse.json({
       success: true,
       feedback,
       correctionResult,
-      message: getSuccessMessage(feedbackType, shouldSendCorrection && correctionResult?.success)
+      message: getSuccessMessage(feedbackType, shouldSendCorrection && correctionResult?.success),
     })
-    
   } catch (error) {
     console.error('[ai-feedback] Error:', error)
     return NextResponse.json({ error: 'Wystąpił błąd podczas zapisywania oceny' }, { status: 500 })
@@ -183,60 +209,55 @@ export async function GET(request: NextRequest) {
     const __g = __cid ? await requireCompanyAccess(__cid) : await requireSuperAdminUser()
     if (__g.error) return __g.error
   }
+  if (!FEEDBACK_TABLES_READY) return feedbackOff()
   const supabase = createServiceRoleClient()
   const { searchParams } = new URL(request.url)
-  
+
   const companyId = searchParams.get('companyId')
   const intentKey = searchParams.get('intentKey')
   const feedbackType = searchParams.get('feedbackType')
   const limit = parseInt(searchParams.get('limit') || '50')
   const stats = searchParams.get('stats') === 'true'
-  
+
   try {
     if (stats) {
       // Return aggregated statistics
-      let query = supabase
-        .from('ai_answer_feedback')
-        .select('feedback_type, quality_score, intent_key')
-      
+      let query = supabase.from('ai_answer_feedback').select('feedback_type, quality_score, intent_key')
+
       if (companyId) {
         query = query.eq('company_id', companyId)
       }
-      
+
       const { data, error } = await query
-      
+
       if (error) throw error
-      
+
       // Calculate stats
       const totalCount = data?.length || 0
       const byType: Record<string, number> = {}
       let totalQuality = 0
-      
+
       data?.forEach(item => {
         byType[item.feedback_type] = (byType[item.feedback_type] || 0) + 1
         totalQuality += item.quality_score || 0
       })
-      
+
       const avgQuality = totalCount > 0 ? Math.round(totalQuality / totalCount) : 0
       const okRate = totalCount > 0 ? Math.round(((byType['ok'] || 0) / totalCount) * 100) : 0
-      
+
       return NextResponse.json({
         totalCount,
         byType,
         avgQuality,
         okRate,
         acceptableRate: totalCount > 0 ? Math.round(((byType['acceptable'] || 0) / totalCount) * 100) : 0,
-        wrongRate: totalCount > 0 ? Math.round(((byType['wrong'] || 0) / totalCount) * 100) : 0
+        wrongRate: totalCount > 0 ? Math.round(((byType['wrong'] || 0) / totalCount) * 100) : 0,
       })
     }
-    
+
     // Return list of feedback
-    let query = supabase
-      .from('ai_answer_feedback')
-      .select('*')
-      .order('created_at', { ascending: false })
-      .limit(limit)
-    
+    let query = supabase.from('ai_answer_feedback').select('*').order('created_at', { ascending: false }).limit(limit)
+
     if (companyId) {
       query = query.eq('company_id', companyId)
     }
@@ -246,13 +267,12 @@ export async function GET(request: NextRequest) {
     if (feedbackType) {
       query = query.eq('feedback_type', feedbackType)
     }
-    
+
     const { data, error } = await query
-    
+
     if (error) throw error
-    
+
     return NextResponse.json({ feedback: data })
-    
   } catch (error) {
     console.error('[ai-feedback] GET error:', error)
     return NextResponse.json({ error: 'Nie udało się pobrać danych' }, { status: 500 })
@@ -272,27 +292,39 @@ async function updateTemplatesFromFeedback(
     feedbackId: string
     aiInteractionId?: string
     qualityScore: number
-  }
+  },
 ) {
-  const { feedbackType, aiAnswer, correctedAnswer, intentKey, companyId, accountantId, feedbackId, aiInteractionId, qualityScore } = params
-  
+  const {
+    feedbackType,
+    aiAnswer,
+    correctedAnswer,
+    intentKey,
+    companyId,
+    accountantId,
+    feedbackId,
+    aiInteractionId,
+    qualityScore,
+  } = params
+
   const effectiveIntentKey = intentKey || 'unknown'
-  
+
   // Find existing template for this intent and answer
-  const { data: existingTemplate } = await supabase
+  // Tylko wzorce tej firmy (bez firmy: wspólne – wyłącznie superadmin),
+  let templateQuery = supabase
     .from('ai_response_templates')
     .select('*')
     .eq('intent_key', effectiveIntentKey)
     .eq('template_text', aiAnswer)
-    .maybeSingle()
-  
+  templateQuery = companyId ? templateQuery.eq('company_id', companyId) : templateQuery.is('company_id', null)
+  const { data: existingTemplate } = await templateQuery.maybeSingle()
+
   if (existingTemplate) {
     // Update existing template stats
     const updates: Record<string, unknown> = {
       usage_count: (existingTemplate.usage_count || 0) + 1,
-      updated_at: new Date().toISOString()
+      updated_at: new Date().toISOString(),
     }
-    
+
     // Update type-specific counters
     switch (feedbackType) {
       case 'ok':
@@ -308,82 +340,74 @@ async function updateTemplatesFromFeedback(
         updates.correction_sent_count = (existingTemplate.correction_sent_count || 0) + 1
         break
     }
-    
+
     // Recalculate success rate
     const newUsageCount = (updates.usage_count as number) || 1
     const newOkCount = (updates.ok_count as number) || existingTemplate.ok_count || 0
     const newAcceptableCount = (updates.acceptable_count as number) || existingTemplate.acceptable_count || 0
     const newWrongCount = (updates.wrong_count as number) || existingTemplate.wrong_count || 0
-    
-    const successRate = Math.max(0, Math.min(100,
-      ((newOkCount * 100) + (newAcceptableCount * 70) - (newWrongCount * 50)) / Math.max(1, newUsageCount)
-    ))
+
+    const successRate = Math.max(
+      0,
+      Math.min(100, (newOkCount * 100 + newAcceptableCount * 70 - newWrongCount * 50) / Math.max(1, newUsageCount)),
+    )
     updates.success_rate = successRate
-    
+
     // Update average quality score
-    const totalQuality = (existingTemplate.average_quality_score || 0) * (existingTemplate.usage_count || 0) + qualityScore
+    const totalQuality =
+      (existingTemplate.average_quality_score || 0) * (existingTemplate.usage_count || 0) + qualityScore
     updates.average_quality_score = totalQuality / newUsageCount
-    
-    await supabase
-      .from('ai_response_templates')
-      .update(updates)
-      .eq('id', existingTemplate.id)
-    
-    console.log('[ai-feedback] template updated', { intentKey: effectiveIntentKey, successRate })
-    
+
+    await supabase.from('ai_response_templates').update(updates).eq('id', existingTemplate.id)
   } else if (feedbackType === 'ok' || feedbackType === 'acceptable') {
     // Create new template from good/acceptable answer
-    await supabase
-      .from('ai_response_templates')
-      .insert({
-        intent_key: effectiveIntentKey,
-        company_id: companyId || null,
-        template_text: aiAnswer,
-        source_feedback_id: feedbackId,
-        source_interaction_id: aiInteractionId || null,
-        usage_count: 1,
-        ok_count: feedbackType === 'ok' ? 1 : 0,
-        acceptable_count: feedbackType === 'acceptable' ? 1 : 0,
-        success_rate: feedbackType === 'ok' ? 100 : 70,
-        average_quality_score: qualityScore,
-        is_active: true,
-        is_global: false,
-        created_by_accountant_id: accountantId
-      })
-    
-    console.log('[ai-feedback] new template created', { intentKey: effectiveIntentKey, feedbackType })
+    await supabase.from('ai_response_templates').insert({
+      intent_key: effectiveIntentKey,
+      company_id: companyId || null,
+      template_text: aiAnswer,
+      source_feedback_id: feedbackId,
+      source_interaction_id: aiInteractionId || null,
+      usage_count: 1,
+      ok_count: feedbackType === 'ok' ? 1 : 0,
+      acceptable_count: feedbackType === 'acceptable' ? 1 : 0,
+      success_rate: feedbackType === 'ok' ? 100 : 70,
+      average_quality_score: qualityScore,
+      is_active: true,
+      is_global: false,
+      created_by_accountant_id: accountantId,
+    })
   }
-  
+
   // Create better template from corrected answer
-  if (correctedAnswer && (feedbackType === 'suggest_better' || feedbackType === 'wrong' || feedbackType === 'correction_sent')) {
+  if (
+    correctedAnswer &&
+    (feedbackType === 'suggest_better' || feedbackType === 'wrong' || feedbackType === 'correction_sent')
+  ) {
     // Check if template with this text already exists
-    const { data: existingCorrected } = await supabase
+    let correctedQuery = supabase
       .from('ai_response_templates')
       .select('id')
       .eq('intent_key', effectiveIntentKey)
       .eq('template_text', correctedAnswer)
-      .maybeSingle()
-    
+    correctedQuery = companyId ? correctedQuery.eq('company_id', companyId) : correctedQuery.is('company_id', null)
+    const { data: existingCorrected } = await correctedQuery.maybeSingle()
+
     if (!existingCorrected) {
-      await supabase
-        .from('ai_response_templates')
-        .insert({
-          intent_key: effectiveIntentKey,
-          company_id: companyId || null,
-          template_text: correctedAnswer,
-          source_feedback_id: feedbackId,
-          source_interaction_id: aiInteractionId || null,
-          usage_count: 0,
-          ok_count: 0,
-          acceptable_count: 0,
-          success_rate: 80, // Start with good score since it's a correction
-          average_quality_score: 80,
-          is_active: true,
-          is_global: false,
-          created_by_accountant_id: accountantId
-        })
-      
-      console.log('[ai-feedback] corrected template created', { intentKey: effectiveIntentKey })
+      await supabase.from('ai_response_templates').insert({
+        intent_key: effectiveIntentKey,
+        company_id: companyId || null,
+        template_text: correctedAnswer,
+        source_feedback_id: feedbackId,
+        source_interaction_id: aiInteractionId || null,
+        usage_count: 0,
+        ok_count: 0,
+        acceptable_count: 0,
+        success_rate: 80, // Start with good score since it's a correction
+        average_quality_score: 80,
+        is_active: true,
+        is_global: false,
+        created_by_accountant_id: accountantId,
+      })
     }
   }
 }
@@ -395,43 +419,40 @@ async function updateIntentPatternStats(
     intentKey: string
     feedbackType: string
     aiConfidence?: number
-  }
+  },
 ) {
   const { intentKey, feedbackType, aiConfidence } = params
-  
+
   // Try to find the pattern
   const { data: pattern } = await supabase
     .from('ai_intent_patterns')
     .select('*')
     .eq('intent_key', intentKey)
     .maybeSingle()
-  
+
   if (pattern) {
     const updates: Record<string, unknown> = {
       usage_count: (pattern.usage_count || 0) + 1,
-      updated_at: new Date().toISOString()
+      updated_at: new Date().toISOString(),
     }
-    
+
     if (feedbackType === 'wrong') {
       updates.wrong_classification_count = (pattern.wrong_classification_count || 0) + 1
     }
-    
+
     // Update avg confidence if provided
     if (aiConfidence !== undefined && aiConfidence !== null) {
       const currentAvg = pattern.avg_confidence || 0
       const currentCount = pattern.usage_count || 0
-      updates.avg_confidence = ((currentAvg * currentCount) + aiConfidence) / (currentCount + 1)
+      updates.avg_confidence = (currentAvg * currentCount + aiConfidence) / (currentCount + 1)
     }
-    
+
     // Recalculate success rate
     const wrongCount = (updates.wrong_classification_count as number) || pattern.wrong_classification_count || 0
     const usageCount = (updates.usage_count as number) || 1
-    updates.success_rate = Math.max(0, 100 - (wrongCount / usageCount * 100))
-    
-    await supabase
-      .from('ai_intent_patterns')
-      .update(updates)
-      .eq('id', pattern.id)
+    updates.success_rate = Math.max(0, 100 - (wrongCount / usageCount) * 100)
+
+    await supabase.from('ai_intent_patterns').update(updates).eq('id', pattern.id)
   }
 }
 
@@ -443,14 +464,14 @@ async function sendCorrection(
     correctedAnswer: string
     feedbackId: string
     companyId?: string
-  }
+  },
 ): Promise<{ success: boolean; messageId?: string; error?: string }> {
   const { conversationId, correctedAnswer, feedbackId, companyId } = params
-  
+
   try {
     // Get phone number from conversation (format: whatsapp:+48...)
     const phoneNumber = conversationId.replace('whatsapp:', '')
-    
+
     // Use existing WhatsApp send API
     const response = await fetch(`${process.env.NEXT_PUBLIC_APP_URL || ''}/api/whatsapp/send`, {
       method: 'POST',
@@ -460,21 +481,19 @@ async function sendCorrection(
         body: correctedAnswer,
         companyId,
         isCorrection: true,
-        originalFeedbackId: feedbackId
-      })
+        originalFeedbackId: feedbackId,
+      }),
     })
-    
+
     if (!response.ok) {
       const errorData = await response.json()
       console.error('[ai-feedback] Failed to send correction:', errorData)
       return { success: false, error: errorData.error || 'Nie udało się wysłać sprostowania' }
     }
-    
+
     const result = await response.json()
-    console.log('[ai-feedback] correction sent', { conversationId, messageId: result.messageId })
-    
+
     return { success: true, messageId: result.messageId }
-    
   } catch (error) {
     console.error('[ai-feedback] Error sending correction:', error)
     return { success: false, error: 'Błąd podczas wysyłania sprostowania' }
@@ -486,7 +505,7 @@ function getSuccessMessage(feedbackType: string, correctionSent: boolean): strin
   if (correctionSent) {
     return 'Sprostowanie wysłane do klienta'
   }
-  
+
   switch (feedbackType) {
     case 'ok':
       return 'Oznaczono jako poprawną'

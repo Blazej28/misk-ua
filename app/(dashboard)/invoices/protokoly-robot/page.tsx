@@ -9,7 +9,7 @@ import { useApp } from '@/lib/context'
 import { Input } from '@/components/ui/input'
 import { Card, CardContent } from '@/components/ui/card'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { api } from '@/components/invoicing/api'
+import { api } from '@/lib/http/client'
 import { ListHeader } from '@/components/invoicing/list-layout'
 import { ProtocolWritersPanel } from '@/components/protocols/protocol-writers-panel'
 import { SiteProtocolStatusBadge } from '@/components/protocols/status-badge'
@@ -28,7 +28,7 @@ interface Row {
   net_total: number
   writer_name: string | null
   has_signed_file: boolean
-  invoice: { number: string | null; status: string } | null
+  invoice: { number: string | null; status: string; from_ksef?: boolean; corrections?: string[] } | null
 }
 
 /** Protokoły odbioru robót od protokolantów: do zatwierdzenia i zafakturowania. */
@@ -68,7 +68,10 @@ export default function SiteProtocolsPage() {
     if (!companyId) return
     setOpening(true)
     try {
-      const r = await api<{ url: string }>('/api/invoicing/site-protocols/own-writer', { method: 'POST', body: JSON.stringify({ company_id: companyId }) })
+      const r = await api<{ url: string }>('/api/invoicing/site-protocols/own-writer', {
+        method: 'POST',
+        body: JSON.stringify({ company_id: companyId }),
+      })
       // Pełne przeładowanie: sesja odświeży informację, że to konto może sporządzać protokoły (przełącznik trybów)
       window.location.href = r.url
     } catch (e) {
@@ -77,7 +80,13 @@ export default function SiteProtocolsPage() {
     }
   }
 
-  const shown = useMemo(() => (rows ?? []).filter(r => matchesSearch([r.number, r.site, r.client_name, r.writer_name, r.contract_number, r.invoice?.number], q)), [rows, q])
+  const shown = useMemo(
+    () =>
+      (rows ?? []).filter(r =>
+        matchesSearch([r.number, r.site, r.client_name, r.writer_name, r.contract_number, r.invoice?.number], q),
+      ),
+    [rows, q],
+  )
   const waiting = (rows ?? []).filter(r => r.status === 'submitted').length
 
   return (
@@ -87,19 +96,27 @@ export default function SiteProtocolsPage() {
         subtitle={`Wystaw protokół sam albo zaproś protokolanta (np. zleceniodawcę albo kierownika budowy). Zatwierdzony protokół jednym kliknięciem zamieniasz w fakturę.${waiting ? ` Czeka na zatwierdzenie: ${waiting}.` : ''}`}
         actions={
           <Button onClick={writeOwn} disabled={opening || !companyId}>
-            {opening ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <FilePlus2 className="mr-1.5 h-4 w-4" />} Wystaw protokół
+            {opening ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <FilePlus2 className="mr-1.5 h-4 w-4" />}{' '}
+            Wystaw protokół
           </Button>
         }
       />
       <div className="relative max-w-sm">
         <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-        <Input className="pl-8" placeholder="Szukaj: numer, budowa, zleceniodawca, protokolant" value={q} onChange={e => setQ(e.target.value)} />
+        <Input
+          className="pl-8"
+          placeholder="Szukaj: numer, budowa, zleceniodawca, protokolant"
+          value={q}
+          onChange={e => setQ(e.target.value)}
+        />
       </div>
       {!rows ? (
         <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
       ) : shown.length === 0 ? (
         <Card>
-          <CardContent className="py-10 text-center text-muted-foreground">Nie ma jeszcze protokołów. Kliknij „Wystaw protokół” albo zaproś protokolanta poniżej.</CardContent>
+          <CardContent className="py-10 text-center text-muted-foreground">
+            Nie ma jeszcze protokołów. Kliknij „Wystaw protokół” albo zaproś protokolanta poniżej.
+          </CardContent>
         </Card>
       ) : (
         <Card>
@@ -119,11 +136,17 @@ export default function SiteProtocolsPage() {
               </TableHeader>
               <TableBody>
                 {shown.map(r => (
-                  <TableRow key={r.id} className="cursor-pointer" onClick={() => router.push(`/invoices/protokoly-robot/${r.id}`)}>
+                  <TableRow
+                    key={r.id}
+                    className="cursor-pointer"
+                    onClick={() => router.push(`/invoices/protokoly-robot/${r.id}`)}
+                  >
                     <TableCell className="whitespace-nowrap font-medium">
                       <span className="inline-flex items-center gap-1">
                         {r.number}
-                        {r.has_signed_file && <FileCheck2 className="h-3.5 w-3.5 text-muted-foreground" aria-label="z podpisanym skanem" />}
+                        {r.has_signed_file && (
+                          <FileCheck2 className="h-3.5 w-3.5 text-muted-foreground" aria-label="z podpisanym skanem" />
+                        )}
                       </span>
                     </TableCell>
                     <TableCell className="whitespace-nowrap">{plDateShort(r.protocol_date)}</TableCell>
@@ -132,16 +155,31 @@ export default function SiteProtocolsPage() {
                       <div className="line-clamp-1 text-xs text-muted-foreground">{r.client_name}</div>
                     </TableCell>
                     <TableCell className="max-w-[9rem] truncate">{r.writer_name ?? '—'}</TableCell>
-                    <TableCell className="whitespace-nowrap text-right tabular-nums">{fmtMoney(r.net_total)} грн</TableCell>
+                    <TableCell className="whitespace-nowrap text-right tabular-nums">
+                      {fmtMoney(r.net_total)} грн
+                    </TableCell>
                     <TableCell>
-                      <SiteProtocolStatusBadge status={r.status} invoiced={['issued', 'paid'].includes(r.invoice?.status ?? '')} />
+                      <SiteProtocolStatusBadge
+                        status={r.status}
+                        invoiced={['issued', 'paid'].includes(r.invoice?.status ?? '')}
+                      />
                     </TableCell>
                     <TableCell className="whitespace-nowrap">
                       {r.invoice ? (r.invoice.status === 'draft' ? 'szkic' : r.invoice.number) : '—'}
+                      {r.invoice?.corrections?.length ? (
+                        <span className="block text-xs text-muted-foreground">
+                          korekta: {r.invoice.corrections.join(', ')}
+                        </span>
+                      ) : null}
                     </TableCell>
                     <TableCell className="whitespace-nowrap text-right" onClick={e => e.stopPropagation()}>
                       {(!r.invoice || r.invoice.status === 'cancelled') && (
-                        <Button variant="ghost" size="sm" title="Podepnij fakturę" onClick={() => router.push(`/invoices/protokoly-robot/${r.id}?podepnij=1`)}>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          title="Podepnij fakturę"
+                          onClick={() => router.push(`/invoices/protokoly-robot/${r.id}?podepnij=1`)}
+                        >
                           <Link2 className="h-4 w-4" />
                           <span className="sr-only sm:not-sr-only sm:ml-1">Podepnij fakturę</span>
                         </Button>

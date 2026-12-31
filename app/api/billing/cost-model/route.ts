@@ -1,9 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
-import { requireSuperAdminUser } from '@/lib/auth/company-access'
+import { requireServiceAccess } from '@/lib/service-panel/access'
 import { billingCompany } from '@/lib/billing/seller'
 import { cleanCostModel, DEFAULT_COST_MODEL, type Volumes } from '@/lib/billing/cost-model'
-import { safeErrorText } from '@/lib/security/safe-error'
+import { safeErrorStatus, safeErrorText } from '@/lib/security/safe-error'
 
 export const dynamic = 'force-dynamic'
 
@@ -27,7 +27,7 @@ async function averageVolumes(sellerId: string | null): Promise<Volumes> {
     for (let offset = 0; ; offset += 1000) {
       let q = supabase.from(table).select('input_tokens, output_tokens').gte('created_at', from)
       if (sellerId) q = q.neq('company_id', sellerId)
-      const { data, error } = await q.range(offset, offset + 999)
+      const { data, error } = await q.order('id').range(offset, offset + 999)
       if (error) {
         if (missing(error.message)) break
         throw new Error(error.message)
@@ -44,9 +44,16 @@ async function averageVolumes(sellerId: string | null): Promise<Volumes> {
     .neq('status', 'draft')
     .neq('kind', 'PRO')
     .gte('issue_date', fromDate)
-  let costs = supabase.from('ksef_imported_invoices').select('id', { count: 'exact', head: true }).gte('issue_date', fromDate)
+  let costs = supabase
+    .from('ksef_imported_invoices')
+    .select('id', { count: 'exact', head: true })
+    .gte('issue_date', fromDate)
   const wa = (direction: 'incoming' | 'outgoing') => {
-    let q = supabase.from('whatsapp_messages').select('id', { count: 'exact', head: true }).eq('direction', direction).gte('created_at', from)
+    let q = supabase
+      .from('whatsapp_messages')
+      .select('id', { count: 'exact', head: true })
+      .eq('direction', direction)
+      .gte('created_at', from)
     if (sellerId) q = q.neq('company_id', sellerId)
     return q
   }
@@ -73,9 +80,9 @@ async function averageVolumes(sellerId: string | null): Promise<Volumes> {
   }
 }
 
-/** GET /api/billing/cost-model → zapisany model kosztów i średnie zużycie (tylko superadmin). */
+/** GET /api/billing/cost-model → zapisany model kosztów i średnie zużycie (superadmin i obsługa programu). */
 export async function GET() {
-  const u = await requireSuperAdminUser()
+  const u = await requireServiceAccess()
   if (u.error) return u.error
   try {
     const supabase = createServiceRoleClient()
@@ -100,13 +107,13 @@ export async function GET() {
       { headers: { 'Cache-Control': 'no-store' } },
     )
   } catch (e) {
-    return NextResponse.json({ error: (e as Error).message }, { status: 500 })
+    return NextResponse.json({ error: safeErrorText(e) }, { status: safeErrorStatus(e) })
   }
 }
 
 /** PUT /api/billing/cost-model { ...model } → zapis założeń kalkulatora (nie zmienia cennika). */
 export async function PUT(request: NextRequest) {
-  const u = await requireSuperAdminUser()
+  const u = await requireServiceAccess()
   if (u.error) return u.error
   const model = cleanCostModel(await request.json().catch(() => ({})))
   const supabase = createServiceRoleClient()
@@ -114,7 +121,10 @@ export async function PUT(request: NextRequest) {
   const { data: existing } = await supabase.from('system_settings').select('id').eq('key', SETTING).maybeSingle()
   const { error } = existing
     ? await supabase.from('system_settings').update({ value, updated_at: new Date().toISOString() }).eq('key', SETTING)
-    : await supabase.from('system_settings').insert({ key: SETTING, value, description: 'Założenia kalkulatora cennika zużycia' })
-  if (error) return NextResponse.json({ error: safeErrorText(error?.message) }, { status: 500 })
+    : await supabase
+        .from('system_settings')
+        .insert({ key: SETTING, value, description: 'Założenia kalkulatora cennika zużycia' })
+  if (error)
+    return NextResponse.json({ error: safeErrorText(error?.message) }, { status: safeErrorStatus(error?.message) })
   return NextResponse.json({ model })
 }

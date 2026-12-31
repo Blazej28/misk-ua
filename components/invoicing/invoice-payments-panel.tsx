@@ -1,7 +1,9 @@
 'use client'
 
+import { APP_LOCALE } from '@/lib/country'
 import { ModuleOnly } from '@/components/modules/module-only'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { newRequestKey } from '@/lib/http/request-key'
 import Link from 'next/link'
 import { Banknote, ChevronDown, FolderKanban, Loader2, Plus, ShieldCheck, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -14,6 +16,7 @@ import { api } from './api'
 import { PAID_TEXTS } from '@/lib/invoicing/paid-status-texts'
 import { ProjectSelect } from './project-select'
 import { InvoiceDeductions } from './invoice-deductions'
+import { todayInCountry } from '@/lib/today'
 
 export type InvoiceSource = 'app' | 'ksef' | 'archive'
 
@@ -25,6 +28,8 @@ interface Summary {
   remainingNow: number
   retentionHeld: number
   remaining: number
+  /** do zapłaty razem, po korektach na minus */
+  total: number
   retentionWithheld: boolean
 }
 interface Payment {
@@ -65,22 +70,38 @@ const METHOD: Record<string, string> = {
   compensation: 'взаємозалік',
   other: 'inna',
 }
-const SOURCE: Record<string, string> = { manual: 'ręcznie', bank_file: 'z wyciągu', bank_api: 'z banku', import: 'z poprzedniego programu' }
+const SOURCE: Record<string, string> = {
+  manual: 'ręcznie',
+  bank_file: 'z wyciągu',
+  bank_api: 'z banku',
+  import: 'z poprzedniego programu',
+}
 
 export const money = (n: number, cur = 'UAH') =>
-  new Intl.NumberFormat('pl-PL', { style: 'currency', currency: cur || 'UAH' }).format(Number(n) || 0)
+  new Intl.NumberFormat('uk-UA', { style: 'currency', currency: cur || 'UAH' }).format(Number(n) || 0)
 
 export function paymentBadge(status: string, s?: Pick<Summary, 'retentionWithheld'>) {
-  if (status === 'paid') return { label: 'zapłacona', className: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400' }
-  if (s?.retentionWithheld) return { label: 'kaucja zatrzymana', className: 'bg-sky-500/10 text-sky-700 dark:text-sky-400' }
-  if (status === 'partial') return { label: 'częściowo zapłacona', className: 'bg-amber-500/10 text-amber-700 dark:text-amber-400' }
+  if (status === 'paid')
+    return { label: 'zapłacona', className: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400' }
+  if (s?.retentionWithheld)
+    return { label: 'kaucja zatrzymana', className: 'bg-sky-500/10 text-sky-700 dark:text-sky-400' }
+  if (status === 'partial')
+    return { label: 'częściowo zapłacona', className: 'bg-amber-500/10 text-amber-700 dark:text-amber-400' }
   return { label: 'do zapłaty', className: 'bg-red-500/10 text-red-700 dark:text-red-400' }
 }
 
-const today = () => new Date().toISOString().slice(0, 10)
+const today = () => todayInCountry()
 
 /** Wpłaty (także częściowe), kaucja gwarancyjna i projekt faktury sprzedaży. */
-export function InvoicePaymentsPanel({ source, id, onChanged }: { source: InvoiceSource; id: string; onChanged?: () => void }) {
+export function InvoicePaymentsPanel({
+  source,
+  id,
+  onChanged,
+}: {
+  source: InvoiceSource
+  id: string
+  onChanged?: () => void
+}) {
   const [data, setData] = useState<PaymentsData | null>(null)
   const [projects, setProjects] = useState<ProjectOption[]>([])
   const [busy, setBusy] = useState<string | null>(null)
@@ -113,6 +134,8 @@ export function InvoicePaymentsPanel({ source, id, onChanged }: { source: Invoic
     load()
   }, [load])
 
+  // Jeden klucz na otwarty formularz: ponowienie po zerwanym połączeniu nie doda wpłaty drugi raz
+  const payKey = useRef('')
   const run = async (name: string, fn: () => Promise<unknown>, ok: string) => {
     setBusy(name)
     try {
@@ -149,16 +172,38 @@ export function InvoicePaymentsPanel({ source, id, onChanged }: { source: Invoic
     setAmount(String(k === 'retention_release' ? s.retentionHeld : s.remainingNow || s.remaining))
     setDate(today())
     setNote('')
+    payKey.current = newRequestKey()
     setAdding(true)
   }
 
   const addPayment = async () => {
+    const send = (confirm: boolean) =>
+      api('/api/invoicing/payments', {
+        method: 'POST',
+        body: JSON.stringify({
+          source,
+          id,
+          amount,
+          payment_date: date,
+          method,
+          note,
+          kind,
+          offset_doc: method === 'compensation' ? offsetDoc : null,
+          request_key: payKey.current,
+          confirm,
+        }),
+      })
     const ok = await run(
       'add',
       () =>
-        api('/api/invoicing/payments', {
-          method: 'POST',
-          body: JSON.stringify({ source, id, amount, payment_date: date, method, note, kind, offset_doc: method === 'compensation' ? offsetDoc : null }),
+        send(false).catch(e => {
+          const more = (e as { data?: { needs_confirm?: boolean } }).data?.needs_confirm
+          if (
+            more &&
+            window.confirm(`${(e as Error).message}.\n\nCzy na pewno dodać wpłatę większą niż reszta do zapłaty?`)
+          )
+            return send(true)
+          throw e
         }),
       'Dodano wpłatę',
     )
@@ -186,7 +231,11 @@ export function InvoicePaymentsPanel({ source, id, onChanged }: { source: Invoic
   const setProject = (projectId: string) =>
     run(
       'project',
-      () => api('/api/invoicing/retention', { method: 'POST', body: JSON.stringify({ source, id, project_id: projectId || null }) }),
+      () =>
+        api('/api/invoicing/retention', {
+          method: 'POST',
+          body: JSON.stringify({ source, id, project_id: projectId || null }),
+        }),
       projectId ? 'Dołączono do projektu' : 'Odłączono od projektu',
     )
 
@@ -197,7 +246,10 @@ export function InvoicePaymentsPanel({ source, id, onChanged }: { source: Invoic
         body: JSON.stringify({ company_id: inv.company_id, name }),
       })
       setProjects(prev => [project, ...prev])
-      await api('/api/invoicing/retention', { method: 'POST', body: JSON.stringify({ source, id, project_id: project.id }) })
+      await api('/api/invoicing/retention', {
+        method: 'POST',
+        body: JSON.stringify({ source, id, project_id: project.id }),
+      })
       toast.success(`Utworzono projekt „${project.name}” i dołączono fakturę`)
       await load()
       onChanged?.()
@@ -232,14 +284,28 @@ export function InvoicePaymentsPanel({ source, id, onChanged }: { source: Invoic
       </div>
 
       <div className={`grid grid-cols-2 gap-3 text-sm ${retentionUi ? 'sm:grid-cols-4' : 'sm:grid-cols-3'}`}>
-        <Stat label="Brutto" value={money(s.gross, cur)} />
+        <Stat
+          label="Brutto"
+          value={money(s.gross, cur)}
+          hint={s.total < s.gross - 0.005 ? `po korekcie ${money(s.total, cur)}` : undefined}
+        />
         <Stat label="Zapłacono" value={money(s.paid, cur)} />
-        <Stat label={s.retention > 0 ? 'Do zapłaty teraz' : 'Pozostało'} value={money(s.retention > 0 ? s.remainingNow : s.remaining, cur)} strong={s.remainingNow > 0} />
-        {retentionUi && <Stat
-          label="Kaucja zatrzymana"
-          value={s.retention > 0 ? money(s.retentionHeld, cur) : '—'}
-          hint={s.retention > 0 ? `z ${money(s.retention, cur)}${inv.retention_due_date ? ` · zwrot ${inv.retention_due_date}` : ''}` : undefined}
-        />}
+        <Stat
+          label={s.retention > 0 ? 'Do zapłaty teraz' : 'Pozostało'}
+          value={money(s.retention > 0 ? s.remainingNow : s.remaining, cur)}
+          strong={s.remainingNow > 0}
+        />
+        {retentionUi && (
+          <Stat
+            label="Kaucja zatrzymana"
+            value={s.retention > 0 ? money(s.retentionHeld, cur) : '—'}
+            hint={
+              s.retention > 0
+                ? `z ${money(s.retention, cur)}${inv.retention_due_date ? ` · zwrot ${inv.retention_due_date}` : ''}`
+                : undefined
+            }
+          />
+        )}
       </div>
 
       {inv.project_id && source !== 'archive' && (
@@ -260,15 +326,21 @@ export function InvoicePaymentsPanel({ source, id, onChanged }: { source: Invoic
         <div className="grid gap-3 rounded-md bg-muted/50 p-3 sm:grid-cols-5">
           <div className="space-y-1">
             <Label className="text-xs">{kind === 'retention_release' ? 'Kwota zwrotu kaucji' : 'Kwota wpłaty'}</Label>
-            <Input inputMode="decimal" value={amount} onChange={e => setAmount(e.target.value)} />
+            <Input
+              aria-label={kind === 'retention_release' ? 'Kwota zwrotu kaucji' : 'Kwota wpłaty'}
+              inputMode="decimal"
+              value={amount}
+              onChange={e => setAmount(e.target.value)}
+            />
           </div>
           <div className="space-y-1">
             <Label className="text-xs">Data</Label>
-            <Input type="date" value={date} onChange={e => setDate(e.target.value)} />
+            <Input aria-label="Data" type="date" value={date} onChange={e => setDate(e.target.value)} />
           </div>
           <div className="space-y-1">
             <Label className="text-xs">Sposób</Label>
             <select
+              aria-label="Sposób"
               className="h-9 w-full rounded-md border bg-background px-2 text-sm"
               value={method}
               onChange={e => setMethod(e.target.value)}
@@ -282,12 +354,18 @@ export function InvoicePaymentsPanel({ source, id, onChanged }: { source: Invoic
           </div>
           <div className="space-y-1">
             <Label className="text-xs">Uwagi</Label>
-            <Input value={note} onChange={e => setNote(e.target.value)} placeholder="np. rata 1" />
+            <Input aria-label="Uwagi" value={note} onChange={e => setNote(e.target.value)} placeholder="np. rata 1" />
           </div>
           {method === 'compensation' && (
             <div className="space-y-1">
               <Label className="text-xs">{PAID_TEXTS.offsetDoc}</Label>
-              <Input value={offsetDoc} maxLength={200} onChange={e => setOffsetDoc(e.target.value)} placeholder={PAID_TEXTS.offsetDocPlaceholder} />
+              <Input
+                aria-label={PAID_TEXTS.offsetDoc}
+                value={offsetDoc}
+                maxLength={200}
+                onChange={e => setOffsetDoc(e.target.value)}
+                placeholder={PAID_TEXTS.offsetDocPlaceholder}
+              />
             </div>
           )}
           <div className="flex items-end gap-2">
@@ -329,98 +407,119 @@ export function InvoicePaymentsPanel({ source, id, onChanged }: { source: Invoic
         <p className="text-sm text-muted-foreground">Brak zarejestrowanych wpłat.</p>
       )}
 
-      {(retentionOn || source !== 'archive') && <div className="grid gap-4 border-t pt-4 sm:grid-cols-2">
-        {retentionOn && <div className="space-y-2">
-          <div className="flex items-center justify-between">
-            <p className="text-sm font-medium">Kaucja gwarancyjna</p>
-            {!retEdit && (
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => {
-                  setRetMode(s.retention > 0 ? 'amount' : 'pct')
-                  setRetValue(s.retention > 0 ? String(s.retention) : '')
-                  setRetDue(inv.retention_due_date ?? '')
-                  setRetEdit(true)
-                }}
-              >
-                {s.retention > 0 ? 'Zmień' : 'Ustaw kaucję'}
-              </Button>
-            )}
-          </div>
-          {!retEdit ? (
-            <p className="text-sm text-muted-foreground">
-              {s.retention > 0
-                ? `${money(s.retention, cur)} (${((s.retention / (s.gross || 1)) * 100).toFixed(1)}% brutto) zatrzymane za należyte wykonanie${inv.retention_due_date ? `, zwrot ${inv.retention_due_date}` : ''}.`
-                : 'Brak. Jeśli zamawiający zatrzymuje część zapłaty jako kaucję, ustaw ją tutaj.'}
-            </p>
-          ) : (
-            <div className="grid gap-2 sm:grid-cols-3">
-              <div className="space-y-1">
-                <Label className="text-xs">Jak liczyć</Label>
-                <select
-                  className="h-9 w-full rounded-md border bg-background px-2 text-sm"
-                  value={retMode}
-                  onChange={e => setRetMode(e.target.value as 'pct' | 'amount')}
-                >
-                  <option value="pct">% brutto</option>
-                  <option value="amount">kwota</option>
-                </select>
+      {(retentionOn || source !== 'archive') && (
+        <div className="grid gap-4 border-t pt-4 sm:grid-cols-2">
+          {retentionOn && (
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <p className="text-sm font-medium">Kaucja gwarancyjna</p>
+                {!retEdit && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      setRetMode(s.retention > 0 ? 'amount' : 'pct')
+                      setRetValue(s.retention > 0 ? String(s.retention) : '')
+                      setRetDue(inv.retention_due_date ?? '')
+                      setRetEdit(true)
+                    }}
+                  >
+                    {s.retention > 0 ? 'Zmień' : 'Ustaw kaucję'}
+                  </Button>
+                )}
               </div>
-              <div className="space-y-1">
-                <Label className="text-xs">{retMode === 'pct' ? 'Procent' : 'Kwota'}</Label>
-                <Input inputMode="decimal" value={retValue} onChange={e => setRetValue(e.target.value)} placeholder={retMode === 'pct' ? 'np. 5' : ''} />
-              </div>
-              <div className="space-y-1">
-                <Label className="text-xs">Termin zwrotu</Label>
-                <Input type="date" value={retDue} onChange={e => setRetDue(e.target.value)} disabled={!!data.project?.retention_due_date} />
-              </div>
-              {data.project?.retention_due_date && (
-                <p className="text-xs text-muted-foreground sm:col-span-3">Termin zwrotu wynika z projektu i zmienia się w karcie projektu.</p>
+              {!retEdit ? (
+                <p className="text-sm text-muted-foreground">
+                  {s.retention > 0
+                    ? `${money(s.retention, cur)} (${((s.retention / (s.gross || 1)) * 100).toFixed(1)}% brutto) zatrzymane za należyte wykonanie${inv.retention_due_date ? `, zwrot ${inv.retention_due_date}` : ''}.`
+                    : 'Brak. Jeśli zamawiający zatrzymuje część zapłaty jako kaucję, ustaw ją tutaj.'}
+                </p>
+              ) : (
+                <div className="grid gap-2 sm:grid-cols-3">
+                  <div className="space-y-1">
+                    <Label className="text-xs">Jak liczyć</Label>
+                    <select
+                      aria-label="Jak liczyć"
+                      className="h-9 w-full rounded-md border bg-background px-2 text-sm"
+                      value={retMode}
+                      onChange={e => setRetMode(e.target.value as 'pct' | 'amount')}
+                    >
+                      <option value="pct">% brutto</option>
+                      <option value="amount">kwota</option>
+                    </select>
+                  </div>
+                  <div className="space-y-1">
+                    <Label className="text-xs">{retMode === 'pct' ? 'Procent' : 'Kwota'}</Label>
+                    <Input
+                      aria-label={retMode === 'pct' ? 'Procent' : 'Kwota'}
+                      inputMode="decimal"
+                      value={retValue}
+                      onChange={e => setRetValue(e.target.value)}
+                      placeholder={retMode === 'pct' ? 'np. 5' : ''}
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label className="text-xs">Termin zwrotu</Label>
+                    <Input
+                      aria-label="Termin zwrotu"
+                      type="date"
+                      value={retDue}
+                      onChange={e => setRetDue(e.target.value)}
+                      disabled={!!data.project?.retention_due_date}
+                    />
+                  </div>
+                  {data.project?.retention_due_date && (
+                    <p className="text-xs text-muted-foreground sm:col-span-3">
+                      Termin zwrotu wynika z projektu i zmienia się w karcie projektu.
+                    </p>
+                  )}
+                  <div className="flex gap-2 sm:col-span-3">
+                    <Button size="sm" onClick={saveRetention} disabled={busy === 'ret'}>
+                      {busy === 'ret' && <Loader2 className="mr-1 h-4 w-4 animate-spin" />} Zapisz
+                    </Button>
+                    <Button size="sm" variant="ghost" onClick={() => setRetEdit(false)}>
+                      Anuluj
+                    </Button>
+                  </div>
+                </div>
               )}
-              <div className="flex gap-2 sm:col-span-3">
-                <Button size="sm" onClick={saveRetention} disabled={busy === 'ret'}>
-                  {busy === 'ret' && <Loader2 className="mr-1 h-4 w-4 animate-spin" />} Zapisz
-                </Button>
-                <Button size="sm" variant="ghost" onClick={() => setRetEdit(false)}>
-                  Anuluj
-                </Button>
-              </div>
             </div>
           )}
-        </div>}
 
-        {source !== 'archive' && <ModuleOnly module="projects">
-          <div className="space-y-2">
-            <p className="flex items-center gap-1.5 text-sm font-medium">
-              <FolderKanban className="h-4 w-4 text-muted-foreground" /> Projekt
-            </p>
-            <div className="flex gap-2">
-              <div className="min-w-0 flex-1">
-                <ProjectSelect
-                  projects={projects}
-                  value={inv.project_id}
-                  disabled={busy === 'project'}
-                  onChange={pid => setProject(pid ?? '')}
-                  onCreate={createProject}
-                />
+          {source !== 'archive' && (
+            <ModuleOnly module="projects">
+              <div className="space-y-2">
+                <p className="flex items-center gap-1.5 text-sm font-medium">
+                  <FolderKanban className="h-4 w-4 text-muted-foreground" /> Projekt
+                </p>
+                <div className="flex gap-2">
+                  <div className="min-w-0 flex-1">
+                    <ProjectSelect
+                      projects={projects}
+                      value={inv.project_id}
+                      disabled={busy === 'project'}
+                      onChange={pid => setProject(pid ?? '')}
+                      onCreate={createProject}
+                    />
+                  </div>
+                  {inv.project_id && (
+                    <Button size="sm" variant="outline" asChild>
+                      <Link href={`/invoices/projects/${inv.project_id}`}>Otwórz</Link>
+                    </Button>
+                  )}
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  {projects.length === 0
+                    ? 'Nie masz jeszcze projektów. Wybierz „+ Dodaj projekt”, aby utworzyć pierwszy.'
+                    : retentionOn
+                      ? 'Projekt łączy kilka faktur w jedną paczkę i przypomina o zwrocie kaucji.'
+                      : 'Projekt łączy kilka faktur w jedną paczkę.'}
+                </p>
               </div>
-              {inv.project_id && (
-                <Button size="sm" variant="outline" asChild>
-                  <Link href={`/invoices/projects/${inv.project_id}`}>Otwórz</Link>
-                </Button>
-              )}
-            </div>
-            <p className="text-xs text-muted-foreground">
-              {projects.length === 0
-                  ? 'Nie masz jeszcze projektów. Wybierz „+ Dodaj projekt”, aby utworzyć pierwszy.'
-                  : retentionOn
-                    ? 'Projekt łączy kilka faktur w jedną paczkę i przypomina o zwrocie kaucji.'
-                    : 'Projekt łączy kilka faktur w jedną paczkę.'}
-            </p>
-          </div>
-        </ModuleOnly>}
-      </div>}
+            </ModuleOnly>
+          )}
+        </div>
+      )}
     </div>
   )
 }
@@ -436,9 +535,21 @@ function Stat({ label, value, hint, strong }: { label: string; value: string; hi
 }
 
 /** Jedna wpłata: data i kwota bez zawijania, długi opis z wyciągu skrócony do jednej linii z możliwością rozwinięcia. */
-function PaymentRow({ p, cur, disabled, onDelete }: { p: Payment; cur: string; disabled: boolean; onDelete: () => void }) {
+function PaymentRow({
+  p,
+  cur,
+  disabled,
+  onDelete,
+}: {
+  p: Payment
+  cur: string
+  disabled: boolean
+  onDelete: () => void
+}) {
   const [open, setOpen] = useState(false)
-  const note = [p.note?.trim(), p.offset_doc?.trim() ? PAID_TEXTS.offsetDocShort(p.offset_doc.trim()) : ''].filter(Boolean).join(' · ')
+  const note = [p.note?.trim(), p.offset_doc?.trim() ? PAID_TEXTS.offsetDocShort(p.offset_doc.trim()) : '']
+    .filter(Boolean)
+    .join(' · ')
   const long = note.length > 70
   const how = `${METHOD[p.method] ?? p.method} · ${SOURCE[p.source] ?? p.source}`
   return (
@@ -457,10 +568,18 @@ function PaymentRow({ p, cur, disabled, onDelete }: { p: Payment; cur: string; d
             title={long && !open ? note : undefined}
           >
             <span className={`min-w-0 flex-1 ${open ? 'break-words' : 'truncate'}`}>
-              {p.kind === 'retention_release' && <Badge variant="secondary" className="mr-1">zwrot kaucji</Badge>}
+              {p.kind === 'retention_release' && (
+                <Badge variant="secondary" className="mr-1">
+                  zwrot kaucji
+                </Badge>
+              )}
               {note}
             </span>
-            {long && <ChevronDown className={`mt-0.5 h-4 w-4 shrink-0 text-muted-foreground transition-transform ${open ? 'rotate-180' : ''}`} />}
+            {long && (
+              <ChevronDown
+                className={`mt-0.5 h-4 w-4 shrink-0 text-muted-foreground transition-transform ${open ? 'rotate-180' : ''}`}
+              />
+            )}
           </button>
         )}
       </div>

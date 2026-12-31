@@ -6,7 +6,13 @@ const rowsDb: { user_id: string; company_id: string; role: string; permissions: 
   { user_id: 'prac', company_id: 'A', role: 'employee', permissions: null },
   { user_id: 'owner', company_id: 'A', role: 'company_owner', permissions: null },
 ]
-type U = { id: string; role: string; email: string; name: string; previewBy?: { id: string; name: string; email: string } }
+type U = {
+  id: string
+  role: string
+  email: string
+  name: string
+  previewBy?: { id: string; name: string; email: string }
+}
 let sessionUser: U | null = null
 const root = { id: 'root', email: 'r@t', name: 'root' }
 // Tak zwraca getSessionUser w trakcie widoku: oglądaną osobę z polem previewBy
@@ -23,7 +29,10 @@ vi.mock('@/lib/supabase/server', () => ({
         eq: (k: string, v: unknown) => (filters.push([k, v]), q),
         is: () => q,
         then: (res: (v: unknown) => void) =>
-          res({ data: rowsDb.filter(r => filters.every(([k, v]) => (r as Record<string, unknown>)[k] === v)), error: null }),
+          res({
+            data: rowsDb.filter(r => filters.every(([k, v]) => (r as Record<string, unknown>)[k] === v)),
+            error: null,
+          }),
       }
       return q
     },
@@ -35,25 +44,31 @@ import { requireCompanyAccess as rawAccess } from '@/lib/auth/company-access'
 
 // W testach wygodniej czytać access i error z jednego obiektu
 const requireCompanyAccess = async (...a: Parameters<typeof rawAccess>) =>
-  (await rawAccess(...a)) as { error?: { status: number }; access?: Awaited<ReturnType<typeof rawAccess>> extends infer R ? R extends { access: infer A } ? A : never : never }
+  (await rawAccess(...a)) as {
+    error?: { status: number }
+    access?: Awaited<ReturnType<typeof rawAccess>> extends infer R ? (R extends { access: infer A } ? A : never) : never
+  }
 
 beforeEach(() => {
   sessionUser = null
 })
 
 describe('ciasteczko podglądu', () => {
+  const secret = 'test-secret-preview-1234'
   it('koduje i odczytuje firmę i osobę', () => {
     const t = { companyId: '11111111-2222-3333-4444-555555555555', userId: 'abc-1' }
-    expect(parsePreview(encodePreview(t))).toEqual(t)
+    expect(parsePreview(encodePreview({ ...t, by: 'root' }, Date.now(), secret), { by: 'root', secret })).toEqual(t)
   })
   it('bez firmy wejścia zapisuje 0', () => {
-    expect(parsePreview(encodePreview({ companyId: '', userId: 'u1' }))).toEqual({ companyId: '0', userId: 'u1' })
+    expect(
+      parsePreview(encodePreview({ companyId: '', userId: 'u1', by: 'root' }, Date.now(), secret), { secret }),
+    ).toEqual({ companyId: '0', userId: 'u1' })
   })
   it('odrzuca śmieci', () => {
-    expect(parsePreview('')).toBeNull()
-    expect(parsePreview('a')).toBeNull()
-    expect(parsePreview('a:b:c')).toBeNull()
-    expect(parsePreview("a:b' or 1=1")).toBeNull()
+    expect(parsePreview('', { secret })).toBeNull()
+    expect(parsePreview('a', { secret })).toBeNull()
+    expect(parsePreview('a:b:c', { secret })).toBeNull()
+    expect(parsePreview("a:b' or 1=1", { secret })).toBeNull()
   })
 })
 

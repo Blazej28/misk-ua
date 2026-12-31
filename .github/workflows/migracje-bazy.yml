@@ -27,10 +27,13 @@ permissions:
   pull-requests: write
 jobs:
   migracje:
+    # Sekret produkcyjnej bazy: ręczne uruchomienie tylko z main – z innej gałęzi job jest pomijany,
+    # żeby skrypt i pliki scripts/ z niescalonej gałęzi nie trafiły na produkcję.
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0 (przypięte do SHA – przegląd 15.12, G-15)
         with:
           fetch-depth: 0
       - name: psql

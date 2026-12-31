@@ -23,11 +23,18 @@ export function InvoiceCostSpreadPicker({
   companyId: string
   categoryId: string | null
   split?: boolean
-  initial: { cost_spread?: string | null; spread_months?: number | null; spread_start?: string | null; issue_date?: string | null }
+  initial: {
+    cost_spread?: string | null
+    spread_months?: number | null
+    spread_start?: string | null
+    issue_date?: string | null
+  }
 }) {
   const [categories, setCategories] = useState<CategoryRow[]>([])
   const [mode, setMode] = useState<SpreadMode | null>(
-    initial.cost_spread === 'one_time' || initial.cost_spread === 'monthly' || initial.cost_spread === 'spread' ? initial.cost_spread : null,
+    initial.cost_spread === 'one_time' || initial.cost_spread === 'monthly' || initial.cost_spread === 'spread'
+      ? initial.cost_spread
+      : null,
   )
   const [months, setMonths] = useState<number | null>(initial.spread_months ?? null)
   const [start, setStart] = useState(initial.spread_start ?? '')
@@ -45,7 +52,9 @@ export function InvoiceCostSpreadPicker({
 
   const cat = categories.find(c => c.id === categoryId)
   const auto = resolveSpread(null, { mode: cat?.cost_spread, months: cat?.spread_months, name: cat?.name })
-  const autoLabel = split ? 'jak w kategoriach pozycji' : `jak w kategorii: ${spreadText(auto.mode, auto.months).toLowerCase()}`
+  const autoLabel = split
+    ? 'jak w kategoriach pozycji'
+    : `jak w kategorii: ${spreadText(auto.mode, auto.months).toLowerCase()}`
 
   const save = async (patch: Record<string, unknown>, ok: string) => {
     const res = await fetch(`/api/ksef/inbox/${invoiceId}`, {
@@ -91,11 +100,17 @@ export function InvoiceCostSpreadPicker({
       {effective === 'spread' && (
         <label className="flex items-center gap-2 text-xs text-muted-foreground">
           od
-          <Input type="date" className="h-9 w-[10rem]" value={start || initial.issue_date || ''} onChange={e => changeStart(e.target.value)} />
+          <Input
+            type="date"
+            className="h-9 w-[10rem]"
+            value={start || initial.issue_date || ''}
+            onChange={e => changeStart(e.target.value)}
+          />
         </label>
       )}
       <span className="basis-full text-xs text-muted-foreground">
-        Liczy się w zestawieniu kosztów ogólnych w panelu klienta, np. polisa roczna: rozłożona na 12 miesięcy od początku ochrony.
+        Liczy się w zestawieniu kosztów ogólnych w panelu klienta, np. polisa roczna: rozłożona na 12 miesięcy od
+        początku ochrony.
       </span>
     </div>
   )

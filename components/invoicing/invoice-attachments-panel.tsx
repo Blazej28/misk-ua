@@ -1,5 +1,6 @@
 'use client'
 
+import { APP_LOCALE } from '@/lib/country'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Download, Eye, FileText, Loader2, Paperclip, Trash2, Upload } from 'lucide-react'
 import { toast } from 'sonner'
@@ -18,7 +19,8 @@ interface Attachment {
 }
 
 const KIND: Record<string, string> = { work_protocol: 'Protokół odbioru / przerobowy', other: 'Inny załącznik' }
-const size = (b: number | null) => (!b ? '' : b > 1048576 ? `${(b / 1048576).toFixed(1)} MB` : `${Math.ceil(b / 1024)} kB`)
+const size = (b: number | null) =>
+  !b ? '' : b > 1048576 ? `${(b / 1048576).toFixed(1)} MB` : `${Math.ceil(b / 1024)} kB`
 
 /**
  * Pobiera plik pod oryginalną nazwą (z polskimi znakami). Link z Supabase z parametrem download
@@ -74,8 +76,10 @@ export function InvoiceAttachmentsPanel({ source, id }: { source: InvoiceSource;
           method: 'POST',
           body: JSON.stringify({ action: 'prepare', source, id, file_name: file.name, size: file.size }),
         })
-        const { error } = await (await browserSupabase())
-          .storage.from('invoice-attachments')
+        const { error } = await (
+          await browserSupabase()
+        ).storage
+          .from('invoice-attachments')
           .uploadToSignedUrl(prep.path, prep.token, file, { contentType: file.type || 'application/octet-stream' })
         if (error) throw new Error(`Nie udało się wysłać pliku: ${error.message}`)
         await api('/api/invoicing/attachments', {
@@ -146,7 +150,9 @@ export function InvoiceAttachmentsPanel({ source, id }: { source: InvoiceSource;
           <Loader2 className="h-4 w-4 animate-spin" /> Wczytywanie…
         </p>
       ) : items.length === 0 ? (
-        <p className="text-sm text-muted-foreground">Brak załączników. Dołącz podpisany protokół przerobowy (PDF lub zdjęcie).</p>
+        <p className="text-sm text-muted-foreground">
+          Brak załączników. Dołącz podpisany protokół przerobowy (PDF lub zdjęcie).
+        </p>
       ) : (
         <ul className="divide-y text-sm">
           {items.map(a => (
@@ -155,7 +161,7 @@ export function InvoiceAttachmentsPanel({ source, id }: { source: InvoiceSource;
               <div className="min-w-0 flex-1">
                 <p className="truncate font-medium">{a.file_name}</p>
                 <p className="text-xs text-muted-foreground">
-                  {KIND[a.kind]} · {size(a.size_bytes)} · {new Date(a.created_at).toLocaleDateString('pl-PL')}
+                  {KIND[a.kind]} · {size(a.size_bytes)} · {new Date(a.created_at).toLocaleDateString(APP_LOCALE)}
                 </p>
               </div>
               <Button size="icon" variant="ghost" className="h-8 w-8" asChild title="Podgląd">

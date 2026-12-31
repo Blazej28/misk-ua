@@ -1,5 +1,6 @@
-import { generateText } from '@/lib/ai/private'
+import { generateTextTracked } from '@/lib/ai/tracked'
 import { VOICE_LOCALE } from '@/lib/voice/voice-locale'
+import { AI_MODELS } from '@/lib/ai/models'
 
 /**
  * Wiadomości głosowe z WhatsAppa: Meta przysyła nagranie jako załącznik „audio” (zwykle OGG/Opus),
@@ -9,7 +10,7 @@ import { VOICE_LOCALE } from '@/lib/voice/voice-locale'
  */
 
 /** Model do transkrypcji (musi przyjmować pliki audio); WA_TRANSCRIBE_MODEL nadpisuje. */
-export const TRANSCRIBE_MODEL = process.env.WA_TRANSCRIBE_MODEL || 'google/gemini-2.5-flash'
+export const TRANSCRIBE_MODEL = process.env.WA_TRANSCRIBE_MODEL || AI_MODELS.transcribe
 
 /** Najdłuższe nagranie, które przepisujemy (ok. 10 minut głosówki WhatsApp). */
 export const MAX_VOICE_BYTES = 8 * 1024 * 1024
@@ -41,27 +42,40 @@ export interface VoiceUsage {
  * Zamienia nagranie na tekst. text = null, gdy się nie udało albo nagranie jest bez mowy.
  * usage (tokeny modelu) zapisujemy przy wiadomości – do statystyk kosztu głosówek.
  */
-export async function transcribeVoice(buffer: ArrayBuffer, mimeType: string): Promise<{ text: string | null; usage: VoiceUsage }> {
-  const usage: VoiceUsage = { model: TRANSCRIBE_MODEL, bytes: buffer.byteLength, input_tokens: null, output_tokens: null }
+export async function transcribeVoice(
+  buffer: ArrayBuffer,
+  mimeType: string,
+  /** Nagranie z aplikacji: firma i osoba do kosztów (na WhatsAppie koszt zapisuje się przy wiadomości, voice_usage) */
+  from?: { companyId: string | null; userId: string },
+): Promise<{ text: string | null; usage: VoiceUsage }> {
+  const usage: VoiceUsage = {
+    model: TRANSCRIBE_MODEL,
+    bytes: buffer.byteLength,
+    input_tokens: null,
+    output_tokens: null,
+  }
   if (!buffer.byteLength || buffer.byteLength > MAX_VOICE_BYTES) return { text: null, usage }
   try {
-    const result = await generateText({
-      model: TRANSCRIBE_MODEL,
-      messages: [
-        {
-          role: 'user',
-          content: [
-            {
-              type: 'text',
-              text: VOICE_LOCALE.transcribePrompt,
-            },
-            { type: 'file', data: new Uint8Array(buffer), mediaType: mimeType.split(';')[0].trim() || 'audio/ogg' },
-          ],
-        },
-      ],
-      maxOutputTokens: 2000,
-      abortSignal: AbortSignal.timeout(45_000),
-    })
+    const result = await generateTextTracked(
+      from ? { source: 'app_voice', userId: from.userId, companyId: from.companyId } : { source: 'whatsapp_voice' },
+      {
+        model: TRANSCRIBE_MODEL,
+        messages: [
+          {
+            role: 'user',
+            content: [
+              {
+                type: 'text',
+                text: VOICE_LOCALE.transcribePrompt,
+              },
+              { type: 'file', data: new Uint8Array(buffer), mediaType: mimeType.split(';')[0].trim() || 'audio/ogg' },
+            ],
+          },
+        ],
+        maxOutputTokens: 2000,
+        abortSignal: AbortSignal.timeout(45_000),
+      },
+    )
     usage.input_tokens = result.totalUsage?.inputTokens ?? null
     usage.output_tokens = result.totalUsage?.outputTokens ?? null
     return { text: cleanTranscript(result.text) || null, usage }
@@ -72,7 +86,9 @@ export async function transcribeVoice(buffer: ArrayBuffer, mimeType: string): Pr
 }
 
 /** Statystyki głosówek z wpisów whatsapp_messages.raw_payload (voice, voice_usage). */
-export function voiceStats(payloads: ({ voice?: boolean; transcribed?: boolean; voice_usage?: VoiceUsage[] } | null)[]) {
+export function voiceStats(
+  payloads: ({ voice?: boolean; transcribed?: boolean; voice_usage?: VoiceUsage[] } | null)[],
+) {
   const voice = payloads.filter(p => p?.voice)
   const usage = voice.flatMap(p => p?.voice_usage ?? [])
   return {

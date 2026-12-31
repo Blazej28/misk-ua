@@ -7,7 +7,13 @@ import { Mail } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { useApp } from '@/lib/context'
-import { newSince, refreshUnreadMessages, titleWithCount, useUnreadMessages, type UnreadCounts } from '@/lib/messages/unread-store'
+import {
+  newSince,
+  refreshUnreadMessages,
+  titleWithCount,
+  useUnreadMessages,
+  type UnreadCounts,
+} from '@/lib/messages/unread-store'
 import { autoEnablePush, setIconBadge, syncPush } from '@/lib/push/client'
 import { playNotificationSound } from '@/lib/notification-sound'
 
@@ -40,7 +46,10 @@ export function MessagesIndicator() {
         action: open,
       })
     } else if (added.toSign > 0) {
-      toast.info('Nowy dokument do podpisu', { description: 'Ktoś poprosił Cię o podpis w Wiadomościach.', action: open })
+      toast.info('Nowy dokument do podpisu', {
+        description: 'Ktoś poprosił Cię o podpis w Wiadomościach.',
+        action: open,
+      })
     }
   }, [counts, cid, pathname, router])
 
@@ -78,7 +87,13 @@ export function MessagesIndicator() {
 
   const label = total > 0 ? `Wiadomości: ${total} nowe` : 'Wiadomości'
   return (
-    <Button asChild variant="ghost" size="icon" className="relative rounded-xl text-muted-foreground hover:text-foreground" title={label}>
+    <Button
+      asChild
+      variant="ghost"
+      size="icon"
+      className="relative rounded-xl text-muted-foreground hover:text-foreground"
+      title={label}
+    >
       <Link href="/messages" aria-label={label}>
         <Mail className="h-[18px] w-[18px]" />
         {total > 0 && (

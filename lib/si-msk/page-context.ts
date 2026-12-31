@@ -1,5 +1,5 @@
 /**
- * Co jest otwarte na ekranie (przeglądarka): okno czatu MiSKI wysyła to z pytaniem, żeby MiSKA mogła wykonać polecenie
+ * Co jest otwarte na ekranie (przeglądarka): okno czatu MiSKi wysyła to z pytaniem, żeby MiSKa mogła wykonać polecenie
  * na otwartym mailu („dodaj załączniki do polisy”). Tylko temat, nadawca i nazwy załączników – bez treści maila.
  */
 export interface MiskaMailContext {
@@ -18,7 +18,7 @@ export function miskaPageContext(): { mail?: MiskaMailContext } | null {
   return mail ? { mail } : null
 }
 
-/** Polecenie MiSKI dla Poczty (zdarzenie w oknie: Poczta zapisuje załączniki i otwiera „Co z tym zrobić?”). */
+/** Polecenie MiSKi dla Poczty (zdarzenie w oknie: Poczta zapisuje załączniki i otwiera „Co z tym zrobić?”). */
 export const MISKA_MAIL_COMMAND = 'miska:mail-command'
 export interface MiskaMailCommand {
   action: string

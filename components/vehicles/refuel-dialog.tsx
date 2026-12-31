@@ -5,7 +5,14 @@ import { toast } from 'sonner'
 import { Camera, Gauge, Loader2, Receipt } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -17,12 +24,24 @@ export interface RefuelVehicleOption {
   model?: string | null
 }
 
-function FileField({ label, icon: Icon, file, onChange }: { label: string; icon: typeof Gauge; file: File | null; onChange: (f: File | null) => void }) {
+function FileField({
+  label,
+  icon: Icon,
+  file,
+  onChange,
+}: {
+  label: string
+  icon: typeof Gauge
+  file: File | null
+  onChange: (f: File | null) => void
+}) {
   return (
     <label className="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed p-4 text-center text-sm transition hover:bg-muted/50">
       <Icon className="h-6 w-6 text-muted-foreground" />
       <span className="font-medium">{label}</span>
-      <span className="line-clamp-1 max-w-full break-all text-xs text-muted-foreground">{file ? file.name : 'Zrób zdjęcie albo wybierz plik'}</span>
+      <span className="line-clamp-1 max-w-full break-all text-xs text-muted-foreground">
+        {file ? file.name : 'Zrób zdjęcie albo wybierz plik'}
+      </span>
       <input
         type="file"
         accept="image/jpeg,image/png,image/webp,application/pdf"
@@ -69,7 +88,8 @@ export function RefuelDialog({
   }, [open, vehicleId, vehicles])
 
   const submit = async () => {
-    if (!odometer && !receipt && !manual.odometerKm) return toast.error('Dodaj zdjęcie licznika i paragon albo wpisz przebieg')
+    if (!odometer && !receipt && !manual.odometerKm)
+      return toast.error('Dodaj zdjęcie licznika i paragon albo wpisz przebieg')
     setBusy(true)
     try {
       const fd = new FormData()
@@ -98,14 +118,15 @@ export function RefuelDialog({
         <DialogHeader>
           <DialogTitle>Dodaj tankowanie</DialogTitle>
           <DialogDescription>
-            AI odczyta przebieg z licznika oraz litry, kwotę i stację z paragonu, dopasuje auto i fakturę z KSeF i policzy spalanie. To samo działa przez WhatsApp.
+            AI odczyta przebieg z licznika oraz litry, kwotę i stację z paragonu, dopasuje auto i fakturę z KSeF i
+            policzy spalanie. To samo działa przez WhatsApp.
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-4">
           <div className="space-y-1.5">
             <Label>Auto</Label>
             <Select value={vehicle} onValueChange={setVehicle}>
-              <SelectTrigger>
+              <SelectTrigger aria-label="Auto">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -124,27 +145,50 @@ export function RefuelDialog({
             <FileField label="Paragon / faktura" icon={Receipt} file={receipt} onChange={setReceipt} />
           </div>
           <label className="flex items-center gap-2 text-sm">
-            <Checkbox checked={fullTank} onCheckedChange={v => setFullTank(v === true)} /> Tankowanie do pełna (potrzebne do liczenia spalania)
+            <Checkbox checked={fullTank} onCheckedChange={v => setFullTank(v === true)} /> Tankowanie do pełna
+            (potrzebne do liczenia spalania)
           </label>
           {showManual ? (
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
                 <Label>Przebieg (km)</Label>
-                <Input inputMode="numeric" value={manual.odometerKm} onChange={e => setManual(m => ({ ...m, odometerKm: e.target.value }))} />
+                <Input
+                  aria-label="Przebieg (km)"
+                  inputMode="numeric"
+                  value={manual.odometerKm}
+                  onChange={e => setManual(m => ({ ...m, odometerKm: e.target.value }))}
+                />
               </div>
               <div className="space-y-1.5">
                 <Label>Litry</Label>
-                <Input inputMode="decimal" value={manual.liters} onChange={e => setManual(m => ({ ...m, liters: e.target.value }))} />
+                <Input
+                  aria-label="Litry"
+                  inputMode="decimal"
+                  value={manual.liters}
+                  onChange={e => setManual(m => ({ ...m, liters: e.target.value }))}
+                />
               </div>
               <div className="space-y-1.5">
                 <Label>Kwota brutto (грн)</Label>
-                <Input inputMode="decimal" value={manual.amount} onChange={e => setManual(m => ({ ...m, amount: e.target.value }))} />
+                <Input
+                  aria-label="Kwota brutto (грн)"
+                  inputMode="decimal"
+                  value={manual.amount}
+                  onChange={e => setManual(m => ({ ...m, amount: e.target.value }))}
+                />
               </div>
               <div className="space-y-1.5">
                 <Label>Data</Label>
-                <Input type="date" value={manual.date} onChange={e => setManual(m => ({ ...m, date: e.target.value }))} />
+                <Input
+                  aria-label="Data"
+                  type="date"
+                  value={manual.date}
+                  onChange={e => setManual(m => ({ ...m, date: e.target.value }))}
+                />
               </div>
-              <p className="col-span-2 text-xs text-muted-foreground">Wpisane pola mają pierwszeństwo przed odczytem AI.</p>
+              <p className="col-span-2 text-xs text-muted-foreground">
+                Wpisane pola mają pierwszeństwo przed odczytem AI.
+              </p>
             </div>
           ) : (
             <Button variant="link" className="h-auto p-0 text-sm" onClick={() => setShowManual(true)}>

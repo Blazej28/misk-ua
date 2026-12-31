@@ -13,10 +13,20 @@ export async function POST(request: NextRequest) {
   const body = await request.json().catch(() => ({}))
   const g = await guardCompany(body.company_id, undefined, 'finance', undefined, false)
   if (g.error) return g.error
-  const items = (Array.isArray(body.items) ? body.items : []).slice(0, 50) as { key?: unknown; nip?: unknown; account?: unknown }[]
+  const items = (Array.isArray(body.items) ? body.items : []).slice(0, 50) as {
+    key?: unknown
+    nip?: unknown
+    account?: unknown
+  }[]
   if (!items.length) return NextResponse.json({ error: 'Brak rachunków do sprawdzenia' }, { status: 400 })
   const results = await Promise.all(
-    items.map(async i => ({ key: String(i.key ?? ''), ...(await checkWhitelist(String(i.nip ?? ''), String(i.account ?? ''))) })),
+    items.map(async i => ({
+      key: String(i.key ?? ''),
+      ...(await checkWhitelist(String(i.nip ?? ''), String(i.account ?? ''))),
+    })),
   )
-  return NextResponse.json({ checked_at: new Date().toISOString(), results }, { headers: { 'Cache-Control': 'no-store' } })
+  return NextResponse.json(
+    { checked_at: new Date().toISOString(), results },
+    { headers: { 'Cache-Control': 'no-store' } },
+  )
 }

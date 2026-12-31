@@ -3,12 +3,14 @@ import { createServiceRoleClient } from '@/lib/supabase/server'
 import { requireCompanyAccess } from '@/lib/auth/company-access'
 import { buildViuDo, ossRateDate, quarterBounds, viuDoDeadline, type OssInvoiceRow } from '@/lib/invoicing/oss'
 import { getEcbRateOnOrAfter } from '@/lib/invoicing/ecb'
-import { safeErrorText } from '@/lib/security/safe-error'
+import { safeErrorStatus, safeErrorText } from '@/lib/security/safe-error'
+import { allRows } from '@/lib/supabase/fetch-all'
 
 export const maxDuration = 60
 export const dynamic = 'force-dynamic'
 
-const shift = (iso: string, days: number) => new Date(new Date(iso + 'T12:00:00Z').getTime() + days * 86400000).toISOString().slice(0, 10)
+const shift = (iso: string, days: number) =>
+  new Date(new Date(iso + 'T12:00:00Z').getTime() + days * 86400000).toISOString().slice(0, 10)
 
 /**
  * GET /api/vat-oss?company_id&quarter=RRRR-Qn[&rate_PLN=4.25…]
@@ -25,18 +27,22 @@ export async function GET(request: NextRequest) {
   const g = await requireCompanyAccess(companyId, { permission: 'finance' })
   if (g.error) return g.error
   const supabase = createServiceRoleClient()
-  const { data, error } = await supabase
-    .from('sales_invoices')
-    .select('id, number, kind, issue_date, sale_date, currency, oss_country, oss_supply, vat_breakdown, corrected_issue_date')
-    .eq('company_id', companyId!)
-    .eq('status', 'issued')
-    .neq('kind', 'PRO')
-    .not('oss_country', 'is', null)
-    .gte('issue_date', shift(b.from, -92))
-    .lte('issue_date', shift(b.to, 92))
-    .order('issue_date')
-    .limit(5000)
-  if (error) return NextResponse.json({ error: safeErrorText(error?.message) }, { status: 500 })
+  const { data, error } = await allRows(
+    supabase
+      .from('sales_invoices')
+      .select(
+        'id, number, kind, issue_date, sale_date, currency, oss_country, oss_supply, vat_breakdown, corrected_issue_date',
+      )
+      .eq('company_id', companyId!)
+      .eq('status', 'issued')
+      .neq('kind', 'PRO')
+      .not('oss_country', 'is', null)
+      .gte('issue_date', shift(b.from, -92))
+      .lte('issue_date', shift(b.to, 92))
+      .order('issue_date'),
+  )
+  if (error)
+    return NextResponse.json({ error: safeErrorText(error?.message) }, { status: safeErrorStatus(error?.message) })
 
   // Okres: data sprzedaży (dostawy / wykonania usługi); zaliczka i korekta — data wystawienia
   const rows = ((data ?? []) as OssInvoiceRow[]).filter(r => {
@@ -60,7 +66,7 @@ export async function GET(request: NextRequest) {
       rates[c] = r.rate
       rateInfo.push({ currency: c, rate: r.rate, date: r.date, manual: false })
     } catch (e) {
-      rateInfo.push({ currency: c, rate: null, date: null, manual: false, error: (e as Error).message })
+      rateInfo.push({ currency: c, rate: null, date: null, manual: false, error: safeErrorText(e) })
     }
   }
 

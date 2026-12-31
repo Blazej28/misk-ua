@@ -2,6 +2,7 @@
 # Każda migracja: 2× (idempotentność) → ROLLBACK → ponownie. Do bazy produkcyjnej nic nie jest zapisywane –
 # schemat z pliku db/schemat-public.sql (bez sekretu bazy produkcyjnej – kod z PR go nie dostaje).
 # Skrypt: .github/scripts/test-migracji.sh
+# Uwaga: GitHub porównuje „paths” tylko z pierwszymi 300 zmienionymi plikami PR – przy bardzo dużym PR zmień też ten plik.
 name: Test migracji
 on:
   pull_request:

@@ -2,8 +2,10 @@
  * MiSKA: wyszukiwanie pozycji faktur zakupowych (KSeF) po treści, np. „rigips”, „płyta GK”, „wkręty”.
  * Część bez zależności serwerowych (testowalna). Pobieranie danych: lib/si-msk/line-search.ts.
  */
+import { APP_LOCALE } from '@/lib/country'
 import type { FaLine } from '@/lib/ksef/fa-xml'
 import { normalizeName, pln } from '@/lib/si-msk/purchases-core'
+import { round2 } from '@/lib/utils'
 
 export interface LineInvoice {
   id: string
@@ -29,7 +31,6 @@ export interface FoundLine {
   sign: 1 | -1
 }
 
-const r2 = (n: number) => Math.round(n * 100) / 100
 const r4 = (n: number) => Math.round(n * 10000) / 10000
 
 function toNum(v: string | undefined | null): number | null {
@@ -114,10 +115,16 @@ function group(lines: FoundLine[], key: (l: FoundLine) => string) {
     g.ids.add(l.inv.id)
     m.set(k, g)
   }
-  return [...m.entries()].map(([k, g]) => ({ key: k, net: r2(g.net), gross: r2(g.gross), count: g.count, invoices: g.ids.size }))
+  return [...m.entries()].map(([k, g]) => ({
+    key: k,
+    net: round2(g.net),
+    gross: round2(g.gross),
+    count: g.count,
+    invoices: g.ids.size,
+  }))
 }
 
-const qtyText = (n: number) => r4(n).toLocaleString('pl-PL', { maximumFractionDigits: 4 })
+const qtyText = (n: number) => r4(n).toLocaleString(APP_LOCALE, { maximumFractionDigits: 4 })
 
 /** Wynik dla modelu: liczba pozycji i faktur, ilości wg jednostek, netto/brutto, dostawcy, miesiące, projekty, lista pozycji. */
 export function describeLines(
@@ -141,13 +148,15 @@ export function describeLines(
   const pl = found.filter(l => !l.inv.currency || l.inv.currency === 'UAH')
   const foreign = found.filter(l => l.inv.currency && l.inv.currency !== 'UAH')
   const regular = pl.filter(l => l.sign > 0)
-  const sum = (k: 'net' | 'gross') => r2(pl.reduce((n, l) => n + l.sign * l[k], 0))
+  const sum = (k: 'net' | 'gross') => round2(pl.reduce((n, l) => n + l.sign * l[k], 0))
   const lines = [
     ...head,
     `Wynik: ${regular.length} pozycji na ${new Set(pl.map(l => l.inv.id)).size} fakturach, netto ${pln(sum('net'))}, brutto ${pln(sum('gross'))}`,
   ]
   if (pl.some(l => l.sign < 0)) {
-    lines.push('Faktury korygujące: wiersze „przed korektą” odjęto, „po korekcie” dodano – w sumach jest tylko różnica z korekty; liczba pozycji nie liczy wierszy „przed”.')
+    lines.push(
+      'Faktury korygujące: wiersze „przed korektą” odjęto, „po korekcie” dodano – w sumach jest tylko różnica z korekty; liczba pozycji nie liczy wierszy „przed”.',
+    )
   }
   const units = new Map<string, number>()
   for (const l of pl) units.set(l.unit, (units.get(l.unit) ?? 0) + l.sign * l.qty)
@@ -160,18 +169,27 @@ export function describeLines(
       if (l.sign > 0) g.n++
       byCur.set(l.inv.currency!, g)
     }
-    lines.push(`Poza tym pozycje w walutach obcych (nie wliczone wyżej): ${[...byCur.entries()].map(([c, g]) => `${g.n} poz., netto ${pln(r2(g.net), c)}`).join('; ')}`)
+    lines.push(
+      `Poza tym pozycje w walutach obcych (nie wliczone wyżej): ${[...byCur.entries()].map(([c, g]) => `${g.n} poz., netto ${pln(round2(g.net), c)}`).join('; ')}`,
+    )
   }
 
   const sellers = group(pl, l => l.inv.seller_name ?? 'bez nazwy').sort((a, b) => b.net - a.net)
   lines.push('', 'Wg dostawców:')
-  for (const s of sellers.slice(0, 15)) lines.push(`- ${s.key}: ${s.count} poz. na ${s.invoices} fakturach, netto ${pln(s.net)}, brutto ${pln(s.gross)}`)
+  for (const s of sellers.slice(0, 15))
+    lines.push(`- ${s.key}: ${s.count} poz. na ${s.invoices} fakturach, netto ${pln(s.net)}, brutto ${pln(s.gross)}`)
   const months = group(pl, l => l.inv.issue_date.slice(0, 7)).sort((a, b) => a.key.localeCompare(b.key))
   lines.push('', 'Wg miesięcy:')
-  for (const m of months.slice(-24)) lines.push(`- ${m.key.slice(5, 7)}.${m.key.slice(0, 4)}: ${m.count} poz., netto ${pln(m.net)}, brutto ${pln(m.gross)}`)
-  const prj = group(pl, l => (l.project_id && projects.get(l.project_id)) || 'bez projektu').sort((a, b) => b.net - a.net)
+  for (const m of months.slice(-24))
+    lines.push(
+      `- ${m.key.slice(5, 7)}.${m.key.slice(0, 4)}: ${m.count} poz., netto ${pln(m.net)}, brutto ${pln(m.gross)}`,
+    )
+  const prj = group(pl, l => (l.project_id && projects.get(l.project_id)) || 'bez projektu').sort(
+    (a, b) => b.net - a.net,
+  )
   lines.push('', 'Wg projektów:')
-  for (const p of prj.slice(0, 15)) lines.push(`- ${p.key}: ${p.count} poz., netto ${pln(p.net)}, brutto ${pln(p.gross)}`)
+  for (const p of prj.slice(0, 15))
+    lines.push(`- ${p.key}: ${p.count} poz., netto ${pln(p.net)}, brutto ${pln(p.gross)}`)
   const products = new Map<string, { qty: number; unit: string; net: number; n: number }>()
   for (const l of pl) {
     const k = `${l.name}|${l.unit}`
@@ -183,14 +201,15 @@ export function describeLines(
   }
   const prod = [...products.entries()].sort((a, b) => b[1].net - a[1].net)
   lines.push('', 'Wg nazwy pozycji:')
-  for (const [k, g] of prod.slice(0, 25)) lines.push(`- ${k.split('|')[0]}: ${g.n} poz., ${qtyText(g.qty)} ${g.unit}, netto ${pln(r2(g.net))}`)
+  for (const [k, g] of prod.slice(0, 25))
+    lines.push(`- ${k.split('|')[0]}: ${g.n} poz., ${qtyText(g.qty)} ${g.unit}, netto ${pln(round2(g.net))}`)
   if (prod.length > 25) lines.push(`- … i ${prod.length - 25} innych nazw`)
 
   if (regular.length <= 30) {
     lines.push('', 'Pozycje:')
     for (const l of pl.sort((a, b) => a.inv.issue_date.localeCompare(b.inv.issue_date))) {
       lines.push(
-        `- ${l.inv.issue_date} ${l.inv.invoice_number ?? ''} (${l.inv.seller_name ?? 'bez nazwy'}): ${l.name}, ${qtyText(l.qty)} ${l.unit}, netto ${pln(r2(l.net))}${l.sign < 0 ? ' – stan przed korektą (odjęty)' : ''}`,
+        `- ${l.inv.issue_date} ${l.inv.invoice_number ?? ''} (${l.inv.seller_name ?? 'bez nazwy'}): ${l.name}, ${qtyText(l.qty)} ${l.unit}, netto ${pln(round2(l.net))}${l.sign < 0 ? ' – stan przed korektą (odjęty)' : ''}`,
       )
     }
   }
@@ -198,15 +217,11 @@ export function describeLines(
 }
 
 /**
- * Pytanie o pozycje faktur po nazwie towaru (WhatsApp kieruje je od razu do MiSKI).
+ * Pytanie o pozycje faktur po nazwie towaru (WhatsApp kieruje je od razu do MiSKi).
  * Np. „policz pozycje z faktur ze słowem rigips”, „ile kupiliśmy płyt GK”, „faktury zawierające wkręty”.
  */
 export function isLineQuestion(text: string): boolean {
-  const t = text
-    .toLowerCase()
-    .replace(/ł/g, 'l')
-    .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
+  const t = text.toLowerCase().replace(/ł/g, 'l').normalize('NFD').replace(/[̀-ͯ]/g, '')
   return (
     /\bpozycj\w*\b.*\b(faktur|zakup)/.test(t) ||
     /\b(faktur|zakup)\w*\b.*\bpozycj/.test(t) ||

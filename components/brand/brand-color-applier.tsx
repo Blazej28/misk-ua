@@ -6,7 +6,7 @@ import { applyBrandColor, BRAND_EVENT, normalizeHex } from '@/lib/brand-color'
 
 const cacheKey = (id: string) => `miska-brand:${id}`
 
-/** Wczytuje kolor aktywnej firmy i podmienia kolor przewodni programu. Po wyjściu z panelu wraca standard. */
+/** Wczytuje kolor tej osoby (własny, a gdy go nie ma – firmy) i podmienia kolor przewodni programu. Po wyjściu z panelu wraca standard. */
 export function BrandColorApplier() {
   const { activeCompany } = useApp()
   const id = activeCompany?.id ?? null
@@ -20,30 +20,24 @@ export function BrandColorApplier() {
     } catch {
       /* brak pamięci */
     }
-    fetch(`/api/company-brand?companyId=${encodeURIComponent(id)}`, { cache: 'no-store' })
-      .then(r => (r.ok ? r.json() : null))
-      .then(d => {
-        if (!alive || !d) return
-        const c = normalizeHex(d.color)
-        applyBrandColor(c)
-        try {
-          if (c) sessionStorage.setItem(cacheKey(id), c)
-          else sessionStorage.removeItem(cacheKey(id))
-        } catch {
-          /* nic */
-        }
-      })
-      .catch(() => {})
+    const load = () =>
+      fetch(`/api/company-brand?companyId=${encodeURIComponent(id)}`, { cache: 'no-store' })
+        .then(r => (r.ok ? r.json() : null))
+        .then(d => {
+          if (!alive || !d) return
+          const c = normalizeHex(d.color)
+          applyBrandColor(c)
+          try {
+            if (c) sessionStorage.setItem(cacheKey(id), c)
+            else sessionStorage.removeItem(cacheKey(id))
+          } catch {
+            /* nic */
+          }
+        })
+        .catch(() => {})
+    void load()
     const onChange = (e: Event) => {
-      const d = (e as CustomEvent<{ companyId: string; color: string | null }>).detail
-      if (d?.companyId !== id) return
-      applyBrandColor(d.color)
-      try {
-        if (d.color) sessionStorage.setItem(cacheKey(id), d.color)
-        else sessionStorage.removeItem(cacheKey(id))
-      } catch {
-        /* nic */
-      }
+      if ((e as CustomEvent<{ companyId: string }>).detail?.companyId === id) void load()
     }
     window.addEventListener(BRAND_EVENT, onChange)
     return () => {

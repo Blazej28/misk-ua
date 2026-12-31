@@ -9,7 +9,7 @@ import { FileText, Loader2, Paperclip, Sparkles, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { appendUploadFile } from '@/lib/storage/staged-upload'
-import { api } from '@/components/invoicing/api'
+import { api } from '@/lib/http/client'
 import { FILES, FILE_KIND_LABELS } from '@/lib/hr/posting/posting-texts'
 import {
   POSTING_FILE_TYPES,

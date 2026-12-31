@@ -1,5 +1,8 @@
 'use client'
 
+import { KSEF_ENABLED } from '@/lib/country/ua/pl-only'
+
+import { APP_LOCALE } from '@/lib/country'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { ArrowLeft, CheckCircle2, CloudDownload, FileUp, Loader2, Undo2, Upload } from 'lucide-react'
@@ -24,7 +27,6 @@ import { analyzeTable, buildFromTable, DATASET_LABEL, FIELDS, type TableAnalysis
 import type { ImportDataset, ImportInvoice, ParsedImport } from '@/lib/import/types'
 import { InfoTip } from '@/components/personal/info-tip'
 import { NC_LINK, NC_T } from '@/lib/invoicing/numbering-check-texts'
-import { KSEF_ENABLED } from '@/lib/country/ua/pl-only'
 
 interface ImportResult {
   batch_id: string
@@ -45,8 +47,9 @@ type Results = Partial<Record<ImportDataset, ImportResult>>
 
 const CHUNK = 200
 const fmtMoney = (n: number, cur = 'UAH') =>
-  n.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + (cur === 'UAH' ? ' грн' : ` ${cur}`)
-const fmtDate = (d: string | null) => (d ? new Date(d + 'T12:00:00').toLocaleDateString('pl-PL') : '—')
+  n.toLocaleString('uk-UA', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) +
+  (cur === 'UAH' ? ' грн' : ` ${cur}`)
+const fmtDate = (d: string | null) => (d ? new Date(d + 'T12:00:00').toLocaleDateString(APP_LOCALE) : '—')
 const plural = (n: number, one: string, few: string, many: string) =>
   `${n} ${n === 1 ? one : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? few : many}`
 
@@ -64,7 +67,15 @@ async function send(
   items: unknown[],
   opts: { dryRun: boolean; batchId: string; format: string; fileName: string },
 ): Promise<ImportResult> {
-  const total: ImportResult = { batch_id: opts.batchId, dry_run: opts.dryRun, total: 0, added: 0, updated: 0, duplicates: [], invalid: [] }
+  const total: ImportResult = {
+    batch_id: opts.batchId,
+    dry_run: opts.dryRun,
+    total: 0,
+    added: 0,
+    updated: 0,
+    duplicates: [],
+    invalid: [],
+  }
   for (let i = 0; i < items.length; i += CHUNK) {
     const r = await api<ImportResult>('/api/invoicing/import', {
       method: 'POST',
@@ -136,11 +147,14 @@ export function ImportWizard({ companyId, companyNip }: { companyId: string; com
       setReading(true)
       try {
         const { readInvoiceDocuments } = await import('@/lib/import/read-documents')
-        const parsed = await readInvoiceDocuments(files, companyNip ?? null, (done, total) => setProgress({ done, total }))
+        const parsed = await readInvoiceDocuments(files, companyNip ?? null, (done, total) =>
+          setProgress({ done, total }),
+        )
         setRead({ kind: 'jpk', parsed })
         // Domyślnie: niewielka reszta po wpłacie to kaucja
         const r: Record<string, boolean> = {}
-        for (const inv of parsed.invoices) if (looksLikeRetention(inv.payment, inv.gross_amount)) r[invoiceKeyOf(inv)] = true
+        for (const inv of parsed.invoices)
+          if (looksLikeRetention(inv.payment, inv.gross_amount)) r[invoiceKeyOf(inv)] = true
         setRetention(r)
         setBatchId(crypto.randomUUID())
       } catch (e) {
@@ -184,12 +198,19 @@ export function ImportWizard({ companyId, companyNip }: { companyId: string; com
     const out: Array<[ImportDataset, unknown[]]> = []
     const invoices: ImportInvoice[] = parsed.invoices.map(inv =>
       inv.payment
-        ? { ...inv, payment: { ...inv.payment, retention_amount: retentionOn && retention[invoiceKeyOf(inv)] ? inv.payment.remaining : 0 } }
+        ? {
+            ...inv,
+            payment: {
+              ...inv.payment,
+              retention_amount: retentionOn && retention[invoiceKeyOf(inv)] ? inv.payment.remaining : 0,
+            },
+          }
         : inv,
     )
     if (invoices.length) out.push(['invoices', invoices])
     const contractorsFromInvoices = parsed.invoices.length > 0
-    if (parsed.contractors.length && (!contractorsFromInvoices || withContractors)) out.push(['contractors', parsed.contractors])
+    if (parsed.contractors.length && (!contractorsFromInvoices || withContractors))
+      out.push(['contractors', parsed.contractors])
     if (parsed.products.length) out.push(['products', parsed.products])
     return out
   }, [parsed, withContractors, retention, retentionOn])
@@ -264,30 +285,39 @@ export function ImportWizard({ companyId, companyNip }: { companyId: string; com
   return (
     <div className="space-y-6">
       <div className="flex flex-col gap-2">
-        <Link href="/settings/invoices?tab=import" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:underline">
+        <Link
+          href="/settings/invoices?tab=import"
+          className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:underline"
+        >
           <ArrowLeft className="h-4 w-4" /> Ustawienia faktur
         </Link>
-        <h1 className="text-3xl font-bold">Przenieś dane z innego programu <InfoTip icon="help" label="Co tu widać?">Fakturownia, fakturowo.pl, inFakt, wFirma i inne: faktury, kontrahenci i produkty. Duplikaty pomijamy automatycznie.</InfoTip></h1>
+        <h1 className="text-3xl font-bold">
+          Przenieś dane z innego programu{' '}
+          <InfoTip icon="help" label="Co tu widać?">
+            Fakturownia, fakturowo.pl, inFakt, wFirma i inne: faktury, kontrahenci i produkty. Duplikaty pomijamy
+            automatycznie.
+          </InfoTip>
+        </h1>
       </div>
 
       {KSEF_ENABLED && (
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-lg">
-            <CloudDownload className="h-5 w-5" /> Krok 1. Faktury od 1 lutego 2026 pobierz z KSeF
-          </CardTitle>
-          <CardDescription>
-            Każda faktura wystawiona w innym programie po wejściu KSeF jest już w KSeF. Pobierz je razem z zakupami: w Integracje → KSeF
-            kliknij <b>Importuj faktury</b>, potem <b>Od początku KSeF</b> i <b>Pobierz wszystko z okresu</b>. Numeracja
-            faktur sama będzie kontynuowana.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <Button variant="outline" asChild>
-            <Link href="/integrations/ksef?import=1">Przejdź do pobierania z KSeF</Link>
-          </Button>
-        </CardContent>
-      </Card>
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-lg">
+              <CloudDownload className="h-5 w-5" /> Krok 1. Faktury od 1 lutego 2026 pobierz z KSeF
+            </CardTitle>
+            <CardDescription>
+              Każda faktura wystawiona w innym programie po wejściu KSeF jest już w KSeF. Pobierz je razem z zakupami: w
+              Integracje → KSeF kliknij <b>Importuj faktury</b>, potem <b>Od początku KSeF</b> i{' '}
+              <b>Pobierz wszystko z okresu</b>. Numeracja faktur sama będzie kontynuowana.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <Button variant="outline" asChild>
+              <Link href="/integrations/ksef?import=1">Przejdź do pobierania z KSeF</Link>
+            </Button>
+          </CardContent>
+        </Card>
       )}
 
       <Card>
@@ -295,7 +325,9 @@ export function ImportWizard({ companyId, companyNip }: { companyId: string; com
           <CardTitle className="flex items-center gap-2 text-lg">
             <FileUp className="h-5 w-5" /> Krok 2. Starsze faktury, kontrahenci i produkty z pliku
           </CardTitle>
-          <CardDescription>Pobierz plik z poprzedniego programu i wgraj go poniżej. Każdy plik wgrywasz osobno.</CardDescription>
+          <CardDescription>
+            Pobierz plik z poprzedniego programu i wgraj go poniżej. Każdy plik wgrywasz osobno.
+          </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           <Tabs defaultValue="fakturowo">
@@ -307,13 +339,14 @@ export function ImportWizard({ companyId, companyNip }: { companyId: string; com
             <TabsContent value="fakturowo" className="text-sm">
               <ol className="list-decimal space-y-1 pl-5">
                 <li>
-                  <b>Faktury z wpłatami i kaucjami:</b> na liście faktur zaznacz wszystkie (najlepiej cały okres naraz) i wybierz{' '}
-                  <b>Pobierz ZIP</b>. Wgraj tutaj cały plik ZIP: odczytamy każdą fakturę, datę i kwotę zapłaty, to, co zostało do
-                  zapłaty, i podpowiemy, które kwoty to kaucje. <b>Pobierz PDF</b> (jeden plik) też zadziała.{' '}
-                  <b>Pobierz XML dla KSeF</b> przeniesie faktury, ale zwykle bez późniejszych wpłat.
+                  <b>Faktury z wpłatami i kaucjami:</b> na liście faktur zaznacz wszystkie (najlepiej cały okres naraz)
+                  i wybierz <b>Pobierz ZIP</b>. Wgraj tutaj cały plik ZIP: odczytamy każdą fakturę, datę i kwotę
+                  zapłaty, to, co zostało do zapłaty, i podpowiemy, które kwoty to kaucje. <b>Pobierz PDF</b> (jeden
+                  plik) też zadziała. <b>Pobierz XML dla KSeF</b> przeniesie faktury, ale zwykle bez późniejszych wpłat.
                 </li>
                 <li>
-                  <b>Kontrahenci:</b> <b>Raporty</b> → lista kontrahentów → <b>CSV</b> (albo Integracje → eksport klientów do CSV).
+                  <b>Kontrahenci:</b> <b>Raporty</b> → lista kontrahentów → <b>CSV</b> (albo Integracje → eksport
+                  klientów do CSV).
                 </li>
                 <li>
                   <b>Produkty:</b> Integracje → eksport produktów do <b>CSV</b>.
@@ -323,8 +356,8 @@ export function ImportWizard({ companyId, companyNip }: { companyId: string; com
             <TabsContent value="fakturownia" className="text-sm">
               <ol className="list-decimal space-y-1 pl-5">
                 <li>
-                  <b>Faktury:</b> w raportach pobierz plik <b>JPK_FA</b> za wybrany okres (najlepiej cały rok naraz). Jeśli go nie
-                  ma, wyeksportuj listę faktur do Excela/CSV z widoku listy faktur.
+                  <b>Faktury:</b> w raportach pobierz plik <b>JPK_FA</b> za wybrany okres (najlepiej cały rok naraz).
+                  Jeśli go nie ma, wyeksportuj listę faktur do Excela/CSV z widoku listy faktur.
                 </li>
                 <li>
                   <b>Kontrahenci:</b> lista klientów → eksport do Excela/CSV.
@@ -336,9 +369,9 @@ export function ImportWizard({ companyId, companyNip }: { companyId: string; com
             </TabsContent>
             <TabsContent value="inne" className="text-sm">
               <p>
-                Każdy program do faktur w Polsce pozwala pobrać plik <b>JPK_FA</b> albo <b>JPK_V7</b> (XML). Oba wgrasz tutaj.
-                Kontrahentów i produkty wyeksportuj do CSV lub Excela (.xlsx): kolumny dopasujemy sami, a w razie potrzeby
-                wskażesz je ręcznie.
+                Każdy program do faktur w Polsce pozwala pobrać plik <b>JPK_FA</b> albo <b>JPK_V7</b> (XML). Oba wgrasz
+                tutaj. Kontrahentów i produkty wyeksportuj do CSV lub Excela (.xlsx): kolumny dopasujemy sami, a w razie
+                potrzeby wskażesz je ręcznie.
               </p>
             </TabsContent>
           </Tabs>
@@ -353,7 +386,8 @@ export function ImportWizard({ companyId, companyNip }: { companyId: string; com
           >
             <Upload className="h-8 w-8 text-muted-foreground" />
             <p className="text-sm text-muted-foreground">
-              Przeciągnij plik albo wybierz z dysku: faktury w ZIP lub PDF (także kilka PDF naraz), JPK (XML), CSV lub Excel (.xlsx)
+              Przeciągnij plik albo wybierz z dysku: faktury w ZIP lub PDF (także kilka PDF naraz), JPK (XML), CSV lub
+              Excel (.xlsx)
             </p>
             <input
               ref={inputRef}
@@ -371,7 +405,10 @@ export function ImportWizard({ companyId, companyNip }: { companyId: string; com
             {progress && progress.total > 1 && (
               <div className="w-full max-w-sm space-y-1">
                 <div className="h-2 overflow-hidden rounded-full bg-muted">
-                  <div className="h-full bg-primary transition-all" style={{ width: `${Math.round((progress.done / progress.total) * 100)}%` }} />
+                  <div
+                    className="h-full bg-primary transition-all"
+                    style={{ width: `${Math.round((progress.done / progress.total) * 100)}%` }}
+                  />
                 </div>
                 <p className="text-xs text-muted-foreground">
                   Czytam faktury: {progress.done} z {progress.total}
@@ -394,7 +431,7 @@ export function ImportWizard({ companyId, companyNip }: { companyId: string; com
             <div className="flex flex-wrap items-center gap-3">
               <Label>Rodzaj danych</Label>
               <Select value={analysis.dataset ?? ''} onValueChange={v => changeDataset(v as ImportDataset)}>
-                <SelectTrigger className="w-56">
+                <SelectTrigger aria-label="Rodzaj danych" className="w-56">
                   <SelectValue placeholder="Wybierz" />
                 </SelectTrigger>
                 <SelectContent>
@@ -418,7 +455,7 @@ export function ImportWizard({ companyId, companyNip }: { companyId: string; com
                       value={String(analysis.mapping[f.key] ?? -1)}
                       onValueChange={v => changeColumn(f.key, Number(v))}
                     >
-                      <SelectTrigger>
+                      <SelectTrigger aria-label={`${f.label}`}>
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
@@ -468,20 +505,21 @@ export function ImportWizard({ companyId, companyNip }: { companyId: string; com
               <>
                 <PreviewInvoices parsed={parsed} />
                 <PaymentsOverview invoices={parsed.invoices} />
-                {retentionOn && parsed.invoices.some(i => i.payment && i.payment.paid_amount > 0 && i.payment.remaining > 0.005) && (
-                  <RetentionPicker
-                    invoices={parsed.invoices}
-                    value={retention}
-                    onChange={v => {
-                      setRetention(v)
-                      setCheck(null)
-                    }}
-                  />
-                )}
+                {retentionOn &&
+                  parsed.invoices.some(i => i.payment && i.payment.paid_amount > 0 && i.payment.remaining > 0.005) && (
+                    <RetentionPicker
+                      invoices={parsed.invoices}
+                      value={retention}
+                      onChange={v => {
+                        setRetention(v)
+                        setCheck(null)
+                      }}
+                    />
+                  )}
                 <p className="text-xs text-muted-foreground">
-                  Faktury trafią na listę <b>Sprzedaż</b> w Fakturach (ze znacznikiem „import”), razem z wpłatami i kaucjami.
-                  Faktur wystawionych w MiSKA pomijamy. Faktur już pobranych z KSeF nie dublujemy: uzupełnimy im tylko zapłatę
-                  i kaucję, jeśli ich jeszcze nie mają.
+                  Faktury trafią na listę <b>Sprzedaż</b> w Fakturach (ze znacznikiem „import”), razem z wpłatami i
+                  kaucjami. Faktur wystawionych w MiSKA pomijamy. Faktur już pobranych z KSeF nie dublujemy: uzupełnimy
+                  im tylko zapłatę i kaucję, jeśli ich jeszcze nie mają.
                 </p>
                 {parsed.contractors.length > 0 && (
                   <label className="flex items-center gap-2 text-sm">
@@ -496,7 +534,9 @@ export function ImportWizard({ companyId, companyNip }: { companyId: string; com
 
             {parsed.skipped.length > 0 && (
               <details className="text-sm">
-                <summary className="cursor-pointer text-muted-foreground">Pominięte wiersze ({parsed.skipped.length})</summary>
+                <summary className="cursor-pointer text-muted-foreground">
+                  Pominięte wiersze ({parsed.skipped.length})
+                </summary>
                 <ul className="mt-2 list-disc pl-5">
                   {parsed.skipped.slice(0, 50).map((s, i) => (
                     <li key={i}>
@@ -533,10 +573,16 @@ export function ImportWizard({ companyId, companyNip }: { companyId: string; com
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-lg">
-              <CheckCircle2 className="h-5 w-5 text-green-600" /> Gotowe
+              <CheckCircle2 className="h-5 w-5 text-green-700 dark:text-green-400" /> Gotowe
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
+            {done.invoices && (done.invoices.added > 0 || (done.invoices.completed?.length ?? 0) > 0) && (
+              <div className="space-y-2">
+                <p className="text-base font-semibold">Faktury są już przeniesione? Zaznacz to tutaj:</p>
+                <OnlyAppSetting companyId={companyId} compact />
+              </div>
+            )}
             <Summary results={done} />
             {done.invoices?.numbering && <NumberingResult n={done.invoices.numbering} />}
             <div className="flex flex-wrap gap-2">
@@ -552,15 +598,10 @@ export function ImportWizard({ companyId, companyNip }: { companyId: string; com
                 </Button>
               )}
             </div>
-            {done.invoices && (done.invoices.added > 0 || (done.invoices.completed?.length ?? 0) > 0) && (
-              <div className="space-y-2 pt-2">
-                <p className="text-sm font-medium">Skończyłeś przenosić faktury?</p>
-                <OnlyAppSetting companyId={companyId} compact />
-              </div>
-            )}
             {done.products && done.products.added > 0 && (
               <p className="text-xs text-muted-foreground">
-                Produkty dodane z pliku możesz poprawić lub usunąć na liście produktów (cofnięcie importu ich nie usuwa).
+                Produkty dodane z pliku możesz poprawić lub usunąć na liście produktów (cofnięcie importu ich nie
+                usuwa).
               </p>
             )}
           </CardContent>
@@ -634,8 +675,12 @@ function PreviewInvoices({ parsed }: { parsed: ParsedImport }) {
                 {i.counterparty_name ?? '—'}
                 {i.counterparty_nip && <span className="ml-1 text-xs text-muted-foreground">{i.counterparty_nip}</span>}
               </TableCell>
-              <TableCell className="whitespace-nowrap text-right tabular-nums">{fmtMoney(i.net_amount, i.currency)}</TableCell>
-              <TableCell className="whitespace-nowrap text-right tabular-nums">{fmtMoney(i.gross_amount, i.currency)}</TableCell>
+              <TableCell className="whitespace-nowrap text-right tabular-nums">
+                {fmtMoney(i.net_amount, i.currency)}
+              </TableCell>
+              <TableCell className="whitespace-nowrap text-right tabular-nums">
+                {fmtMoney(i.gross_amount, i.currency)}
+              </TableCell>
               <TableCell className="text-right">{i.items.length || '—'}</TableCell>
               {parsed.invoices.some(x => x.payment) && (
                 <TableCell className="whitespace-nowrap text-xs">
@@ -710,8 +755,12 @@ function PreviewProducts({ parsed }: { parsed: ParsedImport }) {
             <TableRow key={i}>
               <TableCell className="max-w-[320px] truncate font-medium">{p.name}</TableCell>
               <TableCell>{p.unit ?? 'szt.'}</TableCell>
-              <TableCell className="text-right tabular-nums">{p.net_price !== null ? fmtMoney(p.net_price) : '—'}</TableCell>
-              <TableCell>{p.vat_rate ? (/^\d+$/.test(p.vat_rate) ? `${p.vat_rate}%` : p.vat_rate) : '23% (domyślnie)'}</TableCell>
+              <TableCell className="text-right tabular-nums">
+                {p.net_price !== null ? fmtMoney(p.net_price) : '—'}
+              </TableCell>
+              <TableCell>
+                {p.vat_rate ? (/^\d+$/.test(p.vat_rate) ? `${p.vat_rate}%` : p.vat_rate) : '20% (domyślnie)'}
+              </TableCell>
             </TableRow>
           ))}
         </TableBody>
@@ -754,9 +803,13 @@ function PaymentsOverview({ invoices }: { invoices: ImportInvoice[] }) {
 function NumberingResult({ n }: { n: { gaps: number; duplicates: number; possible: number } }) {
   const issues = n.gaps + n.duplicates + n.possible
   return (
-    <div className={`rounded-md border p-3 text-sm ${issues ? 'border-amber-300 bg-amber-50 dark:bg-amber-950/30' : ''}`}>
+    <div
+      className={`rounded-md border p-3 text-sm ${issues ? 'border-amber-300 bg-amber-50 dark:bg-amber-950/30' : ''}`}
+    >
       <p className="font-medium">{NC_T.cardTitle}</p>
-      <p className="text-muted-foreground">{issues ? NC_T.cardSummary(n.gaps, n.duplicates, n.possible) : NC_T.allGood}</p>
+      <p className="text-muted-foreground">
+        {issues ? NC_T.cardSummary(n.gaps, n.duplicates, n.possible) : NC_T.allGood}
+      </p>
       {issues > 0 && (
         <Button variant="link" className="h-auto p-0" asChild>
           <Link href={NC_LINK}>{NC_T.cardOpen}</Link>

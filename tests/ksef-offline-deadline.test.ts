@@ -1,7 +1,14 @@
 import { describe, it, expect } from 'vitest'
 import { ksefDeadlineInfo, ksefSendDeadline } from '@/lib/ksef/offline-deadline'
 
-const row = (o: Partial<Parameters<typeof ksefDeadlineInfo>[0]> = {}) => ({ source: 'app', status: 'issued', kind: 'VAT', ksef_status: 'not_sent', issue_date: '2026-11-27', ...o })
+const row = (o: Partial<Parameters<typeof ksefDeadlineInfo>[0]> = {}) => ({
+  source: 'app',
+  status: 'issued',
+  kind: 'VAT',
+  ksef_status: 'not_sent',
+  issue_date: '2026-11-27',
+  ...o,
+})
 
 describe('termin KSeF offline', () => {
   it('następny dzień roboczy', () => {

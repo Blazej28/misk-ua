@@ -95,7 +95,7 @@ const toNum = (v: string | number | null | undefined): number | null => {
 }
 const rate = (r?: string) => {
   const x = toNum(r)
-  return x !== null && x > 0 && x < 100 ? x / 100 : 0.23
+  return x !== null && x > 0 && x < 100 ? x / 100 : 0.2
 }
 
 /** Cena netto za jednostkę z faktury (za szt./opak./mb… tak jak na fakturze). */
@@ -149,7 +149,11 @@ export function parsePackage(name: string, invoiceUnit?: string | null): Package
 
 /** Nazwa materiału z nazwy pozycji: bez kodów w nawiasach, pisana normalnie zamiast WIELKIMI LITERAMI. */
 export function materialName(lineName: string): string {
-  let s = lineName.replace(/\s+/g, ' ').replace(/\s*\/\d{3,}[\w-]*\/\s*/g, ' ').replace(/\(\d{5,}\)/g, '').trim()
+  let s = lineName
+    .replace(/\s+/g, ' ')
+    .replace(/\s*\/\d{3,}[\w-]*\/\s*/g, ' ')
+    .replace(/\(\d{5,}\)/g, '')
+    .trim()
   const letters = s.replace(/[^A-Za-zĄĆĘŁŃÓŚŹŻąćęłńóśźż]/g, '')
   if (letters && letters === letters.toUpperCase()) s = s.charAt(0) + s.slice(1).toLowerCase()
   return s.slice(0, 200)
@@ -172,16 +176,30 @@ export const LINK_RULES: LinkRule[] = [
   { test: /\bexpert 2\b/, material: 'Klej C2TE' },
   { test: /\b(zp|weber) 412\b/, material: 'Klej C1T (płytki do 30x30)' },
   { test: /\bgrunt bat\b|\bgrunt\b.*\bpod plytk/, material: 'Grunt pod płytki' },
-  { test: /\bbetonkontakt|\bgrunt\b.*\b(sczepn|szczepn|kontakt)/, material: 'Grunt kontaktowy (podłoża gładkie, stare płytki)' },
+  {
+    test: /\bbetonkontakt|\bgrunt\b.*\b(sczepn|szczepn|kontakt)/,
+    material: 'Grunt kontaktowy (podłoża gładkie, stare płytki)',
+  },
   { test: /\bgrunt\b.*\bglebok/, material: 'Grunt głęboko penetrujący (10 l)' },
-  { test: /\bct ?16\b|\bgrunt\b.*\b(elewac|pod tynk|tynkow)/, material: 'Grunt do elewacji pod tynk cienkowarstwowy (10 l)' },
+  {
+    test: /\bct ?16\b|\bgrunt\b.*\b(elewac|pod tynk|tynkow)/,
+    material: 'Grunt do elewacji pod tynk cienkowarstwowy (10 l)',
+  },
   { test: /\bgrunt\b.*\bfarb|\bpodklad\b.*\bfarb/, material: 'Grunt pod farby (5 l)' },
   { test: /\bultracolor plus\b|\bfuga\b.*\bcement/, material: 'Fuga cementowa CG2WA' },
   { test: /\bmapesil\b|\bsilikon sanit/, material: 'Silikon sanitarny (kartusz 310 ml)' },
-  { test: /\bgkb plyta zwykla 12 5\b/, material: 'Płyta g-k Rigips PRO 12,5 mm (1,2 × 2,6 m)', rename: 'Płyta g-k GKB 12,5 mm' },
+  {
+    test: /\bgkb plyta zwykla 12 5\b/,
+    material: 'Płyta g-k Rigips PRO 12,5 mm (1,2 × 2,6 m)',
+    rename: 'Płyta g-k GKB 12,5 mm',
+  },
   { test: /^cw 75\b/, material: 'Profil CW 75 (3 m)', rename: 'Profil CW 75' },
   { test: /^uw 75\b/, material: 'Profil UW 75 (3 m)', rename: 'Profil UW 75' },
-  { test: /\btasma spoinowa papier\b/, material: 'Taśma spoinowa papierowa (150 m)', rename: 'Taśma spoinowa papierowa' },
+  {
+    test: /\btasma spoinowa papier\b/,
+    material: 'Taśma spoinowa papierowa (150 m)',
+    rename: 'Taśma spoinowa papierowa',
+  },
   { test: /\bwkret 3 5x ?25\b/, material: 'Wkręty TN 25 (1000 szt.)', rename: 'Wkręty TN 25' },
 ]
 

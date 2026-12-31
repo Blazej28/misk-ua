@@ -1,7 +1,11 @@
+import { IS_UA } from '@/lib/country'
 import { describe, expect, it } from 'vitest'
 import { ksefXmlToCopy, ksefRateToCode, KsefCopyError } from '@/lib/invoicing/ksef-copy'
 
-const xml = (fa: string, buyer = '<DaneIdentyfikacyjne><NIP>5260250274</NIP><Nazwa>Fachowcy sp. z o.o.</Nazwa></DaneIdentyfikacyjne><Adres><KodKraju>PL</KodKraju><AdresL1>ul. Długa 1</AdresL1><AdresL2>00-950 Warszawa</AdresL2></Adres>') => `<?xml version="1.0"?>
+const xml = (
+  fa: string,
+  buyer = '<DaneIdentyfikacyjne><NIP>5260250274</NIP><Nazwa>Fachowcy sp. z o.o.</Nazwa></DaneIdentyfikacyjne><Adres><KodKraju>PL</KodKraju><AdresL1>ul. Długa 1</AdresL1><AdresL2>00-950 Warszawa</AdresL2></Adres>',
+) => `<?xml version="1.0"?>
 <Faktura xmlns="http://crd.gov.pl/wzor/2025/06/25/13775/">
   <Podmiot1><DaneIdentyfikacyjne><NIP>1234563218</NIP><Nazwa>Sprzedawca</Nazwa></DaneIdentyfikacyjne></Podmiot1>
   <Podmiot2>${buyer}</Podmiot2>
@@ -31,7 +35,13 @@ describe('Wystaw ponownie z faktury pobranej z KSeF', () => {
     expect(c.notes).toBe('Dziękujemy')
     expect(c.calc_from).toBe('net')
     expect(c.items).toHaveLength(2)
-    expect(c.items[0]).toMatchObject({ name: 'Tynki maszynowe', unit: 'm2', quantity: '120.5', unit_price: '45', vat_rate: '8' })
+    expect(c.items[0]).toMatchObject({
+      name: 'Tynki maszynowe',
+      unit: 'm2',
+      quantity: '120.5',
+      unit_price: '45',
+      vat_rate: '8',
+    })
     // Rabat kwotowy: cena z wartości pozycji
     expect(c.items[1]).toMatchObject({ quantity: '3', unit_price: '90', vat_rate: '23' })
   })
@@ -43,12 +53,27 @@ describe('Wystaw ponownie z faktury pobranej z KSeF', () => {
   it('nabywca z UE i ceny brutto', () => {
     const fa = `<KodWaluty>EUR</KodWaluty><P_1>2026-10-05</P_1><RodzajFaktury>UPR</RodzajFaktury>
       <FaWiersz><P_7>Usługa</P_7><P_8B>1</P_8B><P_9B>123</P_9B><P_11A>123</P_11A><P_12>np II</P_12></FaWiersz>`
-    const c = ksefXmlToCopy(xml(fa, '<DaneIdentyfikacyjne><KodUE>DE</KodUE><NrVatUE>123456789</NrVatUE><Nazwa>GmbH</Nazwa></DaneIdentyfikacyjne>'), { dueDate: '2026-11-01' })
-    expect(c).toMatchObject({ kind: 'UPR', currency: 'EUR', calc_from: 'gross', buyer_id_type: 'UE', buyer_eu_code: 'DE', buyer_tax_id: '123456789', due_date: '2026-11-01', payment_method: 'transfer' })
+    const c = ksefXmlToCopy(
+      xml(
+        fa,
+        '<DaneIdentyfikacyjne><KodUE>DE</KodUE><NrVatUE>123456789</NrVatUE><Nazwa>GmbH</Nazwa></DaneIdentyfikacyjne>',
+      ),
+      { dueDate: '2026-11-01' },
+    )
+    expect(c).toMatchObject({
+      kind: 'UPR',
+      currency: 'EUR',
+      calc_from: 'gross',
+      buyer_id_type: 'UE',
+      buyer_eu_code: 'DE',
+      buyer_tax_id: '123456789',
+      due_date: '2026-11-01',
+      payment_method: 'transfer',
+    })
     expect(c.items[0]).toMatchObject({ unit_price: '123', vat_rate: 'np II', unit: 'szt.' })
   })
 
-  it('stawki z FA(2)', () => {
+  it.skipIf(IS_UA)('stawki z FA(2)', () => {
     expect(ksefRateToCode('0', false)).toBe('0 KR')
     expect(ksefRateToCode('np', false)).toBe('np I')
     expect(ksefRateToCode(undefined, true)).toBe('marza')

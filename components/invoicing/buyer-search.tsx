@@ -81,6 +81,7 @@ export function BuyerSearch({ companyId, onPick }: { companyId: string; onPick: 
             pick(items[active])
           } else if (e.key === 'Escape') setOpen(false)
         }}
+        role="combobox"
         aria-autocomplete="list"
         aria-expanded={open}
       />
@@ -92,7 +93,9 @@ export function BuyerSearch({ companyId, onPick }: { companyId: string; onPick: 
             </div>
           ) : !items.length ? (
             <div className="px-3 py-2 text-sm text-muted-foreground">
-              {q.trim() ? 'Brak w historii. Wpisz dane poniżej albo pobierz po NIP.' : 'Brak poprzednich faktur sprzedaży.'}
+              {q.trim()
+                ? 'Brak w historii. Wpisz dane poniżej albo pobierz po NIP.'
+                : 'Brak poprzednich faktur sprzedaży.'}
             </div>
           ) : (
             <>

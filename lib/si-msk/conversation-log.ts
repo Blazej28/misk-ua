@@ -1,7 +1,7 @@
 import { createServiceRoleClient } from '@/lib/supabase/server'
 
 /**
- * Log wszystkich rozmów z MiSKA (WhatsApp i czat w aplikacji) do testów w panelu superadmina
+ * Log wszystkich rozmów z MiSKa (WhatsApp i czat w aplikacji) do testów w panelu superadmina
  * (/nimda/rozmowy-miska, tabela miska_conversations z migracji 088).
  * Zapis nigdy nie psuje odpowiedzi dla użytkownika: błąd bazy tylko w logach serwera.
  */
@@ -78,7 +78,7 @@ export async function logMiskaConversation(row: MiskaLogRow): Promise<string | n
   }
 }
 
-/** Uzupełnia wpis, gdy odpowiedź przyszła później (np. MiSKA na WhatsAppie odpowiada osobną wiadomością). */
+/** Uzupełnia wpis, gdy odpowiedź przyszła później (np. MiSKa na WhatsAppie odpowiada osobną wiadomością). */
 export async function finishMiskaConversation(
   id: string | null,
   patch: {

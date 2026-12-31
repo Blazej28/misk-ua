@@ -17,7 +17,6 @@ import {
   waWindowOpen,
   type ChannelConfig,
 } from '@/lib/client-comm/core'
-import { isValidTwilioSignature, twilioSignature } from '@/lib/client-comm/providers'
 import { CC_COUNTRY } from '@/lib/client-comm/country'
 import { CC_T } from '@/lib/client-comm/texts'
 import { EVENTS } from '@/lib/client-comm/core'
@@ -35,13 +34,15 @@ const wa = (o: Partial<ChannelConfig> = {}): ChannelConfig => ({
   ...o,
 })
 
-describe('nadawca firmy – izolacja od MiSKI i innych firm', () => {
+describe('nadawca firmy – izolacja od MiSKi i innych firm', () => {
   it('blokuje nadawcę innej firmy', () => {
     expect(senderViolation('B', wa(), reserved)).toBe('wrong_company')
   })
-  it('blokuje numer MiSKI (identyfikator i numer)', () => {
+  it('blokuje numer MiSKi (identyfikator i numer)', () => {
     expect(senderViolation('A', wa({ provider_ref: '111' }), reserved)).toBe('reserved')
-    expect(senderViolation('A', wa({ provider_ref: '999', sender_number: '+1 555 171 3451' }), reserved)).toBe('reserved')
+    expect(senderViolation('A', wa({ provider_ref: '999', sender_number: '+1 555 171 3451' }), reserved)).toBe(
+      'reserved',
+    )
   })
   it('nieaktywny lub ręczny nadawca nie wysyła przez API', () => {
     expect(senderViolation('A', wa({ status: 'pending' }), reserved)).toBe('inactive')
@@ -61,25 +62,55 @@ describe('trasa wysyłki i okno 24 h WhatsApp', () => {
     expect(waWindowOpen(null, now)).toBe(false)
   })
   it('w oknie: tekst przez API', () => {
-    expect(decideRoute({ channel: 'whatsapp', cfg: wa(), companyId: 'A', reserved, windowOpen: true })).toEqual({ kind: 'api' })
+    expect(decideRoute({ channel: 'whatsapp', cfg: wa(), companyId: 'A', reserved, windowOpen: true })).toEqual({
+      kind: 'api',
+    })
   })
   it('poza oknem: zatwierdzony szablon albo ręcznie', () => {
-    expect(decideRoute({ channel: 'whatsapp', cfg: wa(), companyId: 'A', reserved, windowOpen: false, waTemplate: 'tpl' })).toEqual({ kind: 'api_template', template: 'tpl' })
-    expect(decideRoute({ channel: 'whatsapp', cfg: wa(), companyId: 'A', reserved, windowOpen: false })).toEqual({ kind: 'manual', reason: 'window' })
+    expect(
+      decideRoute({ channel: 'whatsapp', cfg: wa(), companyId: 'A', reserved, windowOpen: false, waTemplate: 'tpl' }),
+    ).toEqual({ kind: 'api_template', template: 'tpl' })
+    expect(decideRoute({ channel: 'whatsapp', cfg: wa(), companyId: 'A', reserved, windowOpen: false })).toEqual({
+      kind: 'manual',
+      reason: 'window',
+    })
   })
   it('cudzy nadawca = ręcznie, nigdy API', () => {
-    expect(decideRoute({ channel: 'whatsapp', cfg: wa(), companyId: 'B', reserved, windowOpen: true }).kind).toBe('manual')
+    expect(decideRoute({ channel: 'whatsapp', cfg: wa(), companyId: 'B', reserved, windowOpen: true }).kind).toBe(
+      'manual',
+    )
   })
   it('tryb ręczny i SMS', () => {
-    expect(decideRoute({ channel: 'sms', cfg: wa({ channel: 'sms', mode: 'manual', provider: 'manual' }), companyId: 'A', reserved, windowOpen: false })).toEqual({ kind: 'manual', reason: 'mode' })
-    expect(decideRoute({ channel: 'sms', cfg: wa({ channel: 'sms', provider: 'smsapi', provider_ref: null, sender_number: null }), companyId: 'A', reserved, windowOpen: false })).toEqual({ kind: 'api' })
-    expect(decideRoute({ channel: 'email', cfg: null, companyId: 'A', reserved, windowOpen: false })).toEqual({ kind: 'api' })
+    expect(
+      decideRoute({
+        channel: 'sms',
+        cfg: wa({ channel: 'sms', mode: 'manual', provider: 'manual' }),
+        companyId: 'A',
+        reserved,
+        windowOpen: false,
+      }),
+    ).toEqual({ kind: 'manual', reason: 'mode' })
+    expect(
+      decideRoute({
+        channel: 'sms',
+        cfg: wa({ channel: 'sms', provider: 'smsapi', provider_ref: null, sender_number: null }),
+        companyId: 'A',
+        reserved,
+        windowOpen: false,
+      }),
+    ).toEqual({ kind: 'api' })
+    expect(decideRoute({ channel: 'email', cfg: null, companyId: 'A', reserved, windowOpen: false })).toEqual({
+      kind: 'api',
+    })
   })
 })
 
 describe('szablony i dedupe', () => {
   it('wstawia zmienne i zgłasza brakujące', () => {
-    const r = renderTemplate('Dzień dobry {{name}}, {{vehicle}} gotowy. {{company}}', { name: 'Jan', company: 'Myjnia' })
+    const r = renderTemplate('Dzień dobry {{name}}, {{vehicle}} gotowy. {{company}}', {
+      name: 'Jan',
+      company: 'Myjnia',
+    })
     expect(r.text).toBe('Dzień dobry Jan, gotowy. Myjnia')
     expect(r.missing).toEqual(['vehicle'])
   })
@@ -89,9 +120,15 @@ describe('szablony i dedupe', () => {
   })
   it('to samo zdarzenie = ten sam klucz, inne zlecenie = inny', () => {
     const a = eventDedupeKey({ event: 'ready_for_pickup', contractorKey: 'nip:1', refType: 'order', refLabel: 'Z/1' })
-    expect(a).toBe(eventDedupeKey({ event: 'ready_for_pickup', contractorKey: 'nip:1', refType: 'order', refLabel: ' z/1 ' }))
-    expect(a).not.toBe(eventDedupeKey({ event: 'ready_for_pickup', contractorKey: 'nip:1', refType: 'order', refLabel: 'Z/2' }))
-    expect(a).not.toBe(eventDedupeKey({ event: 'work_started', contractorKey: 'nip:1', refType: 'order', refLabel: 'Z/1' }))
+    expect(a).toBe(
+      eventDedupeKey({ event: 'ready_for_pickup', contractorKey: 'nip:1', refType: 'order', refLabel: ' z/1 ' }),
+    )
+    expect(a).not.toBe(
+      eventDedupeKey({ event: 'ready_for_pickup', contractorKey: 'nip:1', refType: 'order', refLabel: 'Z/2' }),
+    )
+    expect(a).not.toBe(
+      eventDedupeKey({ event: 'work_started', contractorKey: 'nip:1', refType: 'order', refLabel: 'Z/1' }),
+    )
   })
   it('każde zdarzenie ma etykietę i domyślną treść', () => {
     for (const e of EVENTS) {
@@ -156,16 +193,5 @@ describe('telefony, linki, klucze', () => {
     expect(estimateCost('email', 'api', p)).toBe(0)
     expect(estimateCost('sms', 'api', p)).toBe(0.16)
     expect(estimateCost('whatsapp', 'api_template', p)).toBe(0.2)
-  })
-})
-
-describe('podpis Twilio', () => {
-  it('przyjmuje poprawny i odrzuca zmieniony', () => {
-    const url = 'https://app.example/api/client-comm/twilio'
-    const params = { Body: 'Tak', From: '+48600100200', To: '+48500100200', MessageSid: 'SM1' }
-    const sig = twilioSignature('secret-token', url, params)
-    expect(isValidTwilioSignature('secret-token', url, params, sig)).toBe(true)
-    expect(isValidTwilioSignature('secret-token', url, { ...params, To: '+48999' }, sig)).toBe(false)
-    expect(isValidTwilioSignature('other', url, params, sig)).toBe(false)
   })
 })

@@ -6,7 +6,14 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
 
 /**
  * Usunięcie firmy z listy przez właściciela lub administratora firmy. Dane zostają w bazie,
@@ -73,7 +80,8 @@ export function DeleteCompanyButton({
             <DialogTitle>Usunąć {company.name}?</DialogTitle>
             <DialogDescription>
               Firma zniknie z panelu klienta (z list wszystkich osób, które mają do niej dostęp). Faktury i dokumenty
-              nie zostaną skasowane z bazy: przechowujemy je, a o ich dalszym losie decyduje administrator serwisu. Jeśli zmienisz zdanie, napisz do nas, a przywrócimy firmę.
+              nie zostaną skasowane z bazy: przechowujemy je, a o ich dalszym losie decyduje administrator serwisu.
+              Jeśli zmienisz zdanie, napisz do nas, a przywrócimy firmę.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-2">

@@ -19,7 +19,8 @@ export const CONTRACT_LABELS: Record<string, string> = {
 export const contractLabel = (t: string | null | undefined) => CONTRACT_LABELS[t ?? 'civil_law'] ?? 'Inna'
 
 /** Czy osoba tego rodzaju ma co miesiąc listę obecności. */
-export const hasAttendanceList = (t: string | null | undefined) => (t ?? 'civil_law') === 'civil_law' || t === 'employment_contract'
+export const hasAttendanceList = (t: string | null | undefined) =>
+  (t ?? 'civil_law') === 'civil_law' || t === 'employment_contract'
 /** Czy osoba tego rodzaju dostaje rachunek z aplikacji. */
 export const hasBill = (t: string | null | undefined) => (t ?? 'civil_law') === 'civil_law' || t === 'task_order'
 /** Czy osoba w ogóle trafia na miesięczne zestawienie (B2B nie – wystawia fakturę). */

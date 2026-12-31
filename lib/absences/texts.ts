@@ -1,7 +1,7 @@
 import type { AbsenceWords } from './core'
 
 /**
- * Заплановані відсутності – тексти й слова версії UA. Код (lib/absences/core.ts, store.ts, components/absences/*) спільний для PL, SK і UA.
+ * Planowane nieobecności – teksty i słowa wersji PL. Kod (lib/absences/core.ts, store.ts, components/absences/*) jest wspólny dla PL, SK i UA.
  */
 export const AT = {
   title: 'Заплановані відсутності',
@@ -38,9 +38,9 @@ export const AT = {
   preview: 'Перегляд – без змін',
   badId: 'Неправильний ідентифікатор',
   notFound: 'Такого запису немає',
-  /** Нагадування MiSKИ за день до початку. */
+  /** Przypomnienie MiSKI dzień przed początkiem. */
   reminder: (name: string, range: string) => `Завтра починається запланована відсутність: ${name} (${range})`,
-  /** Відповідь у WhatsApp / в чаті MiSKИ. */
+  /** Odpowiedź na WhatsAppie / w czacie MiSKI. */
   replySaved: (name: string, range: string, company: string) =>
     `📅 Записала заплановану відсутність: ${name}, ${range} (фірма ${company}). Команда побачить її в календарі, а за день я нагадаю. Видалити можна в панелі календаря (Заплановані відсутності → кошик).`,
   replyNoDates: 'Вкажіть дати відсутності, напр. «мене не буде з 21.12 по 04.01» або «мене не буде 23 грудня».',

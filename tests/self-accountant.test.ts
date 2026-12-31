@@ -13,7 +13,9 @@ vi.mock('@/lib/supabase/server', () => ({
           filters[col] = val
           return q
         },
-        limit: async () => ({ data: rows.filter(r => Object.entries(filters).every(([k, v]) => (r as Record<string, string>)[k] === v)) }),
+        limit: async () => ({
+          data: rows.filter(r => Object.entries(filters).every(([k, v]) => (r as Record<string, string>)[k] === v)),
+        }),
         insert: async (row: { company_id: string; user_id: string; role: string }) => {
           inserted.push(row)
           rows.push(row)
@@ -27,7 +29,11 @@ vi.mock('@/lib/supabase/server', () => ({
 vi.mock('@/lib/session', () => ({ getSessionUser: async () => null }))
 // Historia dostępów ma osobną tabelę – tu liczymy tylko wiersze company_users
 vi.mock('@/lib/access-history', () => ({ logAccessEvent: async () => undefined, personOf: async () => ({}) }))
-vi.mock('@/lib/email/send', () => ({ emailConfigured: () => false, sendEmail: async () => ({}), textToHtml: (t: string) => t }))
+vi.mock('@/lib/email/send', () => ({
+  emailConfigured: () => false,
+  sendEmail: async () => ({}),
+  textToHtml: (t: string) => t,
+}))
 
 const access = (role: string) => ({
   user: { id: 'u1', email: 'ja@firma.pl', name: 'Ja', role: 'client' },

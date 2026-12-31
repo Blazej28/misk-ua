@@ -44,7 +44,8 @@ export function PrintPdfButtons({
         <Printer className="mr-1.5 h-4 w-4" /> Drukuj
       </Button>
       <Button size={size} variant={primary === 'pdf' ? 'default' : 'outline'} disabled={busy} onClick={download}>
-        {busy ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Download className="mr-1.5 h-4 w-4" />} Pobierz PDF
+        {busy ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Download className="mr-1.5 h-4 w-4" />} Pobierz
+        PDF
       </Button>
     </>
   )

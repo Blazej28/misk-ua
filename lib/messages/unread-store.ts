@@ -15,7 +15,7 @@ export const UNREAD_POLL_MS = 20_000
 
 let companyId: string | null = null
 let counts: UnreadCounts | null = null
-let inflight: Promise<void> | null = null
+let inflight: { cid: string; run: Promise<void> } | null = null
 let users = 0
 let timer: ReturnType<typeof setInterval> | null = null
 const listeners = new Set<() => void>()
@@ -26,8 +26,11 @@ const emit = () => listeners.forEach(l => l())
 export function refreshUnreadMessages(): Promise<void> {
   const cid = companyId
   if (!cid) return Promise.resolve()
-  if (inflight) return inflight
-  inflight = (async () => {
+  // Trwające zapytanie poprzedniej firmy nie blokuje licznika bieżącej
+  if (inflight?.cid === cid) return inflight.run
+  const mine: { cid: string; run: Promise<void> } = { cid, run: Promise.resolve() }
+  inflight = mine
+  mine.run = (async () => {
     try {
       const r = await fetch(`/api/messages/unread?companyId=${encodeURIComponent(cid)}`, { cache: 'no-store' })
       const d = r.ok ? await r.json() : null
@@ -38,10 +41,10 @@ export function refreshUnreadMessages(): Promise<void> {
     } catch {
       // brak sieci – zostaje poprzedni stan
     } finally {
-      inflight = null
+      if (inflight === mine) inflight = null
     }
   })()
-  return inflight
+  return mine.run
 }
 
 function setCompany(cid: string | null) {

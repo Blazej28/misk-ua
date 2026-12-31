@@ -1,4 +1,6 @@
 import type { UsagePricing } from '@/lib/billing/usage'
+import { fullGbMonthUsd } from '@/lib/billing/unit-costs'
+import { round2 } from '@/lib/utils'
 
 /**
  * Kalkulator cennika zużycia: z miesięcznych kosztów aplikacji (serwer, AI, archiwum faktur,
@@ -41,16 +43,17 @@ export interface CostModel {
   subscriptions_pln: number // suma stałych abonamentów firm, zł / mies. (pomniejsza koszty do rozłożenia)
   ai_usd_per_1m: number // średni koszt 1 mln tokenów AI, USD
   invoice_kb: number // ile zajmuje jedna faktura (XML, pozycje, PDF), KB
-  storage_usd_gb_month: number // cena 1 GB miejsca na miesiąc, USD
+  storage_usd_gb_month: number // cena 1 GB na miesiąc w jednej kopii (miejsce i pobrania), USD
   archive_years: number // ile lat trzymamy faktury
   backup_factor: number // mnożnik kopii zapasowych (2 = dane + 1 kopia)
+  server_copies: number // na ilu serwerach trzymamy dane (zdublowane serwery = 2)
   margin: number // mnożnik marży (1.2 = +20%)
   weights: Record<CostItem, number> // mnożniki pozycji względem podstawy
-  wa_out_direct_pln: number // opłata operatora za wiadomość wysłaną, zł
+  wa_out_direct_pln: number // opłata Meta za odpowiedź ponad 1000 w miesiącu i za powiadomienie, zł (marketing 3×)
 }
 
 export const DEFAULT_COST_MODEL: CostModel = {
-  usd_pln: 3.7,
+  usd_pln: 4.14,
   vercel_usd: 63,
   vercel_build_usd: 60,
   supabase_usd: 25,
@@ -62,12 +65,14 @@ export const DEFAULT_COST_MODEL: CostModel = {
   subscriptions_pln: 0,
   ai_usd_per_1m: 3.8,
   invoice_kb: 50,
-  storage_usd_gb_month: 0.125,
+  // połowa pełnego kosztu 1 GB z lib/billing/unit-costs.ts, bo niżej liczymy dwie kopie (backup_factor)
+  storage_usd_gb_month: Math.round((fullGbMonthUsd() / 2) * 10000) / 10000,
   archive_years: 5,
   backup_factor: 2,
+  server_copies: 1,
   margin: 1.2,
   weights: { sales_invoice: 1, cost_invoice: 1, whatsapp_in: 0.2, whatsapp_out: 0.3, ai_1k_tokens: 0.05 },
-  wa_out_direct_pln: 0,
+  wa_out_direct_pln: 0.05,
 }
 
 /** Średnie miesięczne ilości (wszystkie firmy). */
@@ -100,7 +105,6 @@ export interface CostResult {
 }
 
 const r4 = (n: number) => Math.round(n * 10000) / 10000
-const r2 = (n: number) => Math.round(n * 100) / 100
 
 export function computePrices(m: CostModel, v: Volumes): CostResult {
   const server_pln = (m.vercel_usd + m.vercel_build_usd + m.supabase_usd) * m.usd_pln
@@ -111,7 +115,14 @@ export function computePrices(m: CostModel, v: Volumes): CostResult {
   const base_pln = weighted_units > 0 ? pool_pln / weighted_units : 0
 
   // archiwum: KB → GB × cena za GB-miesiąc × liczba miesięcy × kopie
-  const archive = (m.invoice_kb / (1024 * 1024)) * m.storage_usd_gb_month * 12 * m.archive_years * m.backup_factor * m.usd_pln
+  const archive =
+    (m.invoice_kb / (1024 * 1024)) *
+    m.storage_usd_gb_month *
+    12 *
+    m.archive_years *
+    m.backup_factor *
+    Math.max(1, m.server_copies) *
+    m.usd_pln
   const ai = (m.ai_usd_per_1m / 1000) * m.usd_pln
 
   const rows: PriceRow[] = COST_ITEMS.map(item => {
@@ -136,17 +147,17 @@ export function computePrices(m: CostModel, v: Volumes): CostResult {
   const revenue_pln = rows.reduce((a, r) => a + r.price * r.volume, 0) + m.subscriptions_pln
   const directTotal = rows.reduce((a, r) => a + (r.ai + r.archive + r.direct_other) * r.volume, 0)
   return {
-    server_pln: r2(server_pln),
-    ai_untracked_pln: r2(ai_untracked_pln),
-    work_pln: r2(work_pln),
-    other_pln: r2(m.other_pln),
-    subscriptions_pln: r2(m.subscriptions_pln),
-    pool_pln: r2(pool_pln),
-    weighted_units: r2(weighted_units),
+    server_pln: round2(server_pln),
+    ai_untracked_pln: round2(ai_untracked_pln),
+    work_pln: round2(work_pln),
+    other_pln: round2(m.other_pln),
+    subscriptions_pln: round2(m.subscriptions_pln),
+    pool_pln: round2(pool_pln),
+    weighted_units: round2(weighted_units),
     base_pln: r4(base_pln),
     rows,
-    revenue_pln: r2(revenue_pln),
-    monthly_cost_pln: r2(server_pln + ai_untracked_pln + work_pln + m.other_pln + directTotal),
+    revenue_pln: round2(revenue_pln),
+    monthly_cost_pln: round2(server_pln + ai_untracked_pln + work_pln + m.other_pln + directTotal),
   }
 }
 

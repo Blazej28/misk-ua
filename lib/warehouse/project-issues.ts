@@ -2,6 +2,7 @@ import { createServiceRoleClient } from '@/lib/supabase/server'
 import { hasWarehouse083 } from './store'
 
 import { desiredIssues, isStockCategory, type InMove } from './project-issues-core'
+import { allRows } from '@/lib/supabase/fetch-all'
 
 const num = (v: unknown) => {
   const x = Number(v)
@@ -19,18 +20,27 @@ async function inChunks<T>(ids: string[], fn: (chunk: string[]) => Promise<T[]>)
  * zmienia budowę lub ilość, usuwa te, których faktura nie jest już przypisana.
  * Faktury historyczne i ręczne wydania zostają bez zmian. Bez skryptu 083 nic nie robi.
  */
-export async function syncProjectIssues(companyId: string): Promise<{ created: number; updated: number; removed: number } | null> {
+export async function syncProjectIssues(
+  companyId: string,
+): Promise<{ created: number; updated: number; removed: number } | null> {
   if (!(await hasWarehouse083())) return null
   const supabase = createServiceRoleClient()
   const [insRes, autoRes] = await Promise.all([
-    supabase
-      .from('warehouse_moves')
-      .select('item_id, ksef_invoice_id, line_no, qty, move_date, unit_price, invoice_number, seller_name')
-      .eq('company_id', companyId)
-      .eq('kind', 'in')
-      .not('ksef_invoice_id', 'is', null)
-      .limit(100000),
-    supabase.from('warehouse_moves').select('id, ksef_invoice_id, line_no, qty, project_id, item_id').eq('company_id', companyId).eq('auto', true).limit(100000),
+    allRows(
+      supabase
+        .from('warehouse_moves')
+        .select('item_id, ksef_invoice_id, line_no, qty, move_date, unit_price, invoice_number, seller_name')
+        .eq('company_id', companyId)
+        .eq('kind', 'in')
+        .not('ksef_invoice_id', 'is', null),
+    ),
+    allRows(
+      supabase
+        .from('warehouse_moves')
+        .select('id, ksef_invoice_id, line_no, qty, project_id, item_id')
+        .eq('company_id', companyId)
+        .eq('auto', true),
+    ),
   ])
   if (insRes.error) throw new Error(insRes.error.message)
   if (autoRes.error) throw new Error(autoRes.error.message)
@@ -46,7 +56,10 @@ export async function syncProjectIssues(companyId: string): Promise<{ created: n
   }))
   const invoiceIds = [...new Set(ins.map(m => m.ksef_invoice_id))]
   const invRows = await inChunks(invoiceIds, async chunk => {
-    const { data, error } = await supabase.from('ksef_imported_invoices').select('id, project_id, cost_split, category_id').in('id', chunk)
+    const { data, error } = await supabase
+      .from('ksef_imported_invoices')
+      .select('id, project_id, cost_split, category_id')
+      .in('id', chunk)
     if (error) throw new Error(error.message)
     return data ?? []
   })
@@ -55,17 +68,29 @@ export async function syncProjectIssues(companyId: string): Promise<{ created: n
   const invoices = new Map(
     invRows.map(r => [
       r.id as string,
-      { project_id: (r.project_id as string | null) ?? null, cost_split: !!r.cost_split, to_stock: stockCats.has(r.category_id as string) },
+      {
+        project_id: (r.project_id as string | null) ?? null,
+        cost_split: !!r.cost_split,
+        to_stock: stockCats.has(r.category_id as string),
+      },
     ]),
   )
   const splitIds = invRows.filter(r => r.cost_split).map(r => r.id as string)
   const allocRows = await inChunks(splitIds, async chunk => {
-    const { data, error } = await supabase.from('invoice_line_allocations').select('invoice_id, line_no, project_id, category_id').in('invoice_id', chunk)
+    const { data, error } = await allRows(
+      supabase
+        .from('invoice_line_allocations')
+        .select('invoice_id, line_no, project_id, category_id')
+        .in('invoice_id', chunk),
+    )
     if (error) throw new Error(error.message)
     return data ?? []
   })
   const allocations = new Map(
-    allocRows.map(a => [`${a.invoice_id}:${a.line_no}`, { project_id: (a.project_id as string | null) ?? null, to_stock: stockCats.has(a.category_id as string) }]),
+    allocRows.map(a => [
+      `${a.invoice_id}:${a.line_no}`,
+      { project_id: (a.project_id as string | null) ?? null, to_stock: stockCats.has(a.category_id as string) },
+    ]),
   )
   const desired = desiredIssues(ins, invoices, allocations)
 
@@ -103,7 +128,10 @@ export async function syncProjectIssues(companyId: string): Promise<{ created: n
         note: 'Z przypisania faktury do budowy',
       })
     } else if (ex.project_id !== d.project_id || num(ex.qty) !== d.qty || ex.item_id !== d.item_id) {
-      const { error } = await supabase.from('warehouse_moves').update({ project_id: d.project_id, qty: d.qty, item_id: d.item_id, target }).eq('id', ex.id as string)
+      const { error } = await supabase
+        .from('warehouse_moves')
+        .update({ project_id: d.project_id, qty: d.qty, item_id: d.item_id, target })
+        .eq('id', ex.id as string)
       if (error) throw new Error(error.message)
       updated++
     }
@@ -114,7 +142,11 @@ export async function syncProjectIssues(companyId: string): Promise<{ created: n
   }
   const stale = [...existing.values()].map(m => m.id as string)
   for (let i = 0; i < stale.length; i += 200) {
-    const { error } = await supabase.from('warehouse_moves').delete().in('id', stale.slice(i, i + 200)).eq('auto', true)
+    const { error } = await supabase
+      .from('warehouse_moves')
+      .delete()
+      .in('id', stale.slice(i, i + 200))
+      .eq('auto', true)
     if (error) throw new Error(error.message)
   }
   return { created: toInsert.length, updated, removed: stale.length }

@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { txCategory } from '@/lib/bank/tx-category'
 
-const tx = (amount: number, title: string, extra: Record<string, unknown> = {}) => ({ amount, title, counterparty_name: 'Kontrahent', ...extra })
+const tx = (amount: number, title: string, extra: Record<string, unknown> = {}) => ({
+  amount,
+  title,
+  counterparty_name: 'Kontrahent',
+  ...extra,
+})
 
 describe('kategorie operacji w historii rachunku', () => {
   it('zwrot za fakturę to zwrot, nie klient', () => {
@@ -15,7 +20,11 @@ describe('kategorie operacji w historii rachunku', () => {
     expect(txCategory(tx(500, 'FV 12/2026'))).toBe('customer')
   })
   it('rozliczona faktura zakupowa = dostawca', () => {
-    expect(txCategory(tx(-100, 'przelew', { payments: [{ invoice_id: null, ksef_invoice_id: 'x', amount: 100, purchase: true }] }))).toBe('supplier')
+    expect(
+      txCategory(
+        tx(-100, 'przelew', { payments: [{ invoice_id: null, ksef_invoice_id: 'x', amount: 100, purchase: true }] }),
+      ),
+    ).toBe('supplier')
   })
   it('wynagrodzenie, honorarium, ZUS, karta, opłata', () => {
     expect(txCategory(tx(-5000, 'WYNAGRODZENIE ZA 11/2026'))).toBe('salary')

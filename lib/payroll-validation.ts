@@ -13,7 +13,7 @@ export interface ValidationCheck {
 export function validatePayrollEntry(
   entry: PayrollEntry,
   previousEntries?: PayrollEntry[],
-  companyThreshold: number = 15000
+  companyThreshold: number = 15000,
 ): ValidationCheck[] {
   const checks: ValidationCheck[] = []
 
@@ -27,7 +27,8 @@ export function validatePayrollEntry(
         type: 'salary_increase',
         severity: 'warning',
         message: `Znaczący wzrost wynagrodzenia: ${increase.toFixed(1)}% (poprzednio: ${lastEntry.gross_salary} PLN)`,
-        suggestedAction: 'Sprawdź, czy zmiana wynagrodze​nia jest uzasadniona (podwyżka, dodatek, praca w nadgodzinach)',
+        suggestedAction:
+          'Sprawdź, czy zmiana wynagrodze​nia jest uzasadniona (podwyżka, dodatek, praca w nadgodzinach)',
       })
     }
   }
@@ -122,10 +123,7 @@ export function validatePayrollEntry(
 /**
  * Validate entire payroll list
  */
-export function validatePayrollList(
-  payroll: PayrollList,
-  entries: PayrollEntry[]
-): ValidationCheck[] {
+export function validatePayrollList(payroll: PayrollList, entries: PayrollEntry[]): ValidationCheck[] {
   const checks: ValidationCheck[] = []
 
   if (entries.length === 0) {

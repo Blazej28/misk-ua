@@ -1,0 +1,11 @@
+PESEL dziecka	Child’s PESEL	PESEL des Kindes	PESEL ребёнка	PESEL дитини
+Etat	Employment	Arbeitsverhältnis	Трудовой договор	Трудовий договір
+Zlecenie, dzieło	Civil-law contract	Auftrags- oder Werkvertrag	Договор поручения или подряда	Договір доручення або підряду
+Rodzaj przychodu z PIT-11	Type of PIT-11 income	Art der PIT-11-Einnahmen	Вид дохода из PIT-11	Вид доходу з PIT-11
+Małżonek	Spouse	Ehegatte	Супруг(а)	Чоловік або дружина
+Pierwsze imię małżonka	Spouse’s first name	Vorname des Ehegatten	Имя супруга(и)	Ім’я чоловіка або дружини
+Nazwisko małżonka	Spouse’s last name	Nachname des Ehegatten	Фамилия супруга(и)	Прізвище чоловіка або дружини
+PESEL małżonka	Spouse’s PESEL	PESEL des Ehegatten	PESEL супруга(и)	PESEL чоловіка або дружини
+Przychód małżonka	Spouse’s revenue	Einnahmen des Ehegatten	Доход супруга(и) до вычета расходов	Дохід чоловіка або дружини до вирахування витрат
+Koszty małżonka	Spouse’s costs	Kosten des Ehegatten	Расходы супруга(и)	Витрати чоловіка або дружини
+Źródło przychodu małżonka	Source of spouse’s revenue	Einnahmequelle des Ehegatten	Источник дохода супруга(и)	Джерело доходу чоловіка або дружини

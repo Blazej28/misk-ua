@@ -3,8 +3,10 @@
  * jeden PDF z wieloma fakturami („Pobierz PDF”) albo ZIP z XML-ami e-faktur („Pobierz XML dla KSeF”).
  * Czytamy w przeglądarce: pliki nie trafiają na serwer, wysyłamy tylko odczytane dane.
  */
+import { hasTaxIdLength } from '@/lib/country/ua/ids'
 import type { ImportContractor, ImportInvoice, ImportPayment, ParsedImport } from './types'
 import { normalizeNip, parseAmount, parseDate } from './text'
+import { round2 } from '@/lib/utils'
 
 export const MAX_DOCUMENTS_FILE = 300 * 1024 * 1024
 
@@ -17,14 +19,16 @@ interface Entry {
   bytes: Uint8Array
 }
 
-const round2 = (n: number) => Math.round(n * 100) / 100
-
 /** Faktura z XML e-faktury (FA(2)/FA(3)) w formacie importu, z płatnością, jeśli jest w XML. */
-export async function invoiceFromFaXml(xml: string, ksefNumber: string | null): Promise<{ invoice: ImportInvoice | null; seller_nip: string | null; skip?: string }> {
+export async function invoiceFromFaXml(
+  xml: string,
+  ksefNumber: string | null,
+): Promise<{ invoice: ImportInvoice | null; seller_nip: string | null; skip?: string }> {
   const { parseFaXml } = await import('@/lib/ksef/fa-xml')
   const fa = parseFaXml(xml)
   const seller_nip = normalizeNip(fa.seller.nip)
-  if (!fa.number || !fa.issueDate) return { invoice: null, seller_nip, skip: 'Nie rozpoznano numeru lub daty faktury w XML' }
+  if (!fa.number || !fa.issueDate)
+    return { invoice: null, seller_nip, skip: 'Nie rozpoznano numeru lub daty faktury w XML' }
   const net = round2(fa.vatRows.reduce((s, r) => s + r.net, 0))
   const vat = round2(fa.vatRows.reduce((s, r) => s + r.vat, 0))
   const gross = fa.totalGross ?? round2(net + vat)
@@ -35,8 +39,20 @@ export async function invoiceFromFaXml(xml: string, ksefNumber: string | null): 
     const partial = (pay.partial ?? []).filter(p => p.amount)
     const paid = pay.paid ? gross : round2(partial.reduce((s, p) => s + p.amount, 0))
     const dates = [pay.paidDate, ...partial.map(p => p.date)].filter(Boolean).sort() as string[]
-    const method = /przelew/i.test(pay.method ?? '') ? 'transfer' : /gotów/i.test(pay.method ?? '') ? 'cash' : /kart/i.test(pay.method ?? '') ? 'card' : null
-    payment = { paid_amount: paid, payment_date: dates.pop() ?? null, remaining: round2(Math.max(0, gross - paid)), method, retention_amount: 0 }
+    const method = /przelew/i.test(pay.method ?? '')
+      ? 'transfer'
+      : /gotów/i.test(pay.method ?? '')
+        ? 'cash'
+        : /kart/i.test(pay.method ?? '')
+          ? 'card'
+          : null
+    payment = {
+      paid_amount: paid,
+      payment_date: dates.pop() ?? null,
+      remaining: round2(Math.max(0, gross - paid)),
+      method,
+      retention_amount: 0,
+    }
   }
   const b = fa.buyer
   return {
@@ -78,10 +94,15 @@ const ksefNumberOf = (name: string) => name.match(/(\d{10}-\d{8}-[0-9A-F]{6,}-[0
 /**
  * Odczyt plików z faktur (ZIP, PDF lub XML). companyNip: faktury innego sprzedawcy (zakupy) pomijamy.
  */
-export async function readInvoiceDocuments(files: File[], companyNip: string | null, onProgress?: Progress): Promise<ParsedImport> {
+export async function readInvoiceDocuments(
+  files: File[],
+  companyNip: string | null,
+  onProgress?: Progress,
+): Promise<ParsedImport> {
   const entries: Entry[] = []
   for (const f of files) {
-    if (f.size > MAX_DOCUMENTS_FILE) throw new Error(`Plik ${f.name} jest za duży (maks. 300 MB). Pobierz krótszy okres.`)
+    if (f.size > MAX_DOCUMENTS_FILE)
+      throw new Error(`Plik ${f.name} jest za duży (maks. 300 MB). Pobierz krótszy okres.`)
     const bytes = new Uint8Array(await f.arrayBuffer())
     if (/\.zip$/i.test(f.name)) {
       const { unzipSync } = await import('fflate')
@@ -106,7 +127,12 @@ export async function readInvoiceDocuments(files: File[], companyNip: string | n
     const e = entries[i]
     onProgress?.(i, entries.length)
     try {
-      const results: Array<{ invoice: ImportInvoice | null; seller_nip: string | null; skip?: string; program?: string | null }> = []
+      const results: Array<{
+        invoice: ImportInvoice | null
+        seller_nip: string | null
+        skip?: string
+        program?: string | null
+      }> = []
       if (/\.xml$/i.test(e.name)) {
         xmls++
         const text = decodeText(e.bytes)
@@ -158,21 +184,23 @@ export async function readInvoiceDocuments(files: File[], companyNip: string | n
     const key = inv.counterparty_nip ? `nip:${inv.counterparty_nip}` : `name:${inv.counterparty_name.toLowerCase()}`
     if (contractors.has(key)) continue
     const addr = inv.counterparty_address ?? ''
-    const pc = addr.match(/(\d{2}-\d{3})\s+([^,]+)$/)
+    const pc = addr.match(/(\d{5})\s+([^,]+)$/)
     contractors.set(key, {
       name: inv.counterparty_name,
-      nip: /^\d{10}$/.test(inv.counterparty_nip ?? '') ? inv.counterparty_nip : null,
-      tax_id: inv.counterparty_nip && !/^\d{10}$/.test(inv.counterparty_nip) ? inv.counterparty_nip : null,
+      nip: hasTaxIdLength(inv.counterparty_nip) ? inv.counterparty_nip : null,
+      tax_id: inv.counterparty_nip && !hasTaxIdLength(inv.counterparty_nip) ? inv.counterparty_nip : null,
       address: pc ? addr.slice(0, pc.index).replace(/,\s*$/, '') || null : addr || null,
       postal_code: pc?.[1] ?? null,
       city: pc?.[2]?.trim() ?? null,
-      country: 'PL',
+      country: 'UA',
       email: null,
       phone: null,
     })
   }
 
-  invoices.sort((a, b) => b.issue_date.localeCompare(a.issue_date) || b.number.localeCompare(a.number, 'pl', { numeric: true }))
+  invoices.sort(
+    (a, b) => b.issue_date.localeCompare(a.issue_date) || b.number.localeCompare(a.number, 'pl', { numeric: true }),
+  )
   const withPay = invoices.filter(i => i.payment).length
   const warnings: string[] = []
   if (xmls && !pdfs && withPay < invoices.length / 2) {

@@ -1,3 +1,4 @@
+import { apiError } from '@/lib/http/api-errors'
 import { NextRequest, NextResponse, after } from 'next/server'
 import { checkCompanyIfClosed } from '@/lib/closing/check'
 import { createServiceRoleClient } from '@/lib/supabase/server'
@@ -18,11 +19,14 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/
 export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
   const inv = await loadInvoice(id)
-  if (!inv) return NextResponse.json({ error: 'Nie znaleziono faktury' }, { status: 404 })
-  const g = await guardCompany(inv.company_id, 'invoices')
+  if (!inv) return apiError(404, 'invoice_not_found')
+  const g = await guardCompany(inv.company_id, 'invoices', undefined, undefined, true)
   if (g.error) return g.error
   if (!canLiveEdit({ status: inv.status as 'draft', kind: inv.kind })) {
-    return NextResponse.json({ error: 'Na podglądzie można zmieniać tylko szkic zwykłej faktury. Użyj „Edytuj”.' }, { status: 409 })
+    return NextResponse.json(
+      { error: 'Na podglądzie można zmieniać tylko szkic zwykłej faktury. Użyj „Edytuj”.' },
+      { status: 409 },
+    )
   }
   after(() => checkCompanyIfClosed(inv.company_id))
 
@@ -33,10 +37,13 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     place_of_issue?: string | null
     notes?: string | null
     items?: ItemInput[]
+    /** Podstawa zwolnienia z VAT (stawka „zw”) – pole w ramce szkicu ze zdjęcia */
+    exemption_basis?: string | null
   }
   if (!Array.isArray(raw.items)) return NextResponse.json({ error: 'Brak pozycji' }, { status: 400 })
   if (raw.items.length > 500) return NextResponse.json({ error: 'Za dużo pozycji' }, { status: 400 })
-  const date = (v: unknown, fallback: unknown) => (v === undefined ? fallback : typeof v === 'string' && DATE.test(v) ? v : null)
+  const date = (v: unknown, fallback: unknown) =>
+    v === undefined ? fallback : typeof v === 'string' && DATE.test(v) ? v : null
   const issueDate = date(raw.issue_date, inv.issue_date) ?? (inv.issue_date as string)
 
   // Zapisana faktura + zmiany z podglądu → ta sama funkcja co formularz (sumy, stawki, pozycje)
@@ -46,9 +53,23 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     issue_date: issueDate,
     sale_date: date(raw.sale_date, inv.sale_date) as string | null,
     due_date: date(raw.due_date, inv.due_date) as string | null,
-    place_of_issue: raw.place_of_issue === undefined ? (inv.place_of_issue as string | null) : String(raw.place_of_issue ?? '').slice(0, 120) || null,
+    place_of_issue:
+      raw.place_of_issue === undefined
+        ? (inv.place_of_issue as string | null)
+        : String(raw.place_of_issue ?? '').slice(0, 120) || null,
     notes: raw.notes === undefined ? (inv.notes as string | null) : String(raw.notes ?? '').slice(0, 3500) || null,
     items: raw.items.map(it => ({ ...it, is_before: false })),
+    ...(raw.exemption_basis === undefined
+      ? {}
+      : {
+          exemption_basis:
+            String(raw.exemption_basis ?? '')
+              .trim()
+              .slice(0, 256) || null,
+          exemption_type: /dyrektyw/i.test(String(raw.exemption_basis ?? ''))
+            ? 'dyrektywa'
+            : ((inv.exemption_type as string | null) ?? 'ustawa'),
+        }),
   } as InvoiceInput
   const built = buildInvoice(input, false)
   if ('errors' in built) return NextResponse.json({ error: built.errors[0], errors: built.errors }, { status: 400 })
@@ -72,12 +93,19 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       exemption_basis: built.row.exemption_basis,
       updated_at: new Date().toISOString(),
       // Zaakceptowany albo odrzucony szkic po zmianie wymaga nowej akceptacji
-      ...(inv.approval_status === 'approved' || inv.approval_status === 'rejected' ? { approval_status: null, approval_step: null, approval_path_id: null } : {}),
+      ...(inv.approval_status === 'approved' || inv.approval_status === 'rejected'
+        ? { approval_status: null, approval_step: null, approval_path_id: null }
+        : {}),
     })
     .eq('id', id)
     .eq('status', 'draft')
   if (error) return dbError(error.message)
   const itemsErr = await saveItems(id, built.items)
   if (itemsErr) return dbError(itemsErr)
-  return NextResponse.json({ id, net_total: built.row.net_total, vat_total: built.row.vat_total, gross_total: built.row.gross_total })
+  return NextResponse.json({
+    id,
+    net_total: built.row.net_total,
+    vat_total: built.row.vat_total,
+    gross_total: built.row.gross_total,
+  })
 }

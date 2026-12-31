@@ -167,15 +167,39 @@ export const innerLinkProps = {
 }
 
 /** Parametry adresu z filtrami list faktur (sprzedaż i zakupy) – czyszczone przy zmianie zakładki. */
-export const LIST_FILTER_PARAMS = ['m', 'unpaid', 'p', 'kat', 'dost', 'q', 'st', 'od', 'do', 'zr', 'kto', 'odrz', 'zwrot', 'zwrocone', 'zlec', 'ksef', 'bez_projektu'] as const
+export const LIST_FILTER_PARAMS = [
+  'm',
+  'unpaid',
+  'po_terminie',
+  'p',
+  'kat',
+  'dost',
+  'q',
+  'st',
+  'od',
+  'do',
+  'zr',
+  'kto',
+  'odrz',
+  'zwrot',
+  'zwrocone',
+  'pryw',
+  'zlec',
+  'ksef',
+  'bez_projektu',
+] as const
 
 /**
  * Aktualne parametry adresu. Zmiana zakładki zapisuje adres przez `history.replaceState`,
  * a `useSearchParams` widzi to dopiero w następnym renderze – lista zbudowana ze starych
  * parametrów zgubiłaby `tab=purchases` i „Wstecz” z faktury wracał na Sprzedaż.
+ *
+ * Przy wejściu z innego ekranu (np. „Otwórz faktury” na „Dziś”) pierwszy render widzi w `window`
+ * jeszcze adres poprzedniego ekranu – wtedy liczą się parametry routera, inaczej lista gubiła filtr z linku.
  */
-export function currentSearchParams(fallback: { toString(): string }) {
-  return new URLSearchParams(typeof window === 'undefined' ? fallback.toString() : window.location.search)
+export function currentSearchParams(fallback: { toString(): string }, pathname?: string) {
+  const here = typeof window !== 'undefined' && (!pathname || window.location.pathname === pathname)
+  return new URLSearchParams(here ? window.location.search : fallback.toString())
 }
 
 /**
@@ -186,8 +210,9 @@ export function buildListSearch(
   base: { toString(): string },
   tab: string | undefined,
   filters: [string, string | false | null | undefined][],
+  pathname?: string,
 ) {
-  const sp = currentSearchParams(base)
+  const sp = currentSearchParams(base, pathname)
   for (const k of LIST_FILTER_PARAMS) sp.delete(k)
   if (tab) sp.set('tab', tab)
   for (const [k, v] of filters) if (v) sp.set(k, v)
@@ -195,7 +220,8 @@ export function buildListSearch(
 }
 
 /** Bieżący adres strony – cel strzałki „Wstecz” w otwartym dokumencie. */
-export const hereHref = () => (typeof window === 'undefined' ? '' : `${window.location.pathname}${window.location.search}`)
+export const hereHref = () =>
+  typeof window === 'undefined' ? '' : `${window.location.pathname}${window.location.search}`
 
 /** Dokleja `back=<bieżący adres>` do adresu dokumentu. */
 export function withBack(href: string) {

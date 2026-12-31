@@ -68,7 +68,10 @@ export function SearchableSelect({
   // Przy wpisanym zapytaniu najpierw trafienia (Enter wybiera pierwsze), potem opcje stałe
   const shown = React.useMemo(() => {
     if (!query.trim()) return options
-    return [...options.filter(o => !o.pinned && matchesSearch([o.label, o.keywords], query)), ...options.filter(o => o.pinned)]
+    return [
+      ...options.filter(o => !o.pinned && matchesSearch([o.label, o.keywords], query)),
+      ...options.filter(o => o.pinned),
+    ]
   }, [options, query])
   const anyMatch = shown.some(o => !o.pinned)
 
@@ -93,7 +96,9 @@ export function SearchableSelect({
             className,
           )}
         >
-          <span className={cn('flex min-w-0 items-center gap-2', (!selected || selected.muted) && 'text-muted-foreground')}>
+          <span
+            className={cn('flex min-w-0 items-center gap-2', (!selected || selected.muted) && 'text-muted-foreground')}
+          >
             {selected?.icon}
             <span className="min-w-0 truncate">{selected ? selected.label : placeholder}</span>
           </span>
@@ -102,14 +107,19 @@ export function SearchableSelect({
       </PopoverTrigger>
       <PopoverContent
         align="start"
-        className={cn('w-[max(var(--radix-popover-trigger-width),16rem)] max-w-[calc(100vw-2rem)] p-0', contentClassName)}
+        className={cn(
+          'w-[max(var(--radix-popover-trigger-width),16rem)] max-w-[calc(100vw-2rem)] p-0',
+          contentClassName,
+        )}
         onClick={e => e.stopPropagation()}
       >
         <Command shouldFilter={false} value={highlighted} onValueChange={setHighlighted}>
           <CommandInput autoFocus placeholder={searchPlaceholder} value={query} onValueChange={setQuery} />
           {header}
           <CommandList>
-            {!anyMatch && query.trim() && <div className="py-3 text-center text-sm text-muted-foreground">{emptyText}</div>}
+            {!anyMatch && query.trim() && (
+              <div className="py-3 text-center text-sm text-muted-foreground">{emptyText}</div>
+            )}
             {shown.map(o => (
               <CommandItem
                 key={o.value || '__empty__'}

@@ -1,5 +1,6 @@
 'use client'
 
+import { APP_LOCALE } from '@/lib/country'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Loader2, RefreshCw, ShieldAlert } from 'lucide-react'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -33,7 +34,13 @@ interface Attempt {
 }
 
 const fmt = (s: string) =>
-  new Date(s).toLocaleString('pl-PL', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+  new Date(s).toLocaleString(APP_LOCALE, {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  })
 
 /** Panel superadmina: kto próbował dołączyć do cudzej firmy przez jej NIP (zabezpieczenie przed przejęciem). */
 export function NipAttemptsPanel({ onCount }: { onCount?: (n: number) => void }) {
@@ -65,7 +72,15 @@ export function NipAttemptsPanel({ onCount }: { onCount?: (n: number) => void })
     if (!rows) return []
     if (!t) return rows
     return rows.filter(r =>
-      [r.company_name, r.company_nip, r.actor_name, r.details?.email, r.details?.phone, r.details?.ip, r.details?.abuse_report ? 'nadużycie' : null]
+      [
+        r.company_name,
+        r.company_nip,
+        r.actor_name,
+        r.details?.email,
+        r.details?.phone,
+        r.details?.ip,
+        r.details?.abuse_report ? 'nadużycie' : null,
+      ]
         .filter(Boolean)
         .some(v => String(v).toLowerCase().includes(t)),
     )
@@ -96,7 +111,7 @@ export function NipAttemptsPanel({ onCount }: { onCount?: (n: number) => void })
         />
         {error && <p className="text-sm text-red-400">{error}</p>}
         {!rows ? (
-          <Loader2 className="h-5 w-5 animate-spin text-zinc-500" />
+          <Loader2 className="h-5 w-5 animate-spin text-zinc-400" />
         ) : filtered.length === 0 ? (
           <p className="text-sm text-zinc-400">Brak prób.</p>
         ) : (
@@ -117,13 +132,13 @@ export function NipAttemptsPanel({ onCount }: { onCount?: (n: number) => void })
                     <TableCell className="text-zinc-300 whitespace-nowrap">{fmt(r.created_at)}</TableCell>
                     <TableCell className="text-zinc-200">
                       <div className="font-medium">{r.company_name ?? '—'}</div>
-                      <div className="text-xs text-zinc-500">NIP {r.company_nip ?? '—'}</div>
+                      <div className="text-xs text-zinc-400">NIP {r.company_nip ?? '—'}</div>
                     </TableCell>
                     <TableCell className="text-zinc-200">
                       <div>{r.actor_name ?? 'nie podano'}</div>
                       <div className="text-xs text-zinc-400">{r.details?.email ?? 'bez e-maila'}</div>
                       {r.details?.phone && <div className="text-xs text-zinc-400">{r.details.phone}</div>}
-                      {r.actor_id && <div className="text-xs text-zinc-500">konto {r.actor_id}</div>}
+                      {r.actor_id && <div className="text-xs text-zinc-400">konto {r.actor_id}</div>}
                     </TableCell>
                     <TableCell className="text-zinc-300">
                       <div className="text-xs">IP {r.details?.ip ?? 'nieznane'}</div>

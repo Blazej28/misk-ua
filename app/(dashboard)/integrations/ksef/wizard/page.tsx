@@ -1,5 +1,6 @@
 'use client'
 
+import { APP_TIME_ZONE } from '@/lib/country'
 import { KSEF_GRANT_TARGET } from '@/lib/ksef/grant-target'
 import { KsefPermissionsCard } from '@/components/ksef/ksef-permissions-card'
 import { useState, useEffect } from 'react'
@@ -7,10 +8,10 @@ import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Alert, AlertDescription } from '@/components/ui/alert'
-import { 
-  CheckCircle2, 
-  XCircle, 
-  AlertTriangle, 
+import {
+  CheckCircle2,
+  XCircle,
+  AlertTriangle,
   Clock,
   Shield,
   FileText,
@@ -31,7 +32,7 @@ import { KsefConnectDialog } from '@/components/ksef/ksef-connect-panel'
 import { SEND_MISSING_TEXT, SEND_OWN_MISSING_TEXT } from '@/components/ksef/ksef-access-card'
 
 const KSEF_FIRST_DAY = '2026-02-01'
-const todayIso = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Warsaw' })
+const todayIso = () => new Date().toLocaleDateString('sv-SE', { timeZone: APP_TIME_ZONE })
 const monthStartIso = () => `${todayIso().slice(0, 8)}01`
 
 /** Opisy typów faktur w kreatorze (krok 3) */
@@ -46,13 +47,16 @@ type ConnectionStatus = 'not_connected' | 'connected' | 'auth_error' | 'no_permi
 type ConfigurationStep = 'company' | 'office' | 'scope' | 'instruction' | 'status'
 type ConfigStatus = 'not_started' | 'instruction_sent' | 'waiting_approval' | 'approved' | 'connected' | 'error'
 
-
 const CONFIG_STATUS_CONFIG: Record<ConfigStatus, { label: string; color: string; icon: typeof CheckCircle2 }> = {
   not_started: { label: 'Nie rozpoczęto', color: 'bg-gray-100 text-gray-700', icon: Clock },
   instruction_sent: { label: 'Instrukcja wysłana', color: 'bg-blue-100 text-blue-700', icon: FileText },
   waiting_approval: { label: 'Czekamy na uprawnienia', color: 'bg-amber-100 text-amber-700', icon: AlertTriangle },
   approved: { label: 'Uprawnienia nadane', color: 'bg-green-100 text-green-700', icon: CheckCircle2 },
-  connected: { label: 'Połączenie OK', color: 'bg-green-500/10 text-green-600', icon: CheckCircle2 },
+  connected: {
+    label: 'Połączenie OK',
+    color: 'bg-green-500/10 text-green-700 dark:text-green-400',
+    icon: CheckCircle2,
+  },
   error: { label: 'Błąd połączenia', color: 'bg-red-100 text-red-700', icon: XCircle },
 }
 
@@ -113,7 +117,7 @@ export default function KsefConfigWizardPage() {
           setStartMode(sd === monthStartIso() ? 'month' : 'date')
           setStartDate(sd)
         }
-        
+
         // Determine current status based on integration state
         if (data.integration?.connection_status === 'connected') {
           // Connected is only "success" if there are actual permissions
@@ -136,7 +140,9 @@ export default function KsefConfigWizardPage() {
   }
 
   const toggleSubject = (x: KsefSubject) =>
-    setSubjects(prev => (prev.includes(x) ? prev.filter(y => y !== x) : KSEF_SUBJECTS.filter(y => y === x || prev.includes(y))))
+    setSubjects(prev =>
+      prev.includes(x) ? prev.filter(y => y !== x) : KSEF_SUBJECTS.filter(y => y === x || prev.includes(y)),
+    )
 
   const handleSaveSyncSettings = async () => {
     if (!activeCompany?.id) return
@@ -178,8 +184,6 @@ export default function KsefConfigWizardPage() {
       setSavingSettings(false)
     }
   }
-
-
 
   const handleSendInstruction = async () => {
     if (!activeCompany?.id) return
@@ -235,7 +239,9 @@ export default function KsefConfigWizardPage() {
         } else {
           // Connected but no permissions
           setConfigStatus('waiting_approval')
-          toast.warning('Logowanie działa, ale brak uprawnień do faktur. Połącz firmę jeszcze raz przez „Połącz z KSeF”.')
+          toast.warning(
+            'Logowanie działa, ale brak uprawnień do faktur. Połącz firmę jeszcze raz przez „Połącz z KSeF”.',
+          )
         }
       } else {
         setConfigStatus('error')
@@ -304,7 +310,9 @@ export default function KsefConfigWizardPage() {
                       <Button size="sm">Importuj faktury z KSeF</Button>
                     </Link>
                     <Link href="/integrations/ksef">
-                      <Button size="sm" variant="outline">Zarządzaj integracją</Button>
+                      <Button size="sm" variant="outline">
+                        Zarządzaj integracją
+                      </Button>
                     </Link>
                   </div>
                 </div>
@@ -323,8 +331,8 @@ export default function KsefConfigWizardPage() {
               <div>
                 <h2 className="text-lg font-semibold">Najszybciej: połącz przez Profil Zaufany</h2>
                 <p className="text-sm text-muted-foreground mt-1">
-                  Podpisz plik logowania Profilem Zaufanym (albo podpisem kwalifikowanym, tokenem lub certyfikatem KSeF), a aplikacja sama
-                  utworzy token KSeF tej firmy. MiSK nie dostaje w KSeF żadnych uprawnień.
+                  Podpisz plik logowania Profilem Zaufanym (albo podpisem kwalifikowanym, tokenem lub certyfikatem
+                  KSeF), a aplikacja sama utworzy token KSeF tej firmy. MiSK nie dostaje w KSeF żadnych uprawnień.
                 </p>
               </div>
             </div>
@@ -333,18 +341,28 @@ export default function KsefConfigWizardPage() {
                 <Link2 className="h-4 w-4 mr-2" />
                 Połącz z KSeF
               </Button>
-              <Button onClick={handleSendInstruction} disabled={isLoading || !activeCompany.nip} variant="outline" className="w-full">
+              <Button
+                onClick={handleSendInstruction}
+                disabled={isLoading || !activeCompany.nip}
+                variant="outline"
+                className="w-full"
+              >
                 {isLoading ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Copy className="h-4 w-4 mr-2" />}
                 Wyślij link klientowi
               </Button>
             </div>
             {clientLink && (
               <div className="p-3 rounded-lg border bg-muted text-xs break-all">
-                <p className="text-muted-foreground mb-1">Link dla klienta (ważny 24 godziny). Klient otwiera go bez logowania i łączy firmę z KSeF Profilem Zaufanym:</p>
+                <p className="text-muted-foreground mb-1">
+                  Link dla klienta (ważny 24 godziny). Klient otwiera go bez logowania i łączy firmę z KSeF Profilem
+                  Zaufanym:
+                </p>
                 <p className="font-mono">{clientLink}</p>
               </div>
             )}
-            {!activeCompany.nip && <p className="text-xs text-red-600">Uzupełnij NIP firmy, żeby połączyć ją z KSeF.</p>}
+            {!activeCompany.nip && (
+              <p className="text-xs text-red-600">Uzupełnij NIP firmy, żeby połączyć ją z KSeF.</p>
+            )}
           </CardContent>
         </Card>
       )}
@@ -397,7 +415,9 @@ export default function KsefConfigWizardPage() {
           <CardContent className="p-6">
             <p className="text-sm font-semibold text-muted-foreground mb-4">KROK 2</p>
             <h2 className="text-lg font-semibold mb-1">Albo: token KSeF wygenerowany samodzielnie</h2>
-            <p className="text-sm text-muted-foreground mb-4">Gdy firma woli sama wygenerować token w portalu KSeF zamiast „Połącz z KSeF”.</p>
+            <p className="text-sm text-muted-foreground mb-4">
+              Gdy firma woli sama wygenerować token w portalu KSeF zamiast „Połącz z KSeF”.
+            </p>
             <ol className="space-y-2 list-decimal list-inside text-sm">
               <li>W Aplikacji Podatnika KSeF wybierz NIP firmy i wejdź w „Tokeny → Generuj token”.</li>
               <li>Zaznacz uprawnienia: przeglądanie faktur i wystawianie faktur.</li>
@@ -416,21 +436,33 @@ export default function KsefConfigWizardPage() {
               <p className="text-sm font-medium">Typy faktur</p>
               {KSEF_SUBJECTS.map(x => (
                 <label key={x} className="flex items-start gap-3 p-3 rounded-lg border cursor-pointer">
-                  <input type="checkbox" checked={subjects.includes(x)} onChange={() => toggleSubject(x)} className="mt-1" />
+                  <input
+                    type="checkbox"
+                    checked={subjects.includes(x)}
+                    onChange={() => toggleSubject(x)}
+                    className="mt-1"
+                  />
                   <div className="flex-1">
-                    <p className="font-medium">{x === 'Subject1' ? 'Sprzedażowe' : x === 'Subject2' ? 'Zakupowe' : KSEF_SUBJECT_LABEL[x]}</p>
+                    <p className="font-medium">
+                      {x === 'Subject1' ? 'Sprzedażowe' : x === 'Subject2' ? 'Zakupowe' : KSEF_SUBJECT_LABEL[x]}
+                    </p>
                     <p className="text-sm text-muted-foreground">{SUBJECT_HINT[x]}</p>
                   </div>
                 </label>
               ))}
               <p className="text-sm font-medium pt-2">Data startu pobierania</p>
               <div className="grid gap-2 sm:grid-cols-3">
-                {([
-                  ['all', 'Wszystkie (od 1.02.2026)'],
-                  ['month', 'Od początku miesiąca'],
-                  ['date', 'Od wskazanej daty'],
-                ] as const).map(([v, label]) => (
-                  <label key={v} className={`flex items-center gap-2 p-3 rounded-lg border cursor-pointer ${startMode === v ? 'border-primary bg-primary/5' : ''}`}>
+                {(
+                  [
+                    ['all', 'Wszystkie (od 1.02.2026)'],
+                    ['month', 'Od początku miesiąca'],
+                    ['date', 'Od wskazanej daty'],
+                  ] as const
+                ).map(([v, label]) => (
+                  <label
+                    key={v}
+                    className={`flex items-center gap-2 p-3 rounded-lg border cursor-pointer ${startMode === v ? 'border-primary bg-primary/5' : ''}`}
+                  >
                     <input type="radio" name="ksef-start" checked={startMode === v} onChange={() => setStartMode(v)} />
                     <span className="text-sm">{label}</span>
                   </label>
@@ -447,26 +479,38 @@ export default function KsefConfigWizardPage() {
                 />
               )}
               <p className="text-xs text-muted-foreground">
-                Starszych faktur aplikacja nie pobierze sama. Można je pobrać później ręcznie w Fakturach (pobieranie za wybrany okres).
+                Starszych faktur aplikacja nie pobierze sama. Można je pobrać później ręcznie w Fakturach (pobieranie za
+                wybrany okres).
               </p>
               <Button onClick={handleSaveSyncSettings} disabled={savingSettings || !integration} className="w-full">
-                {savingSettings ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <CheckCircle2 className="h-4 w-4 mr-2" />}
+                {savingSettings ? (
+                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                ) : (
+                  <CheckCircle2 className="h-4 w-4 mr-2" />
+                )}
                 {configStatus === 'connected' ? 'Zapisz i pobierz faktury' : 'Zapisz ustawienia'}
               </Button>
-              {!integration && <p className="text-xs text-muted-foreground">Ustawienia zapiszesz po podłączeniu firmy do KSeF.</p>}
+              {!integration && (
+                <p className="text-xs text-muted-foreground">Ustawienia zapiszesz po podłączeniu firmy do KSeF.</p>
+              )}
               <div
                 className={`flex items-start gap-3 p-3 rounded-lg border ${
-                  sendMissing === false ? 'border-green-300 bg-green-50 dark:bg-green-950/20' : sendMissing ? 'border-amber-300 bg-amber-50 dark:bg-amber-950/20' : ''
+                  sendMissing === false
+                    ? 'border-green-300 bg-green-50 dark:bg-green-950/20'
+                    : sendMissing
+                      ? 'border-amber-300 bg-amber-50 dark:bg-amber-950/20'
+                      : ''
                 }`}
               >
                 {sendMissing === false ? (
-                  <CheckCircle2 className="h-5 w-5 mt-0.5 shrink-0 text-green-600" />
+                  <CheckCircle2 className="h-5 w-5 mt-0.5 shrink-0 text-green-700 dark:text-green-400" />
                 ) : (
-                  <AlertTriangle className="h-5 w-5 mt-0.5 shrink-0 text-amber-600" />
+                  <AlertTriangle className="h-5 w-5 mt-0.5 shrink-0 text-amber-700 dark:text-amber-400" />
                 )}
                 <div className="flex-1 space-y-2">
                   <p className="font-medium">
-                    Wysyłanie faktur do KSeF: {sendMissing === false ? 'działa' : sendMissing ? 'brak uprawnienia' : 'sprawdzam…'}
+                    Wysyłanie faktur do KSeF:{' '}
+                    {sendMissing === false ? 'działa' : sendMissing ? 'brak uprawnienia' : 'sprawdzam…'}
                   </p>
                   <p className="text-sm text-muted-foreground">
                     {sendMissing
@@ -492,8 +536,14 @@ export default function KsefConfigWizardPage() {
             <div className="p-4 rounded-lg bg-amber-50 border border-amber-200 space-y-3 text-sm">
               <p className="font-semibold text-amber-950">Poproś klienta, aby:</p>
               <ol className="space-y-2 list-decimal list-inside text-amber-900">
-                <li>Otworzył link z „Wyślij link klientowi” i połączył firmę Profilem Zaufanym (albo wkleił token KSeF firmy).</li>
-                <li>Jeśli kiedyś nadał w KSeF uprawnienie osobie {KSEF_GRANT_TARGET.name} (stary sposób MiSK), może je usunąć: „Uprawnienia → Zarządzaj uprawnieniami” → „Odbierz uprawnienia”. „Połącz z KSeF” usuwa je sam.</li>
+                <li>
+                  Otworzył link z „Wyślij link klientowi” i połączył firmę Profilem Zaufanym (albo wkleił token KSeF
+                  firmy).
+                </li>
+                <li>
+                  Jeśli kiedyś nadał w KSeF uprawnienie osobie {KSEF_GRANT_TARGET.name} (stary sposób MiSK), może je
+                  usunąć: „Uprawnienia → Zarządzaj uprawnieniami” → „Odbierz uprawnienia”. „Połącz z KSeF” usuwa je sam.
+                </li>
               </ol>
             </div>
           </CardContent>
@@ -507,67 +557,92 @@ export default function KsefConfigWizardPage() {
             <div className="space-y-3">
               {configStatus === 'not_started' && (
                 <Button onClick={handleSendInstruction} disabled={isLoading} className="w-full">
-                  {isLoading ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <FileText className="h-4 w-4 mr-2" />}
+                  {isLoading ? (
+                    <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                  ) : (
+                    <FileText className="h-4 w-4 mr-2" />
+                  )}
                   Wyślij link klientowi
                 </Button>
               )}
-              
+
               {configStatus === 'instruction_sent' && (
                 <Button onClick={handleApprovalConfirmed} variant="outline" className="w-full">
                   <CheckCircle2 className="h-4 w-4 mr-2" />
                   Oznacz: Czekamy na uprawnienia
                 </Button>
               )}
-              
+
               {configStatus === 'waiting_approval' && (
                 <Button onClick={handleTestConnection} disabled={isLoading} className="w-full">
-                  {isLoading ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <RefreshCw className="h-4 w-4 mr-2" />}
+                  {isLoading ? (
+                    <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                  ) : (
+                    <RefreshCw className="h-4 w-4 mr-2" />
+                  )}
                   Testuj połączenie z KSeF
                 </Button>
               )}
-              
+
               {configStatus === 'approved' && (
                 <Button onClick={handleTestConnection} disabled={isLoading} className="w-full">
-                  {isLoading ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <RefreshCw className="h-4 w-4 mr-2" />}
+                  {isLoading ? (
+                    <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                  ) : (
+                    <RefreshCw className="h-4 w-4 mr-2" />
+                  )}
                   Testuj połączenie z KSeF
                 </Button>
               )}
-              
+
               {configStatus === 'connected' && (
                 <div className="space-y-2">
-                  <Button disabled className="w-full bg-green-600 hover:bg-green-600">
+                  <Button disabled className="w-full bg-green-700 hover:bg-green-800">
                     <CheckCircle2 className="h-4 w-4 mr-2" />
                     Połączenie aktywne
                   </Button>
                   <Button onClick={handleTestConnection} disabled={isLoading} variant="outline" className="w-full">
-                    {isLoading ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <RefreshCw className="h-4 w-4 mr-2" />}
+                    {isLoading ? (
+                      <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                    ) : (
+                      <RefreshCw className="h-4 w-4 mr-2" />
+                    )}
                     Weryfikuj uprawnienia
                   </Button>
                 </div>
               )}
-              
+
               {configStatus === 'error' && (
                 <Button onClick={handleTestConnection} disabled={isLoading} variant="destructive" className="w-full">
-                  {isLoading ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <AlertTriangle className="h-4 w-4 mr-2" />}
+                  {isLoading ? (
+                    <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                  ) : (
+                    <AlertTriangle className="h-4 w-4 mr-2" />
+                  )}
                   Spróbuj ponownie
                 </Button>
               )}
-              
+
               {configStatus === 'waiting_approval' && integration?.connection_status === 'connected' && (
                 <div className="space-y-3">
                   <Alert variant="destructive">
                     <AlertTriangle className="h-4 w-4" />
                     <AlertDescription>
-                      Logowanie do KSeF działa, ale token nie ma uprawnień do faktur. Połącz firmę jeszcze raz przez „Połącz z KSeF”.
+                      Logowanie do KSeF działa, ale token nie ma uprawnień do faktur. Połącz firmę jeszcze raz przez
+                      „Połącz z KSeF”.
                     </AlertDescription>
                   </Alert>
                   <Button onClick={handleTestConnection} disabled={isLoading} variant="outline" className="w-full">
-                    {isLoading ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <RefreshCw className="h-4 w-4 mr-2" />}
+                    {isLoading ? (
+                      <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                    ) : (
+                      <RefreshCw className="h-4 w-4 mr-2" />
+                    )}
                     Sprawdź ponownie uprawnienia
                   </Button>
                 </div>
               )}
-              
+
               {configStatus === 'connected' && (
                 <Link href="/invoices">
                   <Button variant="outline" className="w-full">
@@ -576,7 +651,6 @@ export default function KsefConfigWizardPage() {
                   </Button>
                 </Link>
               )}
-              
             </div>
           </CardContent>
         </Card>
@@ -586,7 +660,8 @@ export default function KsefConfigWizardPage() {
       <Alert>
         <Shield className="h-4 w-4" />
         <AlertDescription>
-          Klient sam loguje się do KSeF (Profil Zaufany, podpis, token albo certyfikat). Nie zapisujemy jego podpisu ani certyfikatu – zapisujemy tylko zaszyfrowany token KSeF firmy, którym pobieramy i wysyłamy jej faktury.
+          Klient sam loguje się do KSeF (Profil Zaufany, podpis, token albo certyfikat). Nie zapisujemy jego podpisu ani
+          certyfikatu – zapisujemy tylko zaszyfrowany token KSeF firmy, którym pobieramy i wysyłamy jej faktury.
         </AlertDescription>
       </Alert>
     </div>

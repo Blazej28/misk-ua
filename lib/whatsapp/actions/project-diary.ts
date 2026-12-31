@@ -20,7 +20,10 @@ const today = () => new Date().toLocaleDateString('sv-SE', { timeZone: CONSTR_TZ
 async function blocked(ctx: WaContext, write: boolean): Promise<boolean> {
   if (!ctx.user || !ctx.company) return true
   if (write && !ctx.permissions.includes('invoices')) return true
-  return !!((await moduleDisabledMessage(ctx.company.id, 'projects')) || (await personModuleBlocked(ctx.company.id, ctx.user.id, 'projects', write)))
+  return !!(
+    (await moduleDisabledMessage(ctx.company.id, 'projects')) ||
+    (await personModuleBlocked(ctx.company.id, ctx.user.id, 'projects', write))
+  )
 }
 
 export const projectDiaryAction: WhatsAppAction = {
@@ -36,7 +39,12 @@ export const projectDiaryAction: WhatsAppAction = {
     if (await blocked(ctx, true)) return { intent: 'project_diary', reply: CONSTR_WA.diaryForbidden }
     const company = ctx.company
     const user = ctx.user
-    const { data } = await createServiceRoleClient().from('projects').select('id, name, status').eq('company_id', company.id).order('created_at', { ascending: false }).limit(500)
+    const { data } = await createServiceRoleClient()
+      .from('projects')
+      .select('id, name, status')
+      .eq('company_id', company.id)
+      .order('created_at', { ascending: false })
+      .limit(500)
     const projects = (data ?? []) as { id: string; name: string; status: string }[]
     if (!projects.length) return { intent: 'project_diary', reply: CONSTR_WA.diaryNoProjects }
     const open = projects.filter(p => p.status === 'active')
@@ -47,7 +55,11 @@ export const projectDiaryAction: WhatsAppAction = {
     if (!files.length && !text) return { intent: 'project_diary', reply: CONSTR_WA.diaryEmpty }
     const date = today()
     const save = async () => {
-      const stored = await storeDiaryFiles(company.id, files.map(f => ({ bytes: f.bytes!, mime: f.contentType, name: f.originalName ?? f.fileName })), date)
+      const stored = await storeDiaryFiles(
+        company.id,
+        files.map(f => ({ bytes: f.bytes!, mime: f.contentType, name: f.originalName ?? f.fileName })),
+        date,
+      )
       await insertDiary({
         company_id: company.id,
         project_id: project.id,
@@ -89,8 +101,14 @@ export const projectDiaryAction: WhatsAppAction = {
 
 export const projectBudgetAction: WhatsAppAction = {
   key: 'project_budget',
+  whenSuspended: 'read',
   priority: 42.4,
-  match: ctx => !!ctx.user && !!ctx.company && ctx.media.length === 0 && isBudgetQuestion(ctx.normalized) && BUDGET_CONTEXT.test(ctx.normalized),
+  match: ctx =>
+    !!ctx.user &&
+    !!ctx.company &&
+    ctx.media.length === 0 &&
+    isBudgetQuestion(ctx.normalized) &&
+    BUDGET_CONTEXT.test(ctx.normalized),
   handle: async ctx => {
     if (!ctx.company || (await blocked(ctx, false))) return null
     // Rachunki z dziennika pracowników tylko dla osób z dostępem do „Pracownicy na budowach”

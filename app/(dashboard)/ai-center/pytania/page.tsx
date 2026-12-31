@@ -1,5 +1,6 @@
 'use client'
 
+import { APP_LOCALE } from '@/lib/country'
 import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { ArrowLeft, Bot, CheckCircle2, Loader2, RefreshCw, Send, ThumbsDown } from 'lucide-react'
@@ -27,15 +28,15 @@ interface Question {
 }
 
 const VERDICT: Record<string, string> = {
-  accepted: 'Propozycja MiSKI wysłana bez zmian',
-  edited: 'Propozycja MiSKI poprawiona',
-  rejected: 'Propozycja MiSKI błędna',
+  accepted: 'Propozycja MiSKi wysłana bez zmian',
+  edited: 'Propozycja MiSKi poprawiona',
+  rejected: 'Propozycja MiSKi błędna',
 }
 
 /**
- * Centrum AI → „Pytania do księgowej”: pytania klientów z WhatsAppa, na które MiSKA nie znała odpowiedzi.
- * Księgowa sprawdza propozycję MiSKI, poprawia ją albo pisze własną i wysyła klientowi; odpowiedź trafia też
- * do wiedzy MiSKI tej firmy, żeby przy podobnym pytaniu odpowiedziała sama.
+ * Centrum AI → „Pytania do księgowej”: pytania klientów z WhatsAppa, na które MiSKa nie znała odpowiedzi.
+ * Księgowa sprawdza propozycję MiSKi, poprawia ją albo pisze własną i wysyła klientowi; odpowiedź trafia też
+ * do wiedzy MiSKi tej firmy, żeby przy podobnym pytaniu odpowiedziała sama.
  */
 export default function AccountantQuestionsPage() {
   const { activeCompany } = useApp()
@@ -107,7 +108,8 @@ export default function AccountantQuestionsPage() {
           <div>
             <h1 className="text-xl font-bold md:text-2xl">Pytania do księgowej</h1>
             <p className="text-sm text-muted-foreground">
-              Pytania klientów z WhatsAppa, na które MiSKA nie znała odpowiedzi. Sprawdź jej propozycję, popraw i wyślij – MiSKA uczy się z Twoich odpowiedzi.
+              Pytania klientów z WhatsAppa, na które MiSKa nie znała odpowiedzi. Sprawdź jej propozycję, popraw i wyślij
+              – MiSKa uczy się z Twoich odpowiedzi.
             </p>
           </div>
         </div>
@@ -139,7 +141,7 @@ export default function AccountantQuestionsPage() {
             <Card key={q.id}>
               <CardContent className="space-y-3 p-4 text-sm">
                 <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                  <span>{new Date(q.forwarded_at).toLocaleString('pl-PL')}</span>
+                  <span>{new Date(q.forwarded_at).toLocaleString(APP_LOCALE)}</span>
                   <span>·</span>
                   <span className="font-medium text-foreground">{q.companies?.name ?? 'firma'}</span>
                   {q.users?.name && (
@@ -148,7 +150,7 @@ export default function AccountantQuestionsPage() {
                       <span>{q.users.name}</span>
                     </>
                   )}
-                  <Badge variant="outline" className="border-emerald-600/50 text-emerald-600">
+                  <Badge variant="outline" className="border-emerald-600/50 text-emerald-700 dark:text-emerald-400">
                     WhatsApp
                   </Badge>
                 </div>
@@ -160,8 +162,8 @@ export default function AccountantQuestionsPage() {
                 {q.accountant_replied_at ? (
                   <div className="space-y-1 rounded-md border bg-muted/40 p-3">
                     <div className="flex items-center gap-1 text-xs text-muted-foreground">
-                      <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
-                      Odpowiedź wysłana {new Date(q.accountant_replied_at).toLocaleString('pl-PL')}
+                      <CheckCircle2 className="h-3.5 w-3.5 text-emerald-700 dark:text-emerald-400" />
+                      Odpowiedź wysłana {new Date(q.accountant_replied_at).toLocaleString(APP_LOCALE)}
                       {q.proposal_verdict && <span>· {VERDICT[q.proposal_verdict]}</span>}
                     </div>
                     <div className="whitespace-pre-wrap">{q.accountant_reply}</div>
@@ -170,7 +172,9 @@ export default function AccountantQuestionsPage() {
                   <div className="space-y-2">
                     <div className="flex items-center gap-1 text-xs text-muted-foreground">
                       <Bot className="h-3.5 w-3.5" />
-                      {q.proposal ? 'Propozycja odpowiedzi MiSKI – sprawdź i popraw, zanim wyślesz:' : 'Odpowiedź dla klienta:'}
+                      {q.proposal
+                        ? 'Propozycja odpowiedzi MiSKi – sprawdź i popraw, zanim wyślesz:'
+                        : 'Odpowiedź dla klienta:'}
                     </div>
                     <Textarea
                       value={drafts[q.id] ?? q.proposal ?? ''}
@@ -182,18 +186,28 @@ export default function AccountantQuestionsPage() {
                     <div className="flex flex-col gap-2 text-xs sm:flex-row sm:flex-wrap sm:items-center sm:gap-4">
                       {q.proposal && (
                         <label className="flex items-center gap-2">
-                          <Checkbox checked={!!wrong[q.id]} onCheckedChange={v => setWrong(p => ({ ...p, [q.id]: v === true }))} />
-                          <ThumbsDown className="h-3.5 w-3.5 text-red-500" /> Propozycja MiSKI była błędna
+                          <Checkbox
+                            checked={!!wrong[q.id]}
+                            onCheckedChange={v => setWrong(p => ({ ...p, [q.id]: v === true }))}
+                          />
+                          <ThumbsDown className="h-3.5 w-3.5 text-red-500" /> Propozycja MiSKi była błędna
                         </label>
                       )}
                       <label className="flex items-center gap-2">
-                        <Checkbox checked={remember[q.id] !== false} onCheckedChange={v => setRemember(p => ({ ...p, [q.id]: v === true }))} />
-                        Zapamiętaj dla MiSKI (odpowie sama przy podobnym pytaniu w tej firmie)
+                        <Checkbox
+                          checked={remember[q.id] !== false}
+                          onCheckedChange={v => setRemember(p => ({ ...p, [q.id]: v === true }))}
+                        />
+                        Zapamiętaj dla MiSKi (odpowie sama przy podobnym pytaniu w tej firmie)
                       </label>
                     </div>
                     <div className="flex justify-end">
                       <Button size="sm" onClick={() => send(q)} disabled={sending === q.id}>
-                        {sending === q.id ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <Send className="mr-1 h-4 w-4" />}
+                        {sending === q.id ? (
+                          <Loader2 className="mr-1 h-4 w-4 animate-spin" />
+                        ) : (
+                          <Send className="mr-1 h-4 w-4" />
+                        )}
                         Wyślij klientowi
                       </Button>
                     </div>

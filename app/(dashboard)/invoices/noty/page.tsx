@@ -1,5 +1,6 @@
 'use client'
 
+import { APP_LOCALE } from '@/lib/country'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
@@ -14,10 +15,11 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { InfoTip } from '@/components/personal/info-tip'
-import { api } from '@/components/invoicing/api'
+import { api } from '@/lib/http/client'
 import { BuyerSearch } from '@/components/invoicing/buyer-search'
 import { useApp } from '@/lib/context'
 import { NOTE_KINDS, NOTE_REASONS, noteTotal, type NoteKind } from '@/lib/notes/core'
+import { todayInCountry } from '@/lib/today'
 
 interface NoteRow {
   id: string
@@ -34,13 +36,13 @@ interface NoteRow {
   status: 'issued' | 'paid' | 'cancelled'
 }
 
-const today = () => new Date().toISOString().slice(0, 10)
+const today = () => todayInCountry()
 const plusDays = (iso: string, d: number) => {
   const x = new Date(iso + 'T12:00:00Z')
   x.setUTCDate(x.getUTCDate() + d)
   return x.toISOString().slice(0, 10)
 }
-const fmt = (v: number) => v.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+const fmt = (v: number) => v.toLocaleString(APP_LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 const pl = (iso: string | null) => (iso ? iso.split('-').reverse().join('.') : '–')
 
 const emptyForm = () => ({
@@ -81,16 +83,29 @@ export default function NotesPage() {
   }, [companyId])
   useEffect(load, [load])
 
-  const total = useMemo(() => noteTotal(f.items.map(i => ({ description: i.description, amount: Number(i.amount.replace(/\s/g, '').replace(',', '.')) || 0 }))), [f.items])
+  const total = useMemo(
+    () =>
+      noteTotal(
+        f.items.map(i => ({
+          description: i.description,
+          amount: Number(i.amount.replace(/\s/g, '').replace(',', '.')) || 0,
+        })),
+      ),
+    [f.items],
+  )
   const reasonHint = NOTE_REASONS.find(r => r.key === f.reason)?.hint
-  const set = <K extends keyof ReturnType<typeof emptyForm>>(k: K, v: ReturnType<typeof emptyForm>[K]) => setF(p => ({ ...p, [k]: v }))
+  const set = <K extends keyof ReturnType<typeof emptyForm>>(k: K, v: ReturnType<typeof emptyForm>[K]) =>
+    setF(p => ({ ...p, [k]: v }))
 
   const save = async () => {
     if (!companyId) return
     setBusy(true)
     try {
-      const r = await api<{ id: string; number: string }>('/api/notes', { method: 'POST', body: JSON.stringify({ ...f, company_id: companyId }) })
-      toast.success(`Wystawiono ${NOTE_KINDS[f.kind].label.toLowerCase()} ${r.number}`)
+      const r = await api<{ id: string; number: string }>('/api/notes', {
+        method: 'POST',
+        body: JSON.stringify({ ...f, company_id: companyId }),
+      })
+      toast.success(`Створено: ${NOTE_KINDS[f.kind].label.toLowerCase()} ${r.number}`)
       setF(emptyForm())
       setOpen(false)
       router.push(`/invoices/noty/${r.id}`)
@@ -110,9 +125,9 @@ export default function NotesPage() {
         <h1 className="flex items-center gap-2 text-2xl font-bold">
           Noty obciążeniowe i uznaniowe
           <InfoTip icon="help" label="Co tu widać?">
-            Nota księgowa obciąża albo uznaje kontrahenta kwotą, która nie jest sprzedażą z VAT: kara umowna, odszkodowanie, zwrot kosztów
-            poniesionych za kontrahenta, kaucja. Noty nie idą do KSeF ani do JPK_V7. Zmiana ceny, rabat albo zwrot towaru to nie nota, tylko
-            faktura korygująca.
+            Nota księgowa obciąża albo uznaje kontrahenta kwotą, która nie jest sprzedażą z VAT: kara umowna,
+            odszkodowanie, zwrot kosztów poniesionych za kontrahenta, kaucja. Noty to nie податкова накладна i nie idą
+            do ЄРПН. Zmiana ceny, rabat albo zwrot towaru to nie nota, tylko faktura korygująca.
           </InfoTip>
         </h1>
         <Button onClick={() => setOpen(o => !o)} disabled={!!missing}>
@@ -120,18 +135,30 @@ export default function NotesPage() {
         </Button>
       </div>
 
-      {missing && <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">{missing}</div>}
+      {missing && (
+        <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
+          {missing}
+        </div>
+      )}
 
       {open && (
         <Card>
           <CardHeader>
             <CardTitle className="text-base">Nowa nota</CardTitle>
-            <CardDescription>Numer nada się sam: NO/kolejny/rok dla obciążeniowych, NU/kolejny/rok dla uznaniowych.</CardDescription>
+            <CardDescription>
+              Numer nada się sam: NO/kolejny/rok dla obciążeniowych, NU/kolejny/rok dla uznaniowych.
+            </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="flex flex-wrap gap-2">
               {(['debit', 'credit'] as NoteKind[]).map(k => (
-                <Button key={k} type="button" size="sm" variant={f.kind === k ? 'default' : 'outline'} onClick={() => set('kind', k)}>
+                <Button
+                  key={k}
+                  type="button"
+                  size="sm"
+                  variant={f.kind === k ? 'default' : 'outline'}
+                  onClick={() => set('kind', k)}
+                >
                   {k === 'debit' ? <FilePlus2 className="mr-1.5 h-4 w-4" /> : <FileMinus2 className="mr-1.5 h-4 w-4" />}
                   {NOTE_KINDS[k].label}
                 </Button>
@@ -146,7 +173,7 @@ export default function NotesPage() {
               <div className="space-y-1">
                 <Label>Podstawa</Label>
                 <Select value={f.reason} onValueChange={v => set('reason', v)}>
-                  <SelectTrigger>
+                  <SelectTrigger aria-label="Podstawa">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -160,15 +187,25 @@ export default function NotesPage() {
               </div>
               <div className="space-y-1">
                 <Label>Data wystawienia</Label>
-                <Input type="date" value={f.issue_date} onChange={e => set('issue_date', e.target.value)} />
+                <Input
+                  aria-label="Data wystawienia"
+                  type="date"
+                  value={f.issue_date}
+                  onChange={e => set('issue_date', e.target.value)}
+                />
               </div>
               <div className="space-y-1">
                 <Label>Termin zapłaty</Label>
-                <Input type="date" value={f.due_date} onChange={e => set('due_date', e.target.value)} />
+                <Input
+                  aria-label="Termin zapłaty"
+                  type="date"
+                  value={f.due_date}
+                  onChange={e => set('due_date', e.target.value)}
+                />
               </div>
               <div className="space-y-1">
                 <Label>Miejscowość</Label>
-                <Input value={f.place} onChange={e => set('place', e.target.value)} />
+                <Input aria-label="Miejscowość" value={f.place} onChange={e => set('place', e.target.value)} />
               </div>
             </div>
             {reasonHint && <p className="text-xs text-muted-foreground">{reasonHint}</p>}
@@ -181,7 +218,9 @@ export default function NotesPage() {
                     ...p,
                     counterparty_name: b.name,
                     counterparty_nip: b.nip ?? b.tax_id ?? '',
-                    counterparty_address: [b.address, [b.postal_code, b.city].filter(Boolean).join(' ')].filter(Boolean).join(', '),
+                    counterparty_address: [b.address, [b.postal_code, b.city].filter(Boolean).join(' ')]
+                      .filter(Boolean)
+                      .join(', '),
                     counterparty_email: b.email ?? '',
                   }))
                 }
@@ -190,24 +229,46 @@ export default function NotesPage() {
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-1">
                 <Label>Nazwa kontrahenta</Label>
-                <Input value={f.counterparty_name} onChange={e => set('counterparty_name', e.target.value)} />
+                <Input
+                  aria-label="Nazwa kontrahenta"
+                  value={f.counterparty_name}
+                  onChange={e => set('counterparty_name', e.target.value)}
+                />
               </div>
               <div className="space-y-1">
                 <Label>NIP</Label>
-                <Input value={f.counterparty_nip} onChange={e => set('counterparty_nip', e.target.value)} />
+                <Input
+                  aria-label="NIP"
+                  value={f.counterparty_nip}
+                  onChange={e => set('counterparty_nip', e.target.value)}
+                />
               </div>
               <div className="space-y-1">
                 <Label>Adres</Label>
-                <Input value={f.counterparty_address} onChange={e => set('counterparty_address', e.target.value)} />
+                <Input
+                  aria-label="Adres"
+                  value={f.counterparty_address}
+                  onChange={e => set('counterparty_address', e.target.value)}
+                />
               </div>
               <div className="space-y-1">
                 <Label>Dotyczy dokumentu / umowy</Label>
-                <Input placeholder="np. umowa nr 12/2026 z 3.03.2026, § 8" value={f.related_document} onChange={e => set('related_document', e.target.value)} />
+                <Input
+                  aria-label="Dotyczy dokumentu / umowy"
+                  placeholder="напр. договір № 12/2026 від 03.03.2026, п. 8"
+                  value={f.related_document}
+                  onChange={e => set('related_document', e.target.value)}
+                />
               </div>
             </div>
             <div className="space-y-1">
               <Label>Tytuł noty (za co)</Label>
-              <Input placeholder="np. Kara umowna za opóźnienie w wykonaniu prac" value={f.title} onChange={e => set('title', e.target.value)} />
+              <Input
+                aria-label="Tytuł noty (za co)"
+                placeholder="напр. Пеня за прострочення виконання робіт"
+                value={f.title}
+                onChange={e => set('title', e.target.value)}
+              />
             </div>
             <div className="space-y-2">
               <Label>Pozycje</Label>
@@ -215,24 +276,51 @@ export default function NotesPage() {
                 <div key={i} className="flex gap-2">
                   <Input
                     className="flex-1"
-                    placeholder="Opis, np. 5 dni opóźnienia × 0,2% wartości umowy"
+                    placeholder="Опис, напр. 5 днів прострочення × 0,1% вартості договору"
                     value={it.description}
-                    onChange={e => set('items', f.items.map((x, k) => (k === i ? { ...x, description: e.target.value } : x)))}
+                    onChange={e =>
+                      set(
+                        'items',
+                        f.items.map((x, k) => (k === i ? { ...x, description: e.target.value } : x)),
+                      )
+                    }
                   />
                   <Input
                     className="w-36 text-right"
                     inputMode="decimal"
                     placeholder="Kwota"
                     value={it.amount}
-                    onChange={e => set('items', f.items.map((x, k) => (k === i ? { ...x, amount: e.target.value } : x)))}
+                    onChange={e =>
+                      set(
+                        'items',
+                        f.items.map((x, k) => (k === i ? { ...x, amount: e.target.value } : x)),
+                      )
+                    }
                   />
-                  <Button type="button" variant="ghost" size="icon" disabled={f.items.length === 1} onClick={() => set('items', f.items.filter((_, k) => k !== i))}>
+                  <Button
+                    aria-label="Usuń"
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    disabled={f.items.length === 1}
+                    onClick={() =>
+                      set(
+                        'items',
+                        f.items.filter((_, k) => k !== i),
+                      )
+                    }
+                  >
                     <Trash2 className="h-4 w-4" />
                   </Button>
                 </div>
               ))}
               <div className="flex items-center justify-between">
-                <Button type="button" variant="outline" size="sm" onClick={() => set('items', [...f.items, { description: '', amount: '' }])}>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => set('items', [...f.items, { description: '', amount: '' }])}
+                >
                   <Plus className="mr-1 h-4 w-4" /> Pozycja
                 </Button>
                 <span className="text-sm font-semibold">Razem: {fmt(total)} грн</span>
@@ -240,7 +328,12 @@ export default function NotesPage() {
             </div>
             <div className="space-y-1">
               <Label>Uwagi na nocie</Label>
-              <Textarea rows={2} value={f.notes} onChange={e => set('notes', e.target.value)} />
+              <Textarea
+                aria-label="Uwagi na nocie"
+                rows={2}
+                value={f.notes}
+                onChange={e => set('notes', e.target.value)}
+              />
             </div>
             <div className="flex justify-end gap-2">
               <Button variant="outline" onClick={() => setOpen(false)}>

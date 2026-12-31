@@ -5,6 +5,7 @@ import { moduleDisabledMessage } from '@/lib/modules/server'
 import { analyzeDocument } from '@/lib/documents/analyze'
 import { documentFileBytes } from '@/lib/documents/photo-purchase'
 import { upsertPolicyFromDocument } from '@/lib/documents/policy'
+import { contentMime } from '@/lib/files/mime'
 
 import { NA_SRV } from '@/lib/documents/next-actions-texts'
 
@@ -22,7 +23,7 @@ const READABLE = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp']
  */
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
-  const g = await requireRowCompanyAccess('documents', id, { permission: 'documents', ownOnly: true })
+  const g = await requireRowCompanyAccess('documents', id, { permission: 'documents', ownOnly: true, write: true })
   if (g.error) return g.error
   const companyId = g.companyId
   if (!companyId) return jsonError(400, NA_SRV.noCompany)
@@ -42,20 +43,32 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   }
 
   if (typeof body.policyId === 'string' && body.policyId) {
-    const { data: p } = await supabase.from('insurance_policies').select('id, company_id, policy_number, insurer_name, document_url, document_name').eq('id', body.policyId).maybeSingle()
+    const { data: p } = await supabase
+      .from('insurance_policies')
+      .select('id, company_id, policy_number, insurer_name, document_url, document_name')
+      .eq('id', body.policyId)
+      .maybeSingle()
     if (!p || p.company_id !== companyId) return jsonError(400, NA_SRV.policyForeign)
     await link(p.id)
     const url = String(doc.file_url ?? '')
     if (!p.document_url && url.startsWith(`/api/files/documents/${companyId}/`)) {
-      await supabase.from('insurance_policies').update({ document_url: url, document_name: doc.file_name, updated_at: new Date().toISOString() }).eq('id', p.id)
+      await supabase
+        .from('insurance_policies')
+        .update({ document_url: url, document_name: doc.file_name, updated_at: new Date().toISOString() })
+        .eq('id', p.id)
     }
-    return NextResponse.json({ ok: true, policyId: p.id, label: NA_SRV.policyLabel(p.insurer_name, p.policy_number), message: NA_SRV.linked(p.policy_number) })
+    return NextResponse.json({
+      ok: true,
+      policyId: p.id,
+      label: NA_SRV.policyLabel(p.insurer_name, p.policy_number),
+      message: NA_SRV.linked(p.policy_number),
+    })
   }
 
   if (!body.auto) return jsonError(400, NA_SRV.pickPolicy)
   const file = await documentFileBytes(doc)
   if (!file) return jsonError(502, NA_SRV.downloadFailed)
-  const mime = String(READABLE.includes(doc.mime_type ?? '') ? doc.mime_type : file.mime || 'application/octet-stream')
+  const mime = contentMime(READABLE.includes(doc.mime_type ?? '') ? doc.mime_type : file.mime, file.bytes, READABLE)
   if (!READABLE.includes(mime)) return jsonError(400, NA_SRV.policyNotReadable)
   const { data: company } = await supabase.from('companies').select('name, nip').eq('id', companyId).maybeSingle()
   const analysis = await analyzeDocument({
@@ -63,6 +76,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     company: { name: company?.name ?? '', nip: company?.nip ?? null },
     hint: [doc.file_name, doc.description, NA_SRV.policyHint],
     companyId,
+    userId: g.access.user.id,
   })
   const ai = analysis.policy
   if (!ai) return jsonError(422, NA_SRV.policyNotFound)
@@ -76,7 +90,11 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   })
   if (!result.policyId) return jsonError(422, result.message)
   await link(result.policyId)
-  const { data: p } = await supabase.from('insurance_policies').select('policy_number, insurer_name').eq('id', result.policyId).maybeSingle()
+  const { data: p } = await supabase
+    .from('insurance_policies')
+    .select('policy_number, insurer_name')
+    .eq('id', result.policyId)
+    .maybeSingle()
   return NextResponse.json({
     ok: true,
     policyId: result.policyId,

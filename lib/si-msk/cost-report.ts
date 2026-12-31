@@ -1,9 +1,11 @@
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { getNbpRateBefore } from '@/lib/si-msk/nbp-usd'
+import { countedPeriod } from '@/lib/billing/usage'
 import { costUsd, FALLBACK_USD_PLN, modelKey, modelLabel } from '@/lib/si-msk/pricing'
+import { noFormula } from '@/lib/security/csv-safe'
 
 /**
- * Miesięczne zużycie i koszt MiSKI na firmy (dla superadmina, do doliczania klientom).
+ * Miesięczne zużycie i koszt MiSKi na firmy (dla superadmina, do doliczania klientom).
  * Źródło: ai_assistant_usage – jeden wiersz na każde pytanie do modelu (czat w aplikacji i WhatsApp),
  * z firmą, modelem i tokenami. Tryb superadmina na WhatsAppie („SA …”) nie dotyczy żadnej firmy,
  * więc jest pokazany osobno jako koszt platformy (z logu miska_conversations).
@@ -15,6 +17,9 @@ export interface ModelUsage {
   questions: number
   input_tokens: number
   output_tokens: number
+  /** z wejścia: ile odczytano z cache / zapisano do cache (od migracji 337) */
+  cache_read_tokens?: number
+  cache_write_tokens?: number
   usd: number | null
 }
 
@@ -55,7 +60,7 @@ function bounds(month: string) {
 const round = (n: number, d: number) => Math.round(n * 10 ** d) / 10 ** d
 
 /** Średni kurs NBP z ostatniego dnia roboczego miesiąca (dla bieżącego miesiąca: z wczoraj). */
-async function usdRate(nextMonthFirst: string): Promise<CostReport['rate']> {
+export async function usdRate(nextMonthFirst: string): Promise<CostReport['rate']> {
   const today = new Date().toISOString().slice(0, 10)
   try {
     const r = await getNbpRateBefore('USD', nextMonthFirst < today ? nextMonthFirst : today)
@@ -65,7 +70,9 @@ async function usdRate(nextMonthFirst: string): Promise<CostReport['rate']> {
   }
 }
 
-async function fetchAll<T>(page: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>) {
+async function fetchAll<T>(
+  page: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>,
+) {
   const out: T[] = []
   for (let offset = 0; ; offset += 1000) {
     const { data, error } = await page(offset, offset + 999)
@@ -78,19 +85,40 @@ async function fetchAll<T>(page: (from: number, to: number) => PromiseLike<{ dat
 
 export async function miskaCostReport(month: string): Promise<CostReport> {
   const supabase = createServiceRoleClient()
-  const { from, to } = bounds(month)
+  const { from, to } = countedPeriod(bounds(month))
 
-  type Row = { company_id: string; model: string | null; input_tokens: number | null; output_tokens: number | null; channel: string | null }
+  type Row = {
+    company_id: string
+    model: string | null
+    input_tokens: number | null
+    output_tokens: number | null
+    cache_read_tokens?: number | null
+    cache_write_tokens?: number | null
+    channel: string | null
+  }
   type SaRow = { model: string | null; input_tokens: number | null; output_tokens: number | null }
   const [rows, saRows, rate] = await Promise.all([
+    // kolumny cache od migracji 337; starsza baza – bez nich (koszt jak dawniej, całe wejście po pełnej cenie)
     fetchAll<Row>((a, b) =>
       supabase
         .from('ai_assistant_usage')
-        .select('company_id, model, input_tokens, output_tokens, channel')
+        .select('company_id, model, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, channel')
         .gte('created_at', from)
         .lt('created_at', to)
         .order('created_at')
+        .order('id')
         .range(a, b),
+    ).catch(() =>
+      fetchAll<Row>((a, b) =>
+        supabase
+          .from('ai_assistant_usage')
+          .select('company_id, model, input_tokens, output_tokens, channel')
+          .gte('created_at', from)
+          .lt('created_at', to)
+          .order('created_at')
+          .order('id')
+          .range(a, b),
+      ),
     ),
     fetchAll<SaRow>((a, b) =>
       supabase
@@ -100,6 +128,7 @@ export async function miskaCostReport(month: string): Promise<CostReport> {
         .gte('created_at', from)
         .lt('created_at', to)
         .order('created_at')
+        .order('id')
         .range(a, b),
     ).catch(() => [] as SaRow[]),
     usdRate(to),
@@ -108,7 +137,10 @@ export async function miskaCostReport(month: string): Promise<CostReport> {
   const ids = [...new Set(rows.map(r => r.company_id))]
   const names = new Map<string, string>()
   for (let i = 0; i < ids.length; i += 200) {
-    const { data } = await supabase.from('companies').select('id, name').in('id', ids.slice(i, i + 200))
+    const { data } = await supabase
+      .from('companies')
+      .select('id, name')
+      .in('id', ids.slice(i, i + 200))
     for (const c of data ?? []) names.set(c.id as string, (c.name as string) || (c.id as string))
   }
 
@@ -142,17 +174,31 @@ export async function miskaCostReport(month: string): Promise<CostReport> {
     c.input_tokens += inp
     c.output_tokens += out
     const key = modelKey(r.model)
-    const m = c._models.get(key) ?? { model: key, label: modelLabel(r.model), questions: 0, input_tokens: 0, output_tokens: 0, usd: 0 }
+    const m = c._models.get(key) ?? {
+      model: key,
+      label: modelLabel(r.model),
+      questions: 0,
+      input_tokens: 0,
+      output_tokens: 0,
+      usd: 0,
+      cache_read_tokens: 0,
+      cache_write_tokens: 0,
+    }
     m.questions++
     m.input_tokens += inp
     m.output_tokens += out
+    m.cache_read_tokens = (m.cache_read_tokens ?? 0) + Number(r.cache_read_tokens ?? 0)
+    m.cache_write_tokens = (m.cache_write_tokens ?? 0) + Number(r.cache_write_tokens ?? 0)
     c._models.set(key, m)
   }
 
   const companies: CompanyCost[] = [...byCompany.values()]
     .map(({ _models, ...c }) => {
       const models = [..._models.values()].map(m => {
-        const usd = costUsd(m.model, m.input_tokens, m.output_tokens)
+        const usd = costUsd(m.model, m.input_tokens, m.output_tokens, {
+          read: m.cache_read_tokens,
+          write: m.cache_write_tokens,
+        })
         return { ...m, usd: usd === null ? null : round(usd, 6) }
       })
       const usd = models.reduce((s, m) => s + (m.usd ?? 0), 0)
@@ -166,7 +212,10 @@ export async function miskaCostReport(month: string): Promise<CostReport> {
     })
     .sort((a, b) => b.usd - a.usd || b.questions - a.questions)
 
-  const saUsd = saRows.reduce((s, r) => s + (costUsd(r.model, Number(r.input_tokens ?? 0), Number(r.output_tokens ?? 0)) ?? 0), 0)
+  const saUsd = saRows.reduce(
+    (s, r) => s + (costUsd(r.model, Number(r.input_tokens ?? 0), Number(r.output_tokens ?? 0)) ?? 0),
+    0,
+  )
   const platform = {
     questions: saRows.length,
     input_tokens: saRows.reduce((s, r) => s + Number(r.input_tokens ?? 0), 0),
@@ -193,8 +242,22 @@ export async function miskaCostReport(month: string): Promise<CostReport> {
 /** CSV dla polskiego Excela: średnik, przecinek dziesiętny, BOM. */
 export function costReportCsv(r: CostReport): string {
   const num = (n: number, d: number) => n.toFixed(d).replace('.', ',')
-  const esc = (v: string) => `"${v.replace(/"/g, '""')}"`
-  const head = ['Miesiąc', 'Firma', 'ID firmy', 'Pytania', 'WhatsApp', 'Czat w aplikacji', 'Tokeny wejścia', 'Tokeny wyjścia', 'Model', 'Koszt USD', 'Kurs USD/PLN', 'Data kursu NBP', 'Koszt PLN']
+  const esc = (v: string) => `"${noFormula(v).replace(/"/g, '""')}"`
+  const head = [
+    'Miesiąc',
+    'Firma',
+    'ID firmy',
+    'Pytania',
+    'WhatsApp',
+    'Czat w aplikacji',
+    'Tokeny wejścia',
+    'Tokeny wyjścia',
+    'Model',
+    'Koszt USD',
+    'Kurs USD/PLN',
+    'Data kursu NBP',
+    'Koszt PLN',
+  ]
   const lines = r.companies.map(c =>
     [
       r.month,

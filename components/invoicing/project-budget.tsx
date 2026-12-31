@@ -11,7 +11,14 @@ import { Badge } from '@/components/ui/badge'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
 import { api } from './api'
 import { money } from './invoice-payments-panel'
 import { BUDGET_SOURCES, type BudgetRow, type BudgetSource, type CostEntry } from '@/lib/invoicing/project-budget-core'
@@ -20,6 +27,7 @@ import { BudgetCalendar, BudgetGantt, TimingBadge } from './project-budget-sched
 import { ProjectAlerts, ProjectProfit } from '@/components/construction/project-profit'
 import type { AlertItem, CashflowPoint, ProjectMoney } from '@/lib/construction/core'
 import { ASSIGN_T, REPORT_T } from '@/lib/construction/texts'
+import { todayInCountry } from '@/lib/today'
 
 // Wykresy (biblioteka recharts, ~100 KB) ładują się dopiero po wybraniu widoku „Wykresy”
 const BudgetCharts = dynamic(() => import('./project-budget-charts').then(m => ({ default: m.BudgetCharts })), {
@@ -100,7 +108,15 @@ const EMPTY: FormValues = {
 const str = (v: number | null | undefined) => (v === null || v === undefined ? '' : String(v).replace('.', ','))
 
 /** Sekcja „Budżet projektu” w karcie projektu: plan kosztów w pozycjach i wykonanie liczone z kosztów projektu. */
-export function ProjectBudget({ projectId, refreshKey, onChanged }: { projectId: string; refreshKey?: string; onChanged?: () => void }) {
+export function ProjectBudget({
+  projectId,
+  refreshKey,
+  onChanged,
+}: {
+  projectId: string
+  refreshKey?: string
+  onChanged?: () => void
+}) {
   const [data, setData] = useState<BudgetData | null>(null)
   const [busy, setBusy] = useState(false)
   const [form, setForm] = useState<{ id: string | null; v: FormValues } | null>(null)
@@ -112,7 +128,7 @@ export function ProjectBudget({ projectId, refreshKey, onChanged }: { projectId:
   const [view, setView] = useState<View>('table')
   const [copyOpen, setCopyOpen] = useState(false)
   const [copy, setCopy] = useState({ source: '', scale: '100', start: '', replace: true })
-  const today = new Date().toISOString().slice(0, 10)
+  const today = todayInCountry()
 
   // „Ktoś zmienił to w międzyczasie”: chwila wczytania budżetu
   const loadedAt = useRef(serverNowIso())
@@ -138,7 +154,8 @@ export function ProjectBudget({ projectId, refreshKey, onChanged }: { projectId:
       onChanged?.()
       return true
     } catch (e) {
-      if (!onForce || !handleEditConflict(e, { onForce, onReload: () => void load() })) toast.error((e as Error).message)
+      if (!onForce || !handleEditConflict(e, { onForce, onReload: () => void load() }))
+        toast.error((e as Error).message)
       return false
     } finally {
       setBusy(false)
@@ -171,7 +188,11 @@ export function ProjectBudget({ projectId, refreshKey, onChanged }: { projectId:
   const scopes = data.scopes ?? []
   const nameOf = (list: Named[], id: string | null) => list.find(x => x.id === id)?.name ?? '—'
   const sourceText = (r: BudgetRow) =>
-    r.source === 'category' ? nameOf(categories, r.category_id) : r.source === 'scope' ? nameOf(scopes, r.scope_id) : BUDGET_T.sources[r.source]
+    r.source === 'category'
+      ? nameOf(categories, r.category_id)
+      : r.source === 'scope'
+        ? nameOf(scopes, r.scope_id)
+        : BUDGET_T.sources[r.source]
   const toggle = (k: string) =>
     setOpen(prev => {
       const n = new Set(prev)
@@ -183,14 +204,23 @@ export function ProjectBudget({ projectId, refreshKey, onChanged }: { projectId:
   // Przypinanie kosztu do konkretnej pozycji (kosztorys pozycja po pozycji); bez migracji – lista pusta
   const assignable = data.hasAssignments ? rows.map(r => ({ id: r.id, name: r.name })) : []
   const assign = (costKey: string, lineId: string | null) =>
-    void run(() => api(`/api/projects/${projectId}/budget/assign`, { method: 'PUT', body: JSON.stringify({ cost_key: costKey, line_id: lineId }) }), lineId ? ASSIGN_T.done : ASSIGN_T.undone)
+    void run(
+      () =>
+        api(`/api/projects/${projectId}/budget/assign`, {
+          method: 'PUT',
+          body: JSON.stringify({ cost_key: costKey, line_id: lineId }),
+        }),
+      lineId ? ASSIGN_T.done : ASSIGN_T.undone,
+    )
 
   const save = async (force = false) => {
     if (!form) return
     if (!form.v.name.trim()) return toast.error(BUDGET_T.nameRequired)
     const { start_date, end_date, progress_pct, responsible, ...rest } = form.v
     // Przed migracją 253 nie wysyłamy terminów (kolumn jeszcze nie ma)
-    const body = JSON.stringify(data?.hasSchedule === false ? rest : { ...rest, start_date, end_date, progress_pct, responsible })
+    const body = JSON.stringify(
+      data?.hasSchedule === false ? rest : { ...rest, start_date, end_date, progress_pct, responsible },
+    )
     const ok = await run(
       () =>
         form.id
@@ -206,8 +236,9 @@ export function ProjectBudget({ projectId, refreshKey, onChanged }: { projectId:
     if (ok) setForm(null)
   }
 
-  const set = (k: keyof FormValues) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) =>
-    setForm(f => (f ? { ...f, v: { ...f.v, [k]: e.target.value } } : f))
+  const set =
+    (k: keyof FormValues) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) =>
+      setForm(f => (f ? { ...f, v: { ...f.v, [k]: e.target.value } } : f))
 
   return (
     <div className="space-y-3">
@@ -227,7 +258,12 @@ export function ProjectBudget({ projectId, refreshKey, onChanged }: { projectId:
             size="sm"
             disabled={busy}
             onClick={() => {
-              setCopy({ source: data.copySources?.[0]?.id ?? '', scale: '100', start: data.project?.start_date ?? '', replace: rows.length > 0 })
+              setCopy({
+                source: data.copySources?.[0]?.id ?? '',
+                scale: '100',
+                start: data.project?.start_date ?? '',
+                replace: rows.length > 0,
+              })
               setCopyOpen(true)
             }}
           >
@@ -245,7 +281,16 @@ export function ProjectBudget({ projectId, refreshKey, onChanged }: { projectId:
           >
             <FileText className="mr-2 h-4 w-4" /> {BUDGET_T.fromOffer}
           </Button>
-          <Button size="sm" disabled={busy} onClick={() => setForm({ id: null, v: { ...EMPTY, source: categories.length ? 'category' : scopes.length ? 'scope' : 'manual' } })}>
+          <Button
+            size="sm"
+            disabled={busy}
+            onClick={() =>
+              setForm({
+                id: null,
+                v: { ...EMPTY, source: categories.length ? 'category' : scopes.length ? 'scope' : 'manual' },
+              })
+            }
+          >
             <Plus className="mr-2 h-4 w-4" /> {BUDGET_T.addLine}
           </Button>
         </div>
@@ -257,7 +302,11 @@ export function ProjectBudget({ projectId, refreshKey, onChanged }: { projectId:
           {revenueEdit === null ? (
             <div className="flex items-baseline justify-between gap-2">
               <p className="text-lg font-semibold tabular-nums">{revenuePlan === null ? '—' : money(revenuePlan)}</p>
-              <button type="button" className="text-xs text-primary hover:underline" onClick={() => setRevenueEdit(str(revenuePlan))}>
+              <button
+                type="button"
+                className="text-xs text-primary hover:underline"
+                onClick={() => setRevenueEdit(str(revenuePlan))}
+              >
                 {BUDGET_T.setRevenue}
               </button>
             </div>
@@ -277,7 +326,11 @@ export function ProjectBudget({ projectId, refreshKey, onChanged }: { projectId:
                 disabled={busy}
                 onClick={async () => {
                   const ok = await run(
-                    () => api(`/api/projects/${projectId}/budget`, { method: 'PUT', body: JSON.stringify({ budget_revenue: revenueEdit }) }),
+                    () =>
+                      api(`/api/projects/${projectId}/budget`, {
+                        method: 'PUT',
+                        body: JSON.stringify({ budget_revenue: revenueEdit }),
+                      }),
                     BUDGET_T.saved,
                   )
                   if (ok) setRevenueEdit(null)
@@ -294,16 +347,23 @@ export function ProjectBudget({ projectId, refreshKey, onChanged }: { projectId:
         <div className="rounded-lg border p-3">
           <p className="text-xs text-muted-foreground">{BUDGET_T.costPlan}</p>
           <p className="text-lg font-semibold tabular-nums">{money(plannedCost)}</p>
-          <p className={`text-xs ${actualCost > plannedCost && plannedCost > 0 ? 'font-medium text-destructive' : 'text-muted-foreground'}`}>
+          <p
+            className={`text-xs ${actualCost > plannedCost && plannedCost > 0 ? 'font-medium text-destructive' : 'text-muted-foreground'}`}
+          >
             {BUDGET_T.costActual}: {money(actualCost)}
           </p>
-          <p className={`text-xs ${(data.forecastCost ?? 0) > plannedCost && plannedCost > 0 ? 'font-medium text-destructive' : 'text-muted-foreground'}`} title={BUDGET_T.forecastHint}>
+          <p
+            className={`text-xs ${(data.forecastCost ?? 0) > plannedCost && plannedCost > 0 ? 'font-medium text-destructive' : 'text-muted-foreground'}`}
+            title={BUDGET_T.forecastHint}
+          >
             {BUDGET_T.forecastCost}: {money(data.forecastCost ?? actualCost)}
           </p>
         </div>
         <div className="rounded-lg border p-3">
           <p className="text-xs text-muted-foreground">{BUDGET_T.profitPlan}</p>
-          <p className="text-lg font-semibold tabular-nums">{revenuePlan === null ? '—' : money(revenuePlan - plannedCost)}</p>
+          <p className="text-lg font-semibold tabular-nums">
+            {revenuePlan === null ? '—' : money(revenuePlan - plannedCost)}
+          </p>
           <p className="text-xs text-muted-foreground">
             {BUDGET_T.profitActual}: {money(revenueActual - actualCost)}
           </p>
@@ -333,21 +393,34 @@ export function ProjectBudget({ projectId, refreshKey, onChanged }: { projectId:
           ))}
         </div>
         {(view === 'gantt' || view === 'calendar') && data.hasSchedule !== false && (
-          <a href={`/api/projects/${projectId}/budget/ics`} className="flex items-center gap-1 text-sm text-primary hover:underline" title={BUDGET_T.icsHint}>
+          <a
+            href={`/api/projects/${projectId}/budget/ics`}
+            className="flex items-center gap-1 text-sm text-primary hover:underline"
+            title={BUDGET_T.icsHint}
+          >
             <Download className="h-4 w-4" /> {BUDGET_T.icsDownload}
           </a>
         )}
       </div>
 
-      {view !== 'table' && data.hasSchedule === false && <p className="text-sm text-muted-foreground">{BUDGET_T.scheduleNeedsMigration}</p>}
+      {view !== 'table' && data.hasSchedule === false && (
+        <p className="text-sm text-muted-foreground">{BUDGET_T.scheduleNeedsMigration}</p>
+      )}
       {view === 'gantt' && <BudgetGantt rows={rows} project={data.project ?? {}} today={today} />}
       {view === 'calendar' && <BudgetCalendar rows={rows} today={today} />}
       {view === 'charts' && (
-        <BudgetCharts rows={rows} entries={[...rows.flatMap(r => r.entries), ...un.entries]} project={data.project ?? {}} today={today} />
+        <BudgetCharts
+          rows={rows}
+          entries={[...rows.flatMap(r => r.entries), ...un.entries]}
+          project={data.project ?? {}}
+          today={today}
+        />
       )}
 
       {view !== 'table' ? null : rows.length === 0 && un.total === 0 ? (
-        <p className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">{BUDGET_T.empty}</p>
+        <p className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
+          {BUDGET_T.empty}
+        </p>
       ) : (
         <div className="overflow-x-auto rounded-lg border">
           <table className="w-full text-sm">
@@ -371,8 +444,17 @@ export function ProjectBudget({ projectId, refreshKey, onChanged }: { projectId:
                     <td className="px-3 py-2">
                       <div className="flex items-start gap-1">
                         {r.entries.length > 0 ? (
-                          <button type="button" className="mt-0.5 text-muted-foreground" onClick={() => toggle(r.id)} aria-label={BUDGET_T.entries(r.entries.length)}>
-                            {open.has(r.id) ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
+                          <button
+                            type="button"
+                            className="mt-0.5 text-muted-foreground"
+                            onClick={() => toggle(r.id)}
+                            aria-label={BUDGET_T.entries(r.entries.length)}
+                          >
+                            {open.has(r.id) ? (
+                              <ChevronDown className="h-4 w-4" />
+                            ) : (
+                              <ChevronRight className="h-4 w-4" />
+                            )}
                           </button>
                         ) : (
                           <span className="w-4" />
@@ -387,7 +469,13 @@ export function ProjectBudget({ projectId, refreshKey, onChanged }: { projectId:
                             )}
                           </div>
                           <div className="text-xs text-muted-foreground">
-                            {[r.quantity !== null && r.quantity !== undefined ? `${str(r.quantity)} ${r.unit ?? ''}`.trim() : null, r.sale_amount ? BUDGET_T.saleHint(money(r.sale_amount)) : null, r.notes]
+                            {[
+                              r.quantity !== null && r.quantity !== undefined
+                                ? `${str(r.quantity)} ${r.unit ?? ''}`.trim()
+                                : null,
+                              r.sale_amount ? BUDGET_T.saleHint(money(r.sale_amount)) : null,
+                              r.notes,
+                            ]
                               .filter(Boolean)
                               .join(' · ')}
                           </div>
@@ -397,7 +485,9 @@ export function ProjectBudget({ projectId, refreshKey, onChanged }: { projectId:
                     <td className="px-3 py-2 text-xs">
                       <div>{sourceText(r)}</div>
                       {r.source === 'labor' && <div className="text-muted-foreground">{BUDGET_T.laborHint}</div>}
-                      {r.entries.length > 0 && <div className="text-muted-foreground">{BUDGET_T.entries(r.entries.length)}</div>}
+                      {r.entries.length > 0 && (
+                        <div className="text-muted-foreground">{BUDGET_T.entries(r.entries.length)}</div>
+                      )}
                     </td>
                     <td className="px-3 py-2 text-xs">
                       {r.start_date || r.end_date ? (
@@ -414,9 +504,21 @@ export function ProjectBudget({ projectId, refreshKey, onChanged }: { projectId:
                       {r.responsible && <div className="text-muted-foreground">{r.responsible}</div>}
                     </td>
                     <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums">{money(r.planned_amount)}</td>
-                    <td className={`whitespace-nowrap px-3 py-2 text-right tabular-nums ${r.over ? 'font-semibold text-destructive' : ''}`}>{money(r.actual)}</td>
-                    <td className={`whitespace-nowrap px-3 py-2 text-right tabular-nums ${r.remaining < 0 ? 'text-destructive' : ''}`}>{money(r.remaining)}</td>
-                    <td className={`whitespace-nowrap px-3 py-2 text-right tabular-nums ${r.forecast > r.planned_amount + 0.004 ? 'text-destructive' : 'text-muted-foreground'}`}>{money(r.forecast)}</td>
+                    <td
+                      className={`whitespace-nowrap px-3 py-2 text-right tabular-nums ${r.over ? 'font-semibold text-destructive' : ''}`}
+                    >
+                      {money(r.actual)}
+                    </td>
+                    <td
+                      className={`whitespace-nowrap px-3 py-2 text-right tabular-nums ${r.remaining < 0 ? 'text-destructive' : ''}`}
+                    >
+                      {money(r.remaining)}
+                    </td>
+                    <td
+                      className={`whitespace-nowrap px-3 py-2 text-right tabular-nums ${r.forecast > r.planned_amount + 0.004 ? 'text-destructive' : 'text-muted-foreground'}`}
+                    >
+                      {money(r.forecast)}
+                    </td>
                     <td className="px-3 py-2">
                       <Bar pct={r.pct} over={r.over} />
                     </td>
@@ -458,14 +560,19 @@ export function ProjectBudget({ projectId, refreshKey, onChanged }: { projectId:
                         disabled={busy}
                         onClick={() => {
                           if (!window.confirm(BUDGET_T.deleteConfirm)) return
-                          run(() => api(`/api/projects/${projectId}/budget/${r.id}`, { method: 'DELETE' }), BUDGET_T.deleted)
+                          run(
+                            () => api(`/api/projects/${projectId}/budget/${r.id}`, { method: 'DELETE' }),
+                            BUDGET_T.deleted,
+                          )
                         }}
                       >
                         <Trash2 className="h-4 w-4" />
                       </Button>
                     </td>
                   </tr>
-                  {open.has(r.id) && <EntryRows entries={r.entries} lines={assignable} current={r.id} onAssign={assign} />}
+                  {open.has(r.id) && (
+                    <EntryRows entries={r.entries} lines={assignable} current={r.id} onAssign={assign} />
+                  )}
                 </Fragment>
               ))}
               {un.total !== 0 && (
@@ -473,8 +580,17 @@ export function ProjectBudget({ projectId, refreshKey, onChanged }: { projectId:
                   <tr className="border-t bg-amber-500/5 align-top">
                     <td className="px-3 py-2">
                       <div className="flex items-start gap-1">
-                        <button type="button" className="mt-0.5 text-muted-foreground" onClick={() => toggle('__un')} aria-label={BUDGET_T.entries(un.entries.length)}>
-                          {open.has('__un') ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
+                        <button
+                          type="button"
+                          className="mt-0.5 text-muted-foreground"
+                          onClick={() => toggle('__un')}
+                          aria-label={BUDGET_T.entries(un.entries.length)}
+                        >
+                          {open.has('__un') ? (
+                            <ChevronDown className="h-4 w-4" />
+                          ) : (
+                            <ChevronRight className="h-4 w-4" />
+                          )}
                         </button>
                         <div>
                           <div className="font-medium text-amber-700 dark:text-amber-400">{BUDGET_T.unassigned}</div>
@@ -490,10 +606,14 @@ export function ProjectBudget({ projectId, refreshKey, onChanged }: { projectId:
                     <td className="px-3 py-2 text-right tabular-nums">—</td>
                     <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums">{money(un.total)}</td>
                     <td />
-                    <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums text-muted-foreground">{money(un.total)}</td>
+                    <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums text-muted-foreground">
+                      {money(un.total)}
+                    </td>
                     <td colSpan={2} />
                   </tr>
-                  {open.has('__un') && <EntryRows entries={un.entries} lines={assignable} current={null} onAssign={assign} />}
+                  {open.has('__un') && (
+                    <EntryRows entries={un.entries} lines={assignable} current={null} onAssign={assign} />
+                  )}
                 </>
               )}
               <tr className="border-t bg-muted/30 font-semibold">
@@ -501,11 +621,26 @@ export function ProjectBudget({ projectId, refreshKey, onChanged }: { projectId:
                   {BUDGET_T.total}
                 </td>
                 <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums">{money(plannedCost)}</td>
-                <td className={`whitespace-nowrap px-3 py-2 text-right tabular-nums ${actualCost > plannedCost && plannedCost > 0 ? 'text-destructive' : ''}`}>{money(actualCost)}</td>
-                <td className={`whitespace-nowrap px-3 py-2 text-right tabular-nums ${plannedCost - actualCost < 0 ? 'text-destructive' : ''}`}>{money(plannedCost - actualCost)}</td>
-                <td className={`whitespace-nowrap px-3 py-2 text-right tabular-nums ${(data.forecastCost ?? 0) > plannedCost + 0.004 ? 'text-destructive' : ''}`}>{money(data.forecastCost ?? actualCost)}</td>
+                <td
+                  className={`whitespace-nowrap px-3 py-2 text-right tabular-nums ${actualCost > plannedCost && plannedCost > 0 ? 'text-destructive' : ''}`}
+                >
+                  {money(actualCost)}
+                </td>
+                <td
+                  className={`whitespace-nowrap px-3 py-2 text-right tabular-nums ${plannedCost - actualCost < 0 ? 'text-destructive' : ''}`}
+                >
+                  {money(plannedCost - actualCost)}
+                </td>
+                <td
+                  className={`whitespace-nowrap px-3 py-2 text-right tabular-nums ${(data.forecastCost ?? 0) > plannedCost + 0.004 ? 'text-destructive' : ''}`}
+                >
+                  {money(data.forecastCost ?? actualCost)}
+                </td>
                 <td className="px-3 py-2">
-                  <Bar pct={plannedCost > 0 ? Math.round((actualCost / plannedCost) * 1000) / 10 : null} over={actualCost > plannedCost && plannedCost > 0} />
+                  <Bar
+                    pct={plannedCost > 0 ? Math.round((actualCost / plannedCost) * 1000) / 10 : null}
+                    over={actualCost > plannedCost && plannedCost > 0}
+                  />
                 </td>
                 <td />
               </tr>
@@ -527,11 +662,21 @@ export function ProjectBudget({ projectId, refreshKey, onChanged }: { projectId:
             <div className="grid gap-3">
               <div className="grid gap-1">
                 <Label>{BUDGET_T.fName}</Label>
-                <Input value={form.v.name} placeholder={BUDGET_T.fNamePh} onChange={set('name')} />
+                <Input
+                  aria-label={BUDGET_T.fName}
+                  value={form.v.name}
+                  placeholder={BUDGET_T.fNamePh}
+                  onChange={set('name')}
+                />
               </div>
               <div className="grid gap-1">
                 <Label>{BUDGET_T.fSource}</Label>
-                <select className="h-9 w-full rounded-md border bg-background px-2 text-sm" value={form.v.source} onChange={set('source')}>
+                <select
+                  aria-label={BUDGET_T.fSource}
+                  className="h-9 w-full rounded-md border bg-background px-2 text-sm"
+                  value={form.v.source}
+                  onChange={set('source')}
+                >
                   {BUDGET_SOURCES.map(s => (
                     <option key={s} value={s}>
                       {BUDGET_T.sources[s]}
@@ -543,7 +688,11 @@ export function ProjectBudget({ projectId, refreshKey, onChanged }: { projectId:
                 <div className="grid gap-1">
                   <Label>{BUDGET_T.fCategory}</Label>
                   {categories.length ? (
-                    <select className="h-9 w-full rounded-md border bg-background px-2 text-sm" value={form.v.category_id} onChange={set('category_id')}>
+                    <select
+                      className="h-9 w-full rounded-md border bg-background px-2 text-sm"
+                      value={form.v.category_id}
+                      onChange={set('category_id')}
+                    >
                       <option value="">{BUDGET_T.pickCategory}</option>
                       {categories
                         .filter(c => !c.archived || c.id === form.v.category_id)
@@ -562,7 +711,11 @@ export function ProjectBudget({ projectId, refreshKey, onChanged }: { projectId:
                 <div className="grid gap-1">
                   <Label>{BUDGET_T.fScope}</Label>
                   {scopes.length ? (
-                    <select className="h-9 w-full rounded-md border bg-background px-2 text-sm" value={form.v.scope_id} onChange={set('scope_id')}>
+                    <select
+                      className="h-9 w-full rounded-md border bg-background px-2 text-sm"
+                      value={form.v.scope_id}
+                      onChange={set('scope_id')}
+                    >
                       <option value="">{BUDGET_T.pickScope}</option>
                       {scopes
                         .filter(s => !s.archived || s.id === form.v.scope_id)
@@ -580,23 +733,38 @@ export function ProjectBudget({ projectId, refreshKey, onChanged }: { projectId:
               <div className="grid grid-cols-2 gap-3">
                 <div className="grid gap-1">
                   <Label>{BUDGET_T.fPlanned}</Label>
-                  <Input inputMode="decimal" value={form.v.planned_amount} onChange={set('planned_amount')} />
+                  <Input
+                    aria-label={BUDGET_T.fPlanned}
+                    inputMode="decimal"
+                    value={form.v.planned_amount}
+                    onChange={set('planned_amount')}
+                  />
                 </div>
                 {form.v.source === 'manual' && (
                   <div className="grid gap-1">
                     <Label>{BUDGET_T.fActualManual}</Label>
-                    <Input inputMode="decimal" value={form.v.actual_manual} onChange={set('actual_manual')} />
+                    <Input
+                      aria-label={BUDGET_T.fActualManual}
+                      inputMode="decimal"
+                      value={form.v.actual_manual}
+                      onChange={set('actual_manual')}
+                    />
                   </div>
                 )}
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div className="grid gap-1">
                   <Label>{BUDGET_T.fQuantity}</Label>
-                  <Input inputMode="decimal" value={form.v.quantity} onChange={set('quantity')} />
+                  <Input
+                    aria-label={BUDGET_T.fQuantity}
+                    inputMode="decimal"
+                    value={form.v.quantity}
+                    onChange={set('quantity')}
+                  />
                 </div>
                 <div className="grid gap-1">
                   <Label>{BUDGET_T.fUnit}</Label>
-                  <Input value={form.v.unit} onChange={set('unit')} />
+                  <Input aria-label={BUDGET_T.fUnit} value={form.v.unit} onChange={set('unit')} />
                 </div>
               </div>
               {data.hasSchedule !== false && (
@@ -604,28 +772,48 @@ export function ProjectBudget({ projectId, refreshKey, onChanged }: { projectId:
                   <div className="grid grid-cols-2 gap-3">
                     <div className="grid gap-1">
                       <Label>{BUDGET_T.fStart}</Label>
-                      <Input type="date" value={form.v.start_date} onChange={set('start_date')} />
+                      <Input
+                        aria-label={BUDGET_T.fStart}
+                        type="date"
+                        value={form.v.start_date}
+                        onChange={set('start_date')}
+                      />
                     </div>
                     <div className="grid gap-1">
                       <Label>{BUDGET_T.fEnd}</Label>
-                      <Input type="date" value={form.v.end_date} onChange={set('end_date')} />
+                      <Input
+                        aria-label={BUDGET_T.fEnd}
+                        type="date"
+                        value={form.v.end_date}
+                        onChange={set('end_date')}
+                      />
                     </div>
                   </div>
                   <div className="grid grid-cols-2 gap-3">
                     <div className="grid gap-1">
                       <Label>{BUDGET_T.fProgress}</Label>
-                      <Input inputMode="decimal" placeholder="0–100" value={form.v.progress_pct} onChange={set('progress_pct')} />
+                      <Input
+                        aria-label={BUDGET_T.fProgress}
+                        inputMode="decimal"
+                        placeholder="0–100"
+                        value={form.v.progress_pct}
+                        onChange={set('progress_pct')}
+                      />
                     </div>
                     <div className="grid gap-1">
                       <Label>{BUDGET_T.fResponsible}</Label>
-                      <Input value={form.v.responsible} onChange={set('responsible')} />
+                      <Input
+                        aria-label={BUDGET_T.fResponsible}
+                        value={form.v.responsible}
+                        onChange={set('responsible')}
+                      />
                     </div>
                   </div>
                 </>
               )}
               <div className="grid gap-1">
                 <Label>{BUDGET_T.fNotes}</Label>
-                <Input value={form.v.notes} onChange={set('notes')} />
+                <Input aria-label={BUDGET_T.fNotes} value={form.v.notes} onChange={set('notes')} />
               </div>
             </div>
           )}
@@ -654,7 +842,12 @@ export function ProjectBudget({ projectId, refreshKey, onChanged }: { projectId:
                 {(data.copySources ?? []).map(o => (
                   <li key={o.id}>
                     <label className="flex cursor-pointer items-center gap-3 px-3 py-2 hover:bg-muted/40">
-                      <input type="radio" name="budget-copy" checked={copy.source === o.id} onChange={() => setCopy(c => ({ ...c, source: o.id }))} />
+                      <input
+                        type="radio"
+                        name="budget-copy"
+                        checked={copy.source === o.id}
+                        onChange={() => setCopy(c => ({ ...c, source: o.id }))}
+                      />
                       <span className="min-w-0 flex-1">
                         <span className="font-medium">{o.name}</span>
                         <span className="block text-xs text-muted-foreground">{BUDGET_T.linesShort(o.lines)}</span>
@@ -667,20 +860,34 @@ export function ProjectBudget({ projectId, refreshKey, onChanged }: { projectId:
               <div className="grid grid-cols-2 gap-3">
                 <div className="grid gap-1">
                   <Label>{BUDGET_T.copyScale}</Label>
-                  <Input inputMode="decimal" value={copy.scale} onChange={e => setCopy(c => ({ ...c, scale: e.target.value }))} />
+                  <Input
+                    aria-label={BUDGET_T.copyScale}
+                    inputMode="decimal"
+                    value={copy.scale}
+                    onChange={e => setCopy(c => ({ ...c, scale: e.target.value }))}
+                  />
                   <p className="text-xs text-muted-foreground">{BUDGET_T.copyScaleHint}</p>
                 </div>
                 {data.hasSchedule !== false && (
                   <div className="grid gap-1">
                     <Label>{BUDGET_T.copyStart}</Label>
-                    <Input type="date" value={copy.start} onChange={e => setCopy(c => ({ ...c, start: e.target.value }))} />
+                    <Input
+                      aria-label={BUDGET_T.copyStart}
+                      type="date"
+                      value={copy.start}
+                      onChange={e => setCopy(c => ({ ...c, start: e.target.value }))}
+                    />
                     <p className="text-xs text-muted-foreground">{BUDGET_T.copyStartHint}</p>
                   </div>
                 )}
               </div>
               {rows.length > 0 && (
                 <label className="flex items-center gap-2 text-sm">
-                  <Checkbox checked={copy.replace} onCheckedChange={v => setCopy(c => ({ ...c, replace: v === true }))} /> {BUDGET_T.copyReplace}
+                  <Checkbox
+                    checked={copy.replace}
+                    onCheckedChange={v => setCopy(c => ({ ...c, replace: v === true }))}
+                  />{' '}
+                  {BUDGET_T.copyReplace}
                 </label>
               )}
             </>
@@ -696,7 +903,12 @@ export function ProjectBudget({ projectId, refreshKey, onChanged }: { projectId:
                 const ok = await run(async () => {
                   const r = await api<{ added: number }>(`/api/projects/${projectId}/budget/copy`, {
                     method: 'POST',
-                    body: JSON.stringify({ source_project_id: copy.source, scale_pct: copy.scale, start_date: copy.start || null, replace: rows.length > 0 && copy.replace }),
+                    body: JSON.stringify({
+                      source_project_id: copy.source,
+                      scale_pct: copy.scale,
+                      start_date: copy.start || null,
+                      replace: rows.length > 0 && copy.replace,
+                    }),
                   })
                   added = r.added
                 }, '')
@@ -725,7 +937,12 @@ export function ProjectBudget({ projectId, refreshKey, onChanged }: { projectId:
               {(data.offers ?? []).map(o => (
                 <li key={o.id}>
                   <label className="flex cursor-pointer items-center gap-3 px-3 py-2 hover:bg-muted/40">
-                    <input type="radio" name="budget-offer" checked={offerId === o.id} onChange={() => setOfferId(o.id)} />
+                    <input
+                      type="radio"
+                      name="budget-offer"
+                      checked={offerId === o.id}
+                      onChange={() => setOfferId(o.id)}
+                    />
                     <span className="min-w-0 flex-1">
                       <span className="font-medium">{o.number}</span>
                       {o.title && <span className="ml-1">{o.title}</span>}
@@ -733,7 +950,9 @@ export function ProjectBudget({ projectId, refreshKey, onChanged }: { projectId:
                         {[o.buyer_name, o.linked ? BUDGET_T.offerLinked : null].filter(Boolean).join(' · ')}
                       </span>
                     </span>
-                    <span className="whitespace-nowrap tabular-nums">{money(o.net_total, o.currency ?? undefined)}</span>
+                    <span className="whitespace-nowrap tabular-nums">
+                      {money(o.net_total, o.currency ?? undefined)}
+                    </span>
                   </label>
                 </li>
               ))}
@@ -779,9 +998,16 @@ function Bar({ pct, over }: { pct: number | null; over: boolean }) {
   return (
     <div className="flex items-center gap-2">
       <div className="h-2 flex-1 overflow-hidden rounded-full bg-muted">
-        <div className={`h-full ${over ? 'bg-destructive' : pct >= 90 ? 'bg-amber-500' : 'bg-emerald-500'}`} style={{ width: `${Math.min(100, Math.max(0, pct))}%` }} />
+        <div
+          className={`h-full ${over ? 'bg-destructive' : pct >= 90 ? 'bg-amber-500' : 'bg-emerald-500'}`}
+          style={{ width: `${Math.min(100, Math.max(0, pct))}%` }}
+        />
       </div>
-      <span className={`w-12 text-right text-xs tabular-nums ${over ? 'font-medium text-destructive' : 'text-muted-foreground'}`}>{pct}%</span>
+      <span
+        className={`w-12 text-right text-xs tabular-nums ${over ? 'font-medium text-destructive' : 'text-muted-foreground'}`}
+      >
+        {pct}%
+      </span>
     </div>
   )
 }

@@ -1,5 +1,6 @@
 import type { ParsedTx } from './parse'
 import { pageToLines, type PdfItem } from '@/lib/pdf/text'
+import { round2 } from '@/lib/utils'
 
 /**
  * „Historia rachunku” / „Zestawienie operacji” z PKO BP (iPKO) w PDF — odczyt bez AI, z warstwy tekstowej.
@@ -19,11 +20,14 @@ export interface HistoryResult {
 const DATE = /^\d{4}-\d{2}-\d{2}$/
 const MONEY = /^[+-]?\d[\d\s ]*,\d{2}$/
 const money = (s: string) => Number(s.replace(/[\s +]/g, '').replace(',', '.'))
-const round2 = (n: number) => Math.round(n * 100) / 100
 
 export function isPkoHistory(pages: PdfItem[][]): boolean {
   const first = (pages[0] ?? []).map(i => i.s).join(' ')
-  return /HISTORIA RACHUNKU/i.test(first) && /numer rachunku/i.test(first) && pages.some(p => p.some(i => i.s === 'Kwota w PLN' || /^Kwota w [A-Z]{3}$/.test(i.s)))
+  return (
+    /HISTORIA RACHUNKU/i.test(first) &&
+    /numer rachunku/i.test(first) &&
+    pages.some(p => p.some(i => i.s === 'Kwota w PLN' || /^Kwota w [A-Z]{3}$/.test(i.s)))
+  )
 }
 
 interface RawTx {
@@ -93,7 +97,9 @@ export function toParsedTx(r: RawTx): ParsedTx {
     const txt = [get('dodatkowy opis'), tytul].filter(Boolean).join(' ')
     title = `/VAT/${v}/IDC/${get('identyfikator odbiorcy') ?? ''}/INV/${get('numer faktury vat lub okres płatności zbiorczej') ?? ''}${txt ? `/TXT/${txt}` : ''}`
   } else if (get('symbol formularza')) {
-    title = [get('symbol formularza'), get('okres płatności'), get('nazwa i nr identyfikatora'), tytul].filter(Boolean).join(' ')
+    title = [get('symbol formularza'), get('okres płatności'), get('nazwa i nr identyfikatora'), tytul]
+      .filter(Boolean)
+      .join(' ')
   } else if (card) {
     title = `${type}${name ? ` ${name}` : ''}`
   } else if (tytul && /\p{L}/u.test(tytul)) {
@@ -145,7 +151,9 @@ export function parsePkoHistory(pages: PdfItem[][]): HistoryResult {
     const opDates = body.filter(i => i.x < typeHdr.x - 40 && i.x < 100 && DATE.test(i.s))
     // Blokady kartowe („W rozliczeniu”) mają tylko datę w drugiej kolumnie — to też początek wiersza,
     // inaczej ich opis doklejał się do poprzedniej operacji
-    const holds = body.filter(i => i.x >= 100 && i.x < typeHdr.x - 5 && DATE.test(i.s) && !opDates.some(o => sameRow(o.y, i.y)))
+    const holds = body.filter(
+      i => i.x >= 100 && i.x < typeHdr.x - 5 && DATE.test(i.s) && !opDates.some(o => sameRow(o.y, i.y)),
+    )
     const starts = [...opDates, ...holds].map(i => i.y).sort((a, b) => b - a)
     // Każdy element należy do operacji, której wiersz startowy jest najbliżej nad nim (albo do operacji z poprzedniej strony)
     const pageTx: RawTx[] = starts.map(y => {
@@ -154,7 +162,10 @@ export function parsePkoHistory(pages: PdfItem[][]): HistoryResult {
       const nums = row.filter(i => i.x > descHdr.x + 60 && MONEY.test(i.s)).sort((a, b) => a.x - b.x)
       return {
         // Data waluty (druga kolumna) — tę datę ma oficjalny wyciąg i MT940 z PKO; data operacji bywa późniejsza (karty)
-        date: (row.find(i => i.x >= 100 && i.x < typeHdr.x - 5 && DATE.test(i.s)) ?? row.find(i => i.x < 100 && DATE.test(i.s))!).s,
+        date: (
+          row.find(i => i.x >= 100 && i.x < typeHdr.x - 5 && DATE.test(i.s)) ??
+          row.find(i => i.x < 100 && DATE.test(i.s))!
+        ).s,
         amount: nums[0] ? money(nums[0].s) : NaN,
         currency,
         type: [],
@@ -192,7 +203,9 @@ export function parsePkoHistory(pages: PdfItem[][]): HistoryResult {
   const sumLine = (label: RegExp) => {
     const i = firstLines.findIndex(l => label.test(l))
     const nums = (firstLines[i + 1] ?? '').split(/\s{2,}/).filter(s => MONEY.test(s) || /^\d+$/.test(s))
-    return i >= 0 && nums.length >= 2 ? { count: Number(nums[nums.length - 2]), sum: money(nums[nums.length - 1]) } : null
+    return i >= 0 && nums.length >= 2
+      ? { count: Number(nums[nums.length - 2]), sum: money(nums[nums.length - 1]) }
+      : null
   }
   const credits = sumLine(/Liczba uzna/)
   const debits = sumLine(/Liczba obci/)
@@ -205,13 +218,16 @@ export function parsePkoHistory(pages: PdfItem[][]): HistoryResult {
   const holdSum = (l: RawTx[]) => round2(l.reduce((s, h) => s + (Number.isFinite(h.amount) ? h.amount : 0), 0))
   if (holds.length) {
     warnings.push(
-      `${holds.length} ${holds.length === 1 ? 'blokada kartowa' : holds.length < 5 ? 'blokady kartowe' : 'blokad kartowych'} „W rozliczeniu” (razem ${holdSum(holds).toFixed(2).replace('.', ',')} zł) nie ${holds.length === 1 ? 'jest zapisywana' : 'są zapisywane'} — bank jeszcze ich nie zaksięgował. Pojawią się jako zwykłe operacje w kolejnej historii rachunku lub wyciągu.`,
+      `${holds.length} ${holds.length === 1 ? 'blokada kartowa' : holds.length < 5 ? 'blokady kartowe' : 'blokad kartowych'} „W rozliczeniu” (razem ${holdSum(holds).toFixed(2).replace('.', ',')} грн) nie ${holds.length === 1 ? 'jest zapisywana' : 'są zapisywane'} — bank jeszcze ich nie zaksięgował. Pojawią się jako zwykłe operacje w kolejnej historii rachunku lub wyciągu.`,
     )
   }
   const fullIn = [...inc.map(t => t.amount), ...holdIn.map(h => h.amount)]
   const fullOut = [...out.map(t => t.amount), ...holdOut.map(h => h.amount)]
   const total = (l: number[]) => round2(l.reduce((s, a) => s + a, 0))
-  if ((credits && (credits.count !== fullIn.length || Math.abs(credits.sum - total(fullIn)) > 0.01)) || (debits && (debits.count !== fullOut.length || Math.abs(debits.sum - total(fullOut)) > 0.01))) {
+  if (
+    (credits && (credits.count !== fullIn.length || Math.abs(credits.sum - total(fullIn)) > 0.01)) ||
+    (debits && (debits.count !== fullOut.length || Math.abs(debits.sum - total(fullOut)) > 0.01))
+  ) {
     warnings.push(
       `Odczytane operacje nie zgadzają się z podsumowaniem banku (uznania ${fullIn.length}/${credits?.count ?? '?'}, obciążenia ${fullOut.length}/${debits?.count ?? '?'}). Sprawdź podgląd.`,
     )

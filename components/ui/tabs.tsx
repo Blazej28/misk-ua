@@ -50,10 +50,7 @@ function Tabs({
   )
 }
 
-function TabsList({
-  className,
-  ...props
-}: React.ComponentProps<typeof TabsPrimitive.List>) {
+function TabsList({ className, ...props }: React.ComponentProps<typeof TabsPrimitive.List>) {
   return (
     <TabsPrimitive.List
       data-slot="tabs-list"
@@ -66,12 +63,45 @@ function TabsList({
   )
 }
 
-function TabsTrigger({
-  className,
-  ...props
-}: React.ComponentProps<typeof TabsPrimitive.Trigger>) {
+/**
+ * Radix ustawia aria-controls na panel zakładki także wtedy, gdy strona używa zakładek tylko jako przełącznika
+ * i panelu (TabsContent) nie ma w DOM – czytnik ekranu dostaje odnośnik donikąd (axe aria-valid-attr-value).
+ * Aktywna zakładka bez panelu traci aria-controls; gdy panel się pojawi, atrybut wraca.
+ */
+function useValidAriaControls(ref: React.RefObject<HTMLButtonElement | null>) {
+  React.useEffect(() => {
+    const el = ref.current
+    if (!el) return
+    let controls = el.getAttribute('aria-controls')
+    const check = () => {
+      const current = el.getAttribute('aria-controls')
+      if (current) controls = current
+      if (!controls) return
+      const exists = !!document.getElementById(controls)
+      if (!exists && current) el.removeAttribute('aria-controls')
+      else if (exists && !current) el.setAttribute('aria-controls', controls)
+    }
+    check()
+    const mo = new MutationObserver(check)
+    mo.observe(el, { attributes: true, attributeFilter: ['data-state', 'aria-controls'] })
+    return () => mo.disconnect()
+  }, [ref])
+}
+
+function TabsTrigger({ className, ref, ...props }: React.ComponentProps<typeof TabsPrimitive.Trigger>) {
+  const own = React.useRef<HTMLButtonElement | null>(null)
+  useValidAriaControls(own)
+  const setRef = React.useCallback(
+    (node: HTMLButtonElement | null) => {
+      own.current = node
+      if (typeof ref === 'function') ref(node)
+      else if (ref) (ref as React.RefObject<HTMLButtonElement | null>).current = node
+    },
+    [ref],
+  )
   return (
     <TabsPrimitive.Trigger
+      ref={setRef}
       data-track-label={nodeText(props.children).replace(/\s+/g, ' ').trim().slice(0, 80) || undefined}
       data-slot="tabs-trigger"
       className={cn(
@@ -83,17 +113,8 @@ function TabsTrigger({
   )
 }
 
-function TabsContent({
-  className,
-  ...props
-}: React.ComponentProps<typeof TabsPrimitive.Content>) {
-  return (
-    <TabsPrimitive.Content
-      data-slot="tabs-content"
-      className={cn('flex-1 outline-none', className)}
-      {...props}
-    />
-  )
+function TabsContent({ className, ...props }: React.ComponentProps<typeof TabsPrimitive.Content>) {
+  return <TabsPrimitive.Content data-slot="tabs-content" className={cn('flex-1 outline-none', className)} {...props} />
 }
 
 export { Tabs, TabsList, TabsTrigger, TabsContent }

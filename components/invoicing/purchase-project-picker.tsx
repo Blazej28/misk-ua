@@ -2,11 +2,13 @@
 
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
-import { FolderKanban } from 'lucide-react'
+import { FolderKanban, Split } from 'lucide-react'
 import { toast } from 'sonner'
 import { api } from './api'
 import { ProjectSelect, type ProjectChoice } from './project-select'
 import type { CategoryRow } from './category-ui'
+import { Button } from '@/components/ui/button'
+import { InvoiceSplitDialog } from '@/components/it-projects/invoice-split-dialog'
 import { InvoiceLinesSplit } from '@/components/ksef/invoice-lines-split'
 
 /** Zapisuje projekt faktury zakupowej (null = koszt ogólny). */
@@ -31,6 +33,7 @@ export function PurchaseProjectPicker({
   split = false,
   onSplitChange,
   onProjectChange,
+  onServiceSplit,
 }: {
   invoiceId: string
   companyId: string
@@ -40,12 +43,15 @@ export function PurchaseProjectPicker({
   onSplitChange?: (split: boolean) => void
   /** Po zapisie projektu (np. odświeżenie stanu „do opisu”) */
   onProjectChange?: (projectId: string | null) => void
+  /** Po „Rozbij według kosztów usług” (projekty informatyczne): odświeżenie faktury; brak = bez przycisku */
+  onServiceSplit?: () => void
 }) {
   const [projects, setProjects] = useState<ProjectChoice[]>([])
   const [categories, setCategories] = useState<CategoryRow[]>([])
   const [scopes, setScopes] = useState<CategoryRow[]>([])
   const [value, setValue] = useState<string | null>(initial)
   const [busy, setBusy] = useState(false)
+  const [splitOpen, setSplitOpen] = useState(false)
 
   useEffect(() => {
     if (!split) return
@@ -119,41 +125,59 @@ export function PurchaseProjectPicker({
 
   return (
     <div className="space-y-2 rounded-lg border p-3 print:hidden">
-    <div className="flex flex-wrap items-center gap-3">
-      <span className="flex items-center gap-2 text-sm font-medium">
-        <FolderKanban className="h-4 w-4 text-muted-foreground" /> Projekt
-      </span>
-      <div className="w-full sm:w-[20rem]">
-        <ProjectSelect
-          projects={projects}
-          value={value}
-          onChange={change}
-          onCreate={create}
-          emptyLabel="Koszt ogólny (bez projektu)"
-          disabled={busy}
-          split={split}
-          onSplit={onSplitChange ? splitNow : undefined}
-        />
+      <div className="flex flex-wrap items-center gap-3">
+        <span className="flex items-center gap-2 text-sm font-medium">
+          <FolderKanban className="h-4 w-4 text-muted-foreground" /> Projekt
+        </span>
+        <div className="w-full sm:w-[20rem]">
+          <ProjectSelect
+            projects={projects}
+            value={value}
+            onChange={change}
+            onCreate={create}
+            emptyLabel="Koszt ogólny (bez projektu)"
+            disabled={busy}
+            split={split}
+            onSplit={onSplitChange ? splitNow : undefined}
+          />
+        </div>
+        {value && !split && (
+          <Link href={`/invoices/projects/${value}`} className="text-xs text-primary hover:underline">
+            Otwórz projekt
+          </Link>
+        )}
+        {value && !split && projects.some(p => p.parent_id === value) && (
+          <Link href={`/invoices/projects/${value}#miejsca`} className="text-xs text-primary hover:underline">
+            Rozdziel na miejsca w projekcie
+          </Link>
+        )}
+        {onServiceSplit && projects.some(p => p.kind === 'it') && (
+          <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => setSplitOpen(true)}>
+            <Split className="mr-1 h-4 w-4" /> Rozbij według kosztów usług
+          </Button>
+        )}
       </div>
-      {value && !split && (
-        <Link href={`/invoices/projects/${value}`} className="text-xs text-primary hover:underline">
-          Otwórz projekt
-        </Link>
+      {splitOpen && onServiceSplit && (
+        <InvoiceSplitDialog
+          companyId={companyId}
+          invoiceId={invoiceId}
+          onClose={() => setSplitOpen(false)}
+          onSaved={onServiceSplit}
+        />
       )}
-    </div>
-    {split && (
-      <InvoiceLinesSplit
-        invoiceId={invoiceId}
-        categories={categories}
-        scopes={scopes}
-        projects={projects}
-        onCreateProject={async name => {
-          const p = await createCompanyProject(companyId, name)
-          setProjects(prev => [p, ...prev])
-          return p
-        }}
-      />
-    )}
+      {split && (
+        <InvoiceLinesSplit
+          invoiceId={invoiceId}
+          categories={categories}
+          scopes={scopes}
+          projects={projects}
+          onCreateProject={async name => {
+            const p = await createCompanyProject(companyId, name)
+            setProjects(prev => [p, ...prev])
+            return p
+          }}
+        />
+      )}
     </div>
   )
 }

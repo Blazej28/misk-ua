@@ -1,10 +1,16 @@
+import { insertDocuments } from '@/lib/documents/store'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { putPrivateFile } from '@/lib/storage/private-blob'
 import { summarizeSpreadsheet } from '@/lib/documents/spreadsheet-summary'
-import { fileSha256, findSameFile, plDateTime, setFileSha256 } from '@/lib/documents/file-hash'
+import { deleteBlobQuietly, fileSha256, findSameFile, plDateTime } from '@/lib/documents/file-hash'
+import { todayInCountry } from '@/lib/today'
 
 export const AI_SUMMARY_PREFIX = '\n\nOpis AI: '
-export const SPREADSHEET_MIME = ['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'text/csv', 'text/plain']
+export const SPREADSHEET_MIME = [
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  'text/csv',
+  'text/plain',
+]
 
 /**
  * Plik bez odczytu AI (Excel, Word, CSV…) zapisany w „Moich dokumentach” jako dokument „inne”.
@@ -23,7 +29,11 @@ export async function saveOtherFile(o: {
   const sha = fileSha256(o.bytes)
   const same = await findSameFile(o.companyId, sha)
   if (same) {
-    return { line: `♻️ ${o.fileName}: цей файл вже є в «Мої документи» (додано ${plDateTime(same.created_at)}) – вдруге я його не зберегла.`, documentId: same.id, duplicate: true }
+    return {
+      line: `♻️ ${o.fileName}: цей файл вже є в «Мої документи» (додано ${plDateTime(same.created_at)}) – вдруге я його не зберегла.`,
+      documentId: same.id,
+      duplicate: true,
+    }
   }
   const safe =
     o.fileName
@@ -40,31 +50,45 @@ export async function saveOtherFile(o: {
   const path = `documents/${o.companyId}/${now.getFullYear()}/${String(now.getMonth() + 1).padStart(2, '0')}/${o.source}-${Date.now()}-${safe}`
   try {
     const blob = await putPrivateFile(path, Buffer.from(o.bytes), o.contentType)
-    const { data, error } = await createServiceRoleClient()
-      .from('documents')
-      .insert({
-        company_id: o.companyId,
-        file_name: o.fileName.slice(0, 200),
-        original_file_name: o.fileName.slice(0, 200),
-        document_type: 'other',
-        description: (o.note + (summary ? AI_SUMMARY_PREFIX + summary : '')).slice(0, 5000) || null,
-        file_path: path,
-        file_url: blob.url,
-        mime_type: o.contentType,
-        file_size: o.bytes.length,
-        status: 'received',
-        source: o.source,
-        uploaded_by: o.userId,
-        month: now.toISOString().slice(0, 7),
-        is_test_data: false,
-      })
+    const { data, error } = await insertDocuments(createServiceRoleClient(), {
+      company_id: o.companyId,
+      file_name: o.fileName.slice(0, 200),
+      original_file_name: o.fileName.slice(0, 200),
+      document_type: 'other',
+      description: (o.note + (summary ? AI_SUMMARY_PREFIX + summary : '')).slice(0, 5000) || null,
+      file_path: path,
+      file_url: blob.url,
+      mime_type: o.contentType,
+      file_size: o.bytes.length,
+      status: 'received',
+      source: o.source,
+      uploaded_by: o.userId,
+      month: todayInCountry(now).slice(0, 7),
+      // Odcisk przy wstawieniu: równoczesny dubel (WhatsApp + e-mail) zatrzymuje unikalny indeks
+      file_sha256: sha,
+      is_test_data: false,
+    })
       .select('id')
       .single()
+    if (error?.code === '23505' && /file_sha256/.test(`${error.message} ${error.details ?? ''}`)) {
+      await deleteBlobQuietly(blob.pathname)
+      const twin = await findSameFile(o.companyId, sha)
+      if (twin)
+        return {
+          line: `♻️ ${o.fileName}: цей файл уже є в «Мої документи» (додано ${plDateTime(twin.created_at)}) – не зберігаю його вдруге.`,
+          documentId: twin.id,
+          duplicate: true,
+        }
+    }
     if (error || !data) throw new Error(error?.message ?? 'brak dokumentu')
-    await setFileSha256(String(data.id), sha)
     // Księgowa firmy: powiadomienie o nowym dokumencie (BUG-004)
     const { notifyAccountantsNewDocuments } = await import('@/lib/documents/flow-server')
-    await notifyAccountantsNewDocuments({ companyId: o.companyId, actorId: o.userId, source: o.source, name: o.fileName })
+    await notifyAccountantsNewDocuments({
+      companyId: o.companyId,
+      actorId: o.userId,
+      source: o.source,
+      name: o.fileName,
+    })
     const line = summary
       ? `✅ Додано файл: ${o.fileName}. Опис AI: ${summary}`
       : `✅ Додано файл: ${o.fileName}${SPREADSHEET_MIME.includes(o.contentType) || /excel/.test(o.contentType) ? ' (AI не прочитав таблицю – напр. старий Excel .xls)' : ' (без читання AI)'}.`

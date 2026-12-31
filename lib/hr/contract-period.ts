@@ -1,3 +1,5 @@
+import { APP_TIME_ZONE } from '@/lib/country'
+
 /**
  * Okres umowy osoby z kartoteki: data zawarcia → początek pracy → ważna do.
  * Wspólne dla formularza i API.
@@ -21,7 +23,7 @@ export const plDate = (iso: string) => iso.split('-').reverse().join('.')
 
 /** Dzisiejsza data RRRR-MM-DD w strefie Polski. */
 export function todayWarsaw(now = new Date()): string {
-  return new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Warsaw' }).format(now)
+  return new Intl.DateTimeFormat('sv-SE', { timeZone: APP_TIME_ZONE }).format(now)
 }
 
 export function checkContractPeriod(p: ContractPeriodInput, today = todayWarsaw()): ContractPeriodCheck {

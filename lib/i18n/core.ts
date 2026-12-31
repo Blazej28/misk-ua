@@ -1,5 +1,12 @@
 /**
- * Języki interfejsu MiSKA.
+ * MiSK Україна: do wyboru tylko ukraiński (domyślny), rosyjski i angielski.
+ * Polski i niemiecki są w tej wersji wyłączone (polski zostaje tylko jako język źródłowy napisów).
+ */
+export const ENABLED_UI_LANGUAGES = ['uk', 'ru', 'en'] as const satisfies readonly UiLanguage[]
+
+export const DEFAULT_UI_LANGUAGE = 'uk' satisfies UiLanguage
+/**
+ * Języki interfejsu MiSKa.
  *
  * Program jest pisany po polsku, a tłumaczenie działa na gotowej stronie: każdy napis
  * (tekst, placeholder, podpowiedź) szukamy w słowniku „polski → wybrany język”.
@@ -16,17 +23,10 @@ export const ALL_UI_LANGUAGES = [
 ] as const
 
 export type UiLanguage = (typeof ALL_UI_LANGUAGES)[number]['code']
-export type TargetLanguage = Exclude<UiLanguage, 'pl'>
-
-/**
- * MiSK Україна: do wyboru tylko ukraiński (domyślny), rosyjski i angielski.
- * Polski i niemiecki są w tej wersji wyłączone (polski zostaje tylko jako język źródłowy napisów).
- */
-export const ENABLED_UI_LANGUAGES = ['uk', 'ru', 'en'] as const satisfies readonly UiLanguage[]
-export const DEFAULT_UI_LANGUAGE = 'uk' satisfies UiLanguage
-
-/** Języki pokazywane w przełączniku (kolejność jak w ENABLED_UI_LANGUAGES). */
+/** Języki do wyboru w tej wersji. */
 export const UI_LANGUAGES = ENABLED_UI_LANGUAGES.map(code => ALL_UI_LANGUAGES.find(l => l.code === code)!)
+
+export type TargetLanguage = Exclude<UiLanguage, 'pl'>
 
 export const LANG_COOKIE = 'msk_lang'
 export const LANG_STORAGE = 'msk-lang'
@@ -70,6 +70,29 @@ export function templateKeyOf(core: string): string | null {
   return /\d/.test(core) ? core.replace(NUM_RE, '{n}') : null
 }
 
+/** Napisy sklejone z nazwą („Zwiń: Do zapłaty”): w słowniku jest wzór z {x}, a nazwę tłumaczymy osobno. */
+const NAMED = [
+  'Zwiń: {x}',
+  'Więcej: {x}',
+  'Zmień skrót: {x}',
+  '{x} w moim menu',
+  '{x} w menu firmy',
+  '{x} (szacunek',
+  '{x} (podpowiedź – ołówek albo prawy klik zmienia skrót',
+]
+
+function translateNamed(key: string, dict: Dict): string | null {
+  for (const pattern of NAMED) {
+    const [before, after] = pattern.split('{x}')
+    if (key.length <= before.length + after.length || !key.startsWith(before) || !key.endsWith(after)) continue
+    const tpl = dict[pattern]
+    const name = key.slice(before.length, key.length - after.length)
+    if (!tpl) return null
+    return tpl.replace('{x}', () => translateText(name, dict) ?? name)
+  }
+  return null
+}
+
 /**
  * Tłumaczy napis zachowując znaki dookoła; zwraca null, gdy nie ma tłumaczenia.
  * `onMissing` dostaje klucz, którego brakuje w słowniku (do dociągnięcia z serwera).
@@ -89,8 +112,12 @@ export function translateText(s: string, dict: Dict, onMissing?: (key: string) =
       let i = 0
       tr = tplTr.replace(/\{n\}/g, () => nums[i++] ?? '')
     } else {
-      onMissing?.(tpl ?? key)
-      return null
+      const named = translateNamed(key, dict)
+      if (named === null) {
+        onMissing?.(tpl ?? key)
+        return null
+      }
+      tr = named
     }
   }
   if (!tr || tr === key) return null

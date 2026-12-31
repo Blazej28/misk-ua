@@ -6,7 +6,7 @@
  * 2000–2099 → +20, 2100–2199 → +40, 2200–2299 → +60.
  */
 
-const WEIGHTS = [1, 3, 7, 9, 1, 3, 7, 9, 1, 3]
+import { isValidPesel } from '@/lib/country/pl/identifiers'
 
 /** Data urodzenia (RRRR-MM-DD) zakodowana w PESEL albo null, gdy numer nie ma 11 cyfr lub daty nie ma w kalendarzu. */
 export function birthDateFromPesel(pesel: string | null | undefined): string | null {
@@ -37,10 +37,7 @@ export function birthDateFromPesel(pesel: string | null | undefined): string | n
 
 /** Czy cyfra kontrolna (11. cyfra) się zgadza. */
 export function peselChecksumOk(pesel: string): boolean {
-  if (!/^\d{11}$/.test(pesel)) return false
-  const d = pesel.split('').map(Number)
-  const sum = WEIGHTS.reduce((acc, w, i) => acc + w * d[i], 0)
-  return (10 - (sum % 10)) % 10 === d[10]
+  return /^\d{11}$/.test(pesel) && isValidPesel(pesel)
 }
 
 export type PeselCheck =
@@ -57,8 +54,10 @@ export function checkPesel(raw: string | null | undefined): PeselCheck {
   if (pesel.length < 11) return { status: 'incomplete', message: `PESEL ma 11 cyfr (wpisano ${pesel.length}).` }
   if (pesel.length > 11) return { status: 'invalid', message: 'PESEL ma 11 cyfr.' }
   const birthDate = birthDateFromPesel(pesel)
-  if (!birthDate) return { status: 'invalid', message: 'Błędny PESEL: nie zawiera poprawnej daty urodzenia. Sprawdź numer.' }
-  if (!peselChecksumOk(pesel)) return { status: 'invalid', message: 'Błędny PESEL: nie zgadza się cyfra kontrolna. Sprawdź numer.' }
+  if (!birthDate)
+    return { status: 'invalid', message: 'Błędny PESEL: nie zawiera poprawnej daty urodzenia. Sprawdź numer.' }
+  if (!peselChecksumOk(pesel))
+    return { status: 'invalid', message: 'Błędny PESEL: nie zgadza się cyfra kontrolna. Sprawdź numer.' }
   return { status: 'ok', birthDate }
 }
 

@@ -1,4 +1,4 @@
-import { generateText } from '@/lib/ai/private'
+import { generateTextTracked } from '@/lib/ai/tracked'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import catalogJson from './catalog.json'
 import type { Dict, TargetLanguage } from './core'
@@ -7,6 +7,8 @@ import EN from './dict/en'
 import DE from './dict/de'
 import RU from './dict/ru'
 import UK from './dict/uk'
+import UK_FILE from './static/uk.json'
+import { AI_MODELS } from '@/lib/ai/models'
 
 /**
  * Tłumaczenia napisów spoza ręcznych słowników: tabela ui_translations (wspólna dla
@@ -23,8 +25,8 @@ const CATALOG = new Set(catalog.keys)
 const GROUP_OF = new Map<string, number>()
 catalog.groups.forEach((g, i) => g.keys.forEach(k => GROUP_OF.has(k) || GROUP_OF.set(k, i)))
 
-const STATIC: Record<TargetLanguage, Dict> = { en: EN, de: DE, ru: RU, uk: UK }
-const MODELS = [process.env.I18N_MODEL || 'anthropic/claude-sonnet-5.5', 'anthropic/claude-haiku-5.5']
+const STATIC: Record<TargetLanguage, Dict> = { en: EN, de: DE, ru: RU, uk: { ...(UK_FILE as Dict), ...UK } }
+const MODELS = [process.env.I18N_MODEL || AI_MODELS.smart, AI_MODELS.fast]
 
 /**
  * Tłumaczenie przez SI w czasie działania jest WYŁĄCZONE (20.12.2026: tłumaczenie katalogu przez AI Gateway
@@ -43,7 +45,15 @@ export function inCatalog(text: string): boolean {
 async function ask(prompt: string): Promise<string | null> {
   for (const model of MODELS) {
     try {
-      const res = await generateText({ model, prompt, maxOutputTokens: 16000, abortSignal: AbortSignal.timeout(120_000) })
+      const res = await generateTextTracked(
+        { source: 'i18n_translate' },
+        {
+          model,
+          prompt,
+          maxOutputTokens: 16000,
+          abortSignal: AbortSignal.timeout(120_000),
+        },
+      )
       return res.text
     } catch (e) {
       console.error('[i18n] SI', model, (e as Error).name, (e as Error).message?.slice(0, 200))
@@ -61,7 +71,10 @@ async function translateSingles(lang: TargetLanguage, texts: string[]): Promise<
     // Zła odpowiedź (np. pominięty napis): dzielimy paczkę na pół i próbujemy jeszcze raz
     if (texts.length < 4) return out
     const half = Math.ceil(texts.length / 2)
-    const [x, y] = await Promise.all([translateSingles(lang, texts.slice(0, half)), translateSingles(lang, texts.slice(half))])
+    const [x, y] = await Promise.all([
+      translateSingles(lang, texts.slice(0, half)),
+      translateSingles(lang, texts.slice(half)),
+    ])
     return { ...x, ...y }
   }
   texts.forEach((t, j) => {
@@ -75,11 +88,19 @@ async function translateGroups(lang: TargetLanguage, idx: number[]): Promise<Dic
   if (!idx.length) return out
   const groups = idx.map(i => catalog.groups[i])
   const raw = await ask(groupPrompt(lang, groups))
-  const arr = raw ? parseGroupTranslations(raw, groups.map(g => g.keys.length)) : null
+  const arr = raw
+    ? parseGroupTranslations(
+        raw,
+        groups.map(g => g.keys.length),
+      )
+    : null
   if (!arr) {
     if (idx.length < 2) return out
     const half = Math.ceil(idx.length / 2)
-    const [x, y] = await Promise.all([translateGroups(lang, idx.slice(0, half)), translateGroups(lang, idx.slice(half))])
+    const [x, y] = await Promise.all([
+      translateGroups(lang, idx.slice(0, half)),
+      translateGroups(lang, idx.slice(half)),
+    ])
     return { ...x, ...y }
   }
   groups.forEach((g, j) => arr[j]?.forEach((t, k) => (out[g.keys[k]] = t)))
@@ -90,7 +111,9 @@ async function save(lang: TargetLanguage, dict: Dict) {
   const rows = Object.entries(dict).map(([source, text]) => ({ lang, source, text, origin: 'ai' }))
   if (!rows.length) return
   const supabase = createServiceRoleClient()
-  const { error } = await supabase.from('ui_translations').upsert(rows, { onConflict: 'lang,source', ignoreDuplicates: true })
+  const { error } = await supabase
+    .from('ui_translations')
+    .upsert(rows, { onConflict: 'lang,source', ignoreDuplicates: true })
   if (error) console.error('[i18n] zapis:', error.code)
 }
 
@@ -133,6 +156,8 @@ export async function storedTranslations(lang: TargetLanguage): Promise<Dict> {
 
 /** Pełny słownik języka dla przeglądarki: zapisane tłumaczenia + ręczny słownik (ma pierwszeństwo). */
 export async function fullDictionary(lang: TargetLanguage): Promise<Dict> {
+  // Ukraiński jest w całości w repo (lib/i18n/static/uk.json + lib/i18n/dict/uk.ts), bez tabeli w bazie
+  if (lang === 'uk') return STATIC.uk
   const stored = await storedTranslations(lang)
   const out: Dict = {}
   for (const [k, v] of Object.entries(stored)) if (CATALOG.has(k)) out[k] = v
@@ -152,7 +177,11 @@ export async function translateUi(lang: TargetLanguage, texts: string[]): Promis
   if (!rest.length) return result
 
   const supabase = createServiceRoleClient()
-  const { data, error } = await supabase.from('ui_translations').select('source, text').eq('lang', lang).in('source', rest)
+  const { data, error } = await supabase
+    .from('ui_translations')
+    .select('source, text')
+    .eq('lang', lang)
+    .in('source', rest)
   if (error) {
     console.error('[i18n] odczyt:', error.code)
     return result
@@ -164,7 +193,10 @@ export async function translateUi(lang: TargetLanguage, texts: string[]): Promis
 }
 
 /** Tłumaczy z góry cały katalog (porcjami, do upływu czasu). */
-export async function prefill(lang: TargetLanguage, deadlineMs: number): Promise<{ total: number; before: number; added: number; left: number }> {
+export async function prefill(
+  lang: TargetLanguage,
+  deadlineMs: number,
+): Promise<{ total: number; before: number; added: number; left: number }> {
   const stored = await storedTranslations(lang)
   const stat = STATIC[lang]
   const missing = catalog.keys.filter(k => !(k in stored) && !(k in stat))
@@ -175,5 +207,10 @@ export async function prefill(lang: TargetLanguage, deadlineMs: number): Promise
     const d = await translateMissing(lang, missing.slice(i, i + 1200), 8)
     added += Object.keys(d).length
   }
-  return { total: catalog.keys.length, before: Object.keys(stored).length, added, left: Math.max(0, missing.length - added) }
+  return {
+    total: catalog.keys.length,
+    before: Object.keys(stored).length,
+    added,
+    left: Math.max(0, missing.length - added),
+  }
 }

@@ -1,24 +1,35 @@
 import { describe, expect, it } from 'vitest'
 import { buyerNipFromNote, otherOwnCompanyForDocument } from '@/lib/documents/company-nip-core'
 
+const kupcy = { id: 'f', name: 'KUPCY SP. Z O.O.', nip: '1234563218' }
+const malowanie = { id: 'd', name: 'MALOWANIE WNĘTRZ', nip: '771-260-07-40' }
 const fachowcy = { id: 'f', name: 'FACHOWCY SP. Z O.O.', nip: '6040226558' }
+
 const dopieszczanie = { id: 'd', name: 'DOPIESZCZANIE WNĘTRZ', nip: '771-260-07-40' }
 
 describe('dokument dla innej firmy osoby', () => {
   it('paragon z NIP nabywcy innej firmy osoby → ta firma', () => {
-    const m = otherOwnCompanyForDocument({ buyer: '7712600740', seller: '7822564643' }, fachowcy, [fachowcy, dopieszczanie])
+    const m = otherOwnCompanyForDocument({ buyer: '7712600740', seller: '7822564643' }, fachowcy, [
+      fachowcy,
+      dopieszczanie,
+    ])
     expect(m?.id).toBe('d')
     expect(m?.party).toBe('buyer')
     expect(m?.nip).toBe('7712600740')
   })
   it('NIP aktywnej firmy jest na dokumencie → bez pytania (np. zakup od własnej drugiej firmy)', () => {
-    expect(otherOwnCompanyForDocument({ buyer: '6040226558', seller: '7712600740' }, fachowcy, [fachowcy, dopieszczanie])).toBeNull()
+    expect(
+      otherOwnCompanyForDocument({ buyer: '6040226558', seller: '7712600740' }, fachowcy, [fachowcy, dopieszczanie]),
+    ).toBeNull()
   })
   it('obcy NIP nabywcy → bez propozycji', () => {
     expect(otherOwnCompanyForDocument({ buyer: '1234567890' }, fachowcy, [fachowcy, dopieszczanie])).toBeNull()
   })
   it('faktura sprzedaży innej firmy osoby (sprzedawca) → ta firma', () => {
-    expect(otherOwnCompanyForDocument({ buyer: '1234567890', seller: '7712600740' }, fachowcy, [fachowcy, dopieszczanie])?.party).toBe('seller')
+    expect(
+      otherOwnCompanyForDocument({ buyer: '1234567890', seller: '7712600740' }, fachowcy, [fachowcy, dopieszczanie])
+        ?.party,
+    ).toBe('seller')
   })
   it('brak NIP-ów → null', () => {
     expect(otherOwnCompanyForDocument({ buyer: null }, fachowcy, [fachowcy, dopieszczanie])).toBeNull()

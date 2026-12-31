@@ -24,3 +24,24 @@ describe('safeErrorText', () => {
     expect(safeErrorText(undefined)).toBe('')
   })
 })
+
+describe('safeErrorStatus (R2-INF-01: zły wpis to 4xx, nie 500)', () => {
+  it('mapuje błędy bazy na kody HTTP', async () => {
+    const { safeErrorStatus } = await import('@/lib/security/safe-error')
+    expect(safeErrorStatus('JSON object requested, multiple (or no) rows returned')).toBe(404)
+    // Nowszy PostgREST: wpis usunięty w międzyczasie przez inną osobę
+    expect(safeErrorStatus('Cannot coerce the result to a single JSON object')).toBe(404)
+    expect(safeErrorStatus('The result contains 0 rows')).toBe(404)
+    expect(safeErrorStatus('invalid input syntax for type uuid: "1"')).toBe(400)
+    expect(safeErrorStatus('duplicate key value violates unique constraint "x_pkey"')).toBe(409)
+    expect(safeErrorStatus('permission denied for table users')).toBe(403)
+    expect(safeErrorStatus('canceling statement due to statement timeout')).toBe(503)
+    expect(safeErrorStatus('Vercel Blob: No blob credentials found.')).toBe(503)
+    expect(safeErrorStatus('Faktura jest już zatwierdzona')).toBe(500)
+    expect(safeErrorStatus('Faktura jest już zatwierdzona', 400)).toBe(400)
+  })
+  it('nie zdradza szczegółów magazynu plików', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    expect(safeErrorText('Vercel Blob: No blob credentials found. Pass a `token` option')).not.toMatch(/Blob|token/)
+  })
+})

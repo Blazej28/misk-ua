@@ -1,3 +1,4 @@
+import { apiError } from '@/lib/http/api-errors'
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { guardCompany, dbError } from '@/lib/invoicing/api-guard'
@@ -32,7 +33,7 @@ async function load(attId: string) {
 export async function GET(request: NextRequest, { params }: { params: Promise<{ attId: string }> }) {
   const { attId } = await params
   const a = await load(attId)
-  if (!a) return NextResponse.json({ error: 'Nie znaleziono pliku' }, { status: 404 })
+  if (!a) return apiError(404, 'file_not_found')
   const g = await guardCompany(a.company_id)
   if (g.error) return g.error
   const supabase = createServiceRoleClient()
@@ -48,8 +49,8 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
 export async function DELETE(_request: NextRequest, { params }: { params: Promise<{ attId: string }> }) {
   const { attId } = await params
   const a = await load(attId)
-  if (!a) return NextResponse.json({ error: 'Nie znaleziono pliku' }, { status: 404 })
-  const g = await guardCompany(a.company_id, 'invoices')
+  if (!a) return apiError(404, 'file_not_found')
+  const g = await guardCompany(a.company_id, 'invoices', undefined, undefined, true)
   if (g.error) return g.error
   const supabase = createServiceRoleClient()
   await supabase.storage.from(BUCKET).remove([a.storage_path])

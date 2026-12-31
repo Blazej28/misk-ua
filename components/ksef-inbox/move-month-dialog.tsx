@@ -4,7 +4,14 @@ import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
 import type { InboxInvoice } from '@/lib/ksef/inbox-types'
 import { monthLabelPl } from '@/lib/ksef/booking-month'
 
@@ -37,10 +44,15 @@ export function MoveMonthDialog({
     <Dialog open={!!invoices} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>{single ? 'Przenieś do innego miesiąca' : `Przenieś zaznaczone do miesiąca (${list.length})`}</DialogTitle>
+          <DialogTitle>
+            {single ? 'Przenieś do innego miesiąca' : `Przenieś zaznaczone do miesiąca (${list.length})`}
+          </DialogTitle>
           <DialogDescription>
-            {single ? `Faktura ${single.invoice_number} będzie liczona` : `Zaznaczone faktury (${list.length}) będą liczone`} w KPiR i rejestrze VAT w
-            wybranym miesiącu. Zamkniętego miesiąca nie zmienimy – najpierw otwórz go w „Zamknięciu miesiąca”.
+            {single
+              ? `Faktura ${single.invoice_number} będzie liczona`
+              : `Zaznaczone faktury (${list.length}) będą liczone`}{' '}
+            w KPiR i rejestrze VAT w wybranym miesiącu. Zamkniętego miesiąca nie zmienimy – najpierw otwórz go w
+            „Zamknięciu miesiąca”.
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-2">
@@ -52,7 +64,9 @@ export function MoveMonthDialog({
               {single.acquisition_date ? ` · otrzymana w KSeF: ${String(single.acquisition_date).slice(0, 10)}` : ''}
             </p>
           ) : (
-            <p className="text-xs text-muted-foreground">Teraz w: {months.map(m => monthLabelPl(m)).join(', ') || '—'}</p>
+            <p className="text-xs text-muted-foreground">
+              Teraz w: {months.map(m => monthLabelPl(m)).join(', ') || '—'}
+            </p>
           )}
           {/^\d{4}-\d{2}$/.test(month) && !allThere && (
             <p className="text-sm">

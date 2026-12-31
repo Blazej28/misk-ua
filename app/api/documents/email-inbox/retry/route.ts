@@ -12,12 +12,16 @@ export const maxDuration = 300
  */
 export async function POST(request: NextRequest) {
   const body = (await request.json().catch(() => ({}))) as { companyId?: string; logId?: string; password?: string }
-  const g = await requireMiskInbox(body.companyId ?? null)
+  const g = await requireMiskInbox(body.companyId ?? null, { write: true })
   if (g.error) return g.error
   if (!g.access.isSuperAdmin && !g.access.permissions.some(p => p === 'invoices' || p === 'documents')) {
     return NextResponse.json({ error: 'Brak uprawnień do dokumentów w tej firmie.' }, { status: 403 })
   }
-  const r = await retryInboundEmail(body.companyId!, String(body.logId ?? ''), typeof body.password === 'string' ? body.password.slice(0, 200) : undefined)
+  const r = await retryInboundEmail(
+    body.companyId!,
+    String(body.logId ?? ''),
+    typeof body.password === 'string' ? body.password.slice(0, 200) : undefined,
+  )
   if ('error' in r) return NextResponse.json({ error: r.error }, { status: r.status })
   return NextResponse.json(r)
 }

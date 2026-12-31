@@ -1,7 +1,17 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { emailConfigured, sendEmail } from '@/lib/email/send'
-import { cleanPage, cleanSessionId, clientIp, escapeHtml, hashIp, isOfficeHours, validateLead, VISITOR_LIMITS } from '@/lib/visitor-chat/core'
+import { emailAssetBaseUrl, notificationEmailHtml } from '@/lib/email/brand-layout'
+import {
+  cleanPage,
+  cleanSessionId,
+  clientIp,
+  hashIp,
+  isOfficeHours,
+  validateLead,
+  VISITOR_LIMITS,
+} from '@/lib/visitor-chat/core'
+import { visitorNotifyRecipients } from '@/lib/visitor-chat/notify'
 
 export const dynamic = 'force-dynamic'
 
@@ -26,9 +36,14 @@ export async function POST(request: NextRequest) {
   const supabase = createServiceRoleClient()
 
   const hourAgo = new Date(Date.now() - 3_600_000).toISOString()
-  const recent = await supabase.from('visitor_leads').select('id', { count: 'exact', head: true }).eq('ip_hash', ipHash).gte('created_at', hourAgo)
+  const recent = await supabase
+    .from('visitor_leads')
+    .select('id', { count: 'exact', head: true })
+    .eq('ip_hash', ipHash)
+    .gte('created_at', hourAgo)
   if (recent.error) return err(503, 'Formularz nie jest jeszcze włączony')
-  if ((recent.count ?? 0) >= VISITOR_LIMITS.leadsPerIpPerHour) return err(429, 'Kontakt został już zapisany. Odezwiemy się wkrótce.')
+  if ((recent.count ?? 0) >= VISITOR_LIMITS.leadsPerIpPerHour)
+    return err(429, 'Kontakt został już zapisany. Odezwiemy się wkrótce.')
 
   const afterHours = !isOfficeHours()
   const { data: lead, error } = await supabase
@@ -52,17 +67,18 @@ export async function POST(request: NextRequest) {
 
 async function notify(
   supabase: ReturnType<typeof createServiceRoleClient>,
-  l: { name: string | null; email: string | null; phone: string | null; message: string | null; page: string | null; afterHours: boolean; sessionId: string | null },
+  l: {
+    name: string | null
+    email: string | null
+    phone: string | null
+    message: string | null
+    page: string | null
+    afterHours: boolean
+    sessionId: string | null
+  },
 ): Promise<boolean> {
   if (!emailConfigured()) return false
-  let to = (process.env.VISITOR_LEADS_NOTIFY_EMAIL ?? '')
-    .split(',')
-    .map(s => s.trim())
-    .filter(Boolean)
-  if (!to.length) {
-    const { data } = await supabase.from('users').select('email').eq('role', 'super_admin').limit(5)
-    to = (data ?? []).map(u => u.email as string).filter(Boolean)
-  }
+  const to = await visitorNotifyRecipients(supabase)
   if (!to.length) return false
 
   let questions: string[] = []
@@ -82,18 +98,26 @@ async function notify(
     ['Wiadomość', l.message],
     ['Strona', l.page],
   ]
-  const html = `<p>Nowy kontakt z czatu MiSKA na stronie${l.afterHours ? ' (po godzinach pracy)' : ''}.</p>
-<table cellpadding="4">${rows
-    .filter(([, v]) => v)
-    .map(([k, v]) => `<tr><td><b>${k}</b></td><td>${escapeHtml(v!)}</td></tr>`)
-    .join('')}</table>
-${questions.length ? `<p><b>Pytania gościa w czacie:</b></p><ul>${questions.map(q => `<li>${escapeHtml(q)}</li>`).join('')}</ul>` : ''}
-<p>Wszystkie kontakty: panel superadmina → Czat na stronie.</p>`
+  const subject = `Nowy kontakt z czatu MiSKa: ${l.name || l.phone || l.email}`
+  const text = [
+    `Nowy kontakt z czatu MiSKa na stronie${l.afterHours ? ' (po godzinach pracy)' : ''}.`,
+    rows
+      .filter(([, v]) => v)
+      .map(([k, v]) => `**${k}:** ${v}`)
+      .join('\n'),
+    questions.length ? `**Pytania gościa w czacie:**\n${questions.map(q => `• ${q}`).join('\n')}` : '',
+  ]
+    .filter(Boolean)
+    .join('\n\n')
   const res = await sendEmail({
     to,
     replyTo: l.email,
-    subject: `Nowy kontakt z czatu MiSKA: ${l.name || l.phone || l.email}`,
-    html,
+    subject,
+    text: text.replace(/\*\*/g, ''),
+    html: notificationEmailHtml(subject, text, {
+      label: 'Otwórz panel superadmina',
+      url: `${emailAssetBaseUrl()}/nimda`,
+    }),
   })
   return 'id' in res
 }

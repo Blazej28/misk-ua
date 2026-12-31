@@ -5,7 +5,7 @@ import { Download, FileCheck2, Loader2, Trash2, Upload } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { browserSupabase } from '@/lib/supabase/lazy-client'
-import { api } from '@/components/invoicing/api'
+import { api } from '@/lib/http/client'
 
 const TYPES = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp']
 
@@ -35,10 +35,20 @@ export function SignedFileUpload({
     if (!TYPES.includes(mime)) return toast.error('Dodaj protokół jako PDF albo zdjęcie (JPG, PNG)')
     setBusy(true)
     try {
-      const prep = await api<{ path: string; token: string }>(base, { method: 'POST', body: JSON.stringify({ action: 'prepare', file_name: f.name, size: f.size }) })
-      const { error } = await (await browserSupabase()).storage.from('invoice-attachments').uploadToSignedUrl(prep.path, prep.token, f, { contentType: mime })
+      const prep = await api<{ path: string; token: string }>(base, {
+        method: 'POST',
+        body: JSON.stringify({ action: 'prepare', file_name: f.name, size: f.size }),
+      })
+      const { error } = await (
+        await browserSupabase()
+      ).storage
+        .from('invoice-attachments')
+        .uploadToSignedUrl(prep.path, prep.token, f, { contentType: mime })
       if (error) throw new Error(error.message)
-      await api(base, { method: 'POST', body: JSON.stringify({ action: 'confirm', path: prep.path, file_name: f.name, mime_type: mime, size: f.size }) })
+      await api(base, {
+        method: 'POST',
+        body: JSON.stringify({ action: 'confirm', path: prep.path, file_name: f.name, mime_type: mime, size: f.size }),
+      })
       toast.success('Dodano podpisany protokół')
       onChange()
     } catch (e) {
@@ -79,15 +89,20 @@ export function SignedFileUpload({
           )}
         </>
       ) : (
-        <span className="min-w-0 flex-1 text-muted-foreground">
-          {emptyText}
-        </span>
+        <span className="min-w-0 flex-1 text-muted-foreground">{emptyText}</span>
       )}
       {editable && (
         <>
-          <input ref={input} type="file" accept=".pdf,image/*" className="hidden" onChange={e => e.target.files?.[0] && upload(e.target.files[0])} />
+          <input
+            ref={input}
+            type="file"
+            accept=".pdf,image/*"
+            className="hidden"
+            onChange={e => e.target.files?.[0] && upload(e.target.files[0])}
+          />
           <Button variant="outline" size="sm" disabled={busy} onClick={() => input.current?.click()}>
-            {busy ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Upload className="mr-1.5 h-4 w-4" />} {file ? 'Zmień' : 'Dodaj plik'}
+            {busy ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Upload className="mr-1.5 h-4 w-4" />}{' '}
+            {file ? 'Zmień' : 'Dodaj plik'}
           </Button>
         </>
       )}

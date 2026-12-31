@@ -2,7 +2,9 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { requireCompanyAccess } from '@/lib/auth/company-access'
 import { canView } from '@/lib/team'
+import { bankVisibility, filterTxQuery } from '@/lib/bank/accountant-visibility'
 import { taxAuthorityFromText } from '@/lib/taxes/classify'
+import { allRows } from '@/lib/supabase/fetch-all'
 
 export const dynamic = 'force-dynamic'
 
@@ -25,20 +27,26 @@ export async function GET(request: NextRequest) {
 
   const docsQuery = supabase
     .from('documents')
-    .select('id, file_name, file_url, mime_type, document_type, description, amount, currency, doc_date, counterparty, tax_authority, verification_status, verification_note, bank_transaction_id, created_at')
+    .select(
+      'id, file_name, file_url, mime_type, document_type, description, amount, currency, doc_date, counterparty, tax_authority, verification_status, verification_note, bank_transaction_id, created_at',
+    )
     .eq('company_id', companyId!)
     .not('tax_authority', 'is', null)
     .order('created_at', { ascending: false })
     .limit(500)
 
   const txQuery = canFinance
-    ? supabase
-        .from('bank_transactions')
-        .select('id, booking_date, amount, currency, counterparty_name, title, status')
-        .eq('company_id', companyId!)
-        .gte('booking_date', sinceIso)
-        .order('booking_date', { ascending: false })
-        .limit(5000)
+    ? allRows(
+        filterTxQuery(
+          supabase
+            .from('bank_transactions')
+            .select('id, booking_date, amount, currency, counterparty_name, title, status')
+            .eq('company_id', companyId!),
+          await bankVisibility(companyId!, g.access),
+        )
+          .gte('booking_date', sinceIso)
+          .order('booking_date', { ascending: false }),
+      )
     : null
 
   const [docs, txs] = await Promise.all([docsQuery, txQuery])

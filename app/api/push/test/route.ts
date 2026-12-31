@@ -9,10 +9,11 @@ export async function POST() {
   const g = await requireUser()
   if (g.error) return g.error
   const sent = await sendPushToUser(g.user.id, {
-    title: 'MiSKA – próbne powiadomienie',
+    title: 'MiSKa – próbne powiadomienie',
     body: 'Tak będą wyglądać nowe wiadomości. Działa! 🎉',
     url: '/settings/notifications',
     tag: 'miska-test',
+    urgent: true,
   })
   if (!sent) return jsonError(404, 'Brak urządzeń z włączonymi powiadomieniami')
   return NextResponse.json({ success: true, sent })

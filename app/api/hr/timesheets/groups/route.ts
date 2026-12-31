@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { jsonError } from '@/lib/auth/company-access'
+import { safeErrorStatus } from '@/lib/security/safe-error'
 import { requireHrAccess } from '@/lib/hr/access'
-import { groupSchema } from '@/lib/hr/timesheets/core'
+import { groupSchema } from '@/lib/hr/timesheets/schema'
 import { TT } from '@/lib/hr/timesheets/texts'
 
 export const dynamic = 'force-dynamic'
@@ -12,7 +13,7 @@ export async function POST(request: NextRequest) {
   const parsed = groupSchema.safeParse(await request.json().catch(() => ({})))
   if (!parsed.success) return jsonError(400, parsed.error.issues[0]?.message ?? 'Nieprawidłowe dane')
   const g = parsed.data
-  const auth = await requireHrAccess(g.company_id)
+  const auth = await requireHrAccess(g.company_id, { write: true })
   if (auth.error) return auth.error
   const supabase = createServiceRoleClient()
 
@@ -60,7 +61,7 @@ export async function DELETE(request: NextRequest) {
   const sp = request.nextUrl.searchParams
   const companyId = sp.get('companyId')
   const id = sp.get('id')
-  const auth = await requireHrAccess(companyId)
+  const auth = await requireHrAccess(companyId, { write: true })
   if (auth.error) return auth.error
   if (!id) return jsonError(400, 'Brak grupy')
   const { error } = await createServiceRoleClient()
@@ -68,6 +69,6 @@ export async function DELETE(request: NextRequest) {
     .delete()
     .eq('id', id)
     .eq('company_id', companyId!)
-  if (error) return jsonError(500, 'Nie udało się usunąć grupy')
+  if (error) return jsonError(safeErrorStatus(error.message), 'Nie udało się usunąć grupy')
   return NextResponse.json({ ok: true })
 }

@@ -1,5 +1,6 @@
 'use client'
 
+import { APP_LOCALE } from '@/lib/country'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Check, ClipboardCopy, Download, Loader2, Save, Undo2 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -7,16 +8,36 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Checkbox } from '@/components/ui/checkbox'
-import { elixirFile, toCp1250, validateTransfer, type ElixirTransfer } from '@/lib/bank/elixir'
-import { lastMonths, r2, refundTitle, type RefundGroup, type RefundPayee, type RefundPerson } from '@/lib/invoicing/refunds-core'
+import { elixirBlobParts, validateBatch, validateTransfer, type ElixirTransfer } from '@/lib/bank/elixir'
+import {
+  lastMonths,
+  refundTitle,
+  type RefundGroup,
+  type RefundPayee,
+  type RefundPerson,
+} from '@/lib/invoicing/refunds-core'
+import { round2 } from '@/lib/utils'
 
-const pln = (n: number) => n.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+const pln = (n: number) => n.toLocaleString(APP_LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 const dpl = (iso: string | null | undefined) => (iso ? iso.split('-').reverse().join('.') : '')
 const localToday = () => {
   const d = new Date()
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
-const MONTH_NAMES = ['styczeń', 'luty', 'marzec', 'kwiecień', 'maj', 'czerwiec', 'lipiec', 'sierpień', 'wrzesień', 'październik', 'listopad', 'grudzień']
+const MONTH_NAMES = [
+  'січень',
+  'лютий',
+  'березень',
+  'квітень',
+  'травень',
+  'червень',
+  'липень',
+  'серпень',
+  'вересень',
+  'жовтень',
+  'листопад',
+  'грудень',
+]
 const monthLabel = (m: string) => `${MONTH_NAMES[Number(m.slice(5)) - 1]} ${m.slice(0, 4)}`
 const selectCls = 'h-9 rounded-md border border-input bg-background px-2 text-sm'
 
@@ -27,7 +48,8 @@ interface Data {
 }
 
 function download(transfers: ElixirTransfer[], name: string) {
-  const blob = new Blob([toCp1250(elixirFile(transfers)) as BlobPart], { type: 'text/plain;charset=windows-1250' })
+  const { bytes, type } = elixirBlobParts(transfers)
+  const blob = new Blob([bytes as BlobPart], { type })
   const a = document.createElement('a')
   a.href = URL.createObjectURL(blob)
   a.download = name
@@ -74,7 +96,9 @@ export function RefundSummaryDialog({
   const load = useCallback(async () => {
     setLoading(true)
     try {
-      const res = await fetch(`/api/ksef/refunds?companyId=${encodeURIComponent(companyId)}&month=${month}`, { cache: 'no-store' })
+      const res = await fetch(`/api/ksef/refunds?companyId=${encodeURIComponent(companyId)}&month=${month}`, {
+        cache: 'no-store',
+      })
       const j = await res.json()
       if (!res.ok) throw new Error(j.error || 'Nie udało się wczytać zestawienia')
       const d = j as Data
@@ -103,8 +127,9 @@ export function RefundSummaryDialog({
   }, [open, load])
 
   const chosenOf = (g: RefundGroup) => g.invoices.filter(i => i.refund_status !== 'refunded' && sel[i.id])
-  const sumOf = (g: RefundGroup) => r2(chosenOf(g).reduce((s, i) => s + i.gross_amount, 0))
-  const setForm = (key: string, k: keyof RefundPayee, v: string) => setForms(f => ({ ...f, [key]: { ...f[key], [k]: v } }))
+  const sumOf = (g: RefundGroup) => round2(chosenOf(g).reduce((s, i) => s + i.gross_amount, 0))
+  const setForm = (key: string, k: keyof RefundPayee, v: string) =>
+    setForms(f => ({ ...f, [key]: { ...f[key], [k]: v } }))
 
   const savePayee = async (g: RefundGroup, quiet = false) => {
     if (!g.key) return null
@@ -144,7 +169,9 @@ export function RefundSummaryDialog({
       const err = validateTransfer(t)
       if (err) return toast.error(err)
       download([t], `zwrot-${slug(payee.name) || 'pracownik'}-${payDate}.pli`)
-      toast.success(`Paczka płatności: ${payee.name}, ${pln(t.amount)} грн. Wczytaj plik w bankowości firmowej, a po zapłacie kliknij „Zwrócono”.`)
+      toast.success(
+        `Paczka płatności: ${payee.name}, ${pln(t.amount)} грн. Wczytaj plik w bankowości firmowej, a po zapłacie kliknij „Zwrócono”.`,
+      )
     } finally {
       setBusy(null)
     }
@@ -154,19 +181,28 @@ export function RefundSummaryDialog({
     const ready = (data?.groups ?? []).filter(g => g.key && chosenOf(g).length && forms[g.key]?.bank_account)
     if (!ready.length) return toast.error('Brak osób z zaznaczonymi dokumentami i zapisanym numerem konta')
     const transfers = ready.map(g => transferOf(g, forms[g.key!]))
+    const batchErr = validateBatch(transfers)
+    if (batchErr) return toast.error(batchErr)
     for (const t of transfers) {
       const err = validateTransfer(t)
       if (err) return toast.error(err)
     }
     download(transfers, `zwroty-pracownikom-${payDate}.pli`)
     const skipped = (data?.groups ?? []).filter(g => g.key && chosenOf(g).length && !forms[g.key]?.bank_account).length
-    toast.success(`Paczka płatności: ${transfers.length} przelew(y)${skipped ? `, pominięto ${skipped} os. bez numeru konta` : ''}`)
+    toast.success(
+      `Paczka płatności: ${transfers.length} przelew(y)${skipped ? `, pominięto ${skipped} os. bez numeru konta` : ''}`,
+    )
   }
 
   const copyFor = async (g: RefundGroup) => {
     const f = g.key ? forms[g.key] : null
     if (!f) return
-    const text = [`Odbiorca: ${f.name}`, `Konto: ${f.bank_account ?? '—'}`, `Kwota: ${pln(sumOf(g))} грн`, `Tytuł: ${refundTitle(chosenOf(g), month === 'all' ? null : month)}`].join('\n')
+    const text = [
+      `Odbiorca: ${f.name}`,
+      `Konto: ${f.bank_account ?? '—'}`,
+      `Kwota: ${pln(sumOf(g))} грн`,
+      `Tytuł: ${refundTitle(chosenOf(g), month === 'all' ? null : month)}`,
+    ].join('\n')
     try {
       await navigator.clipboard.writeText(text)
       toast.success('Skopiowano dane przelewu')
@@ -202,8 +238,8 @@ export function RefundSummaryDialog({
   }
 
   const groups = data?.groups ?? []
-  const totalDue = r2(groups.reduce((s, g) => s + g.due, 0))
-  const totalPending = r2(groups.reduce((s, g) => s + g.pending, 0))
+  const totalDue = round2(groups.reduce((s, g) => s + g.due, 0))
+  const totalPending = round2(groups.reduce((s, g) => s + g.pending, 0))
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -211,9 +247,9 @@ export function RefundSummaryDialog({
         <DialogHeader>
           <DialogTitle>Zestawienie zwrotów dla pracowników</DialogTitle>
           <DialogDescription>
-            Zakupy zapłacone prywatnie (kartą bez płatności na wyciągu firmy albo oznaczone ręcznie). Domyślnie zwrot należy się osobie, która przesłała dokument –
-            zmienisz to na liście przy dokumencie („Komu zwrócić”). Paczka płatności to plik .pli (Elixir-O) do wczytania w bankowości firmowej; nic nie idzie do
-            banku samo.
+            Zakupy zapłacone prywatnie (kartą bez płatności na wyciągu firmy albo oznaczone ręcznie). Domyślnie zwrot
+            należy się osobie, która przesłała dokument – zmienisz to na liście przy dokumencie („Komu zwrócić”). Paczka
+            płatności to plik .pli (Elixir-O) do wczytania w bankowości firmowej; nic nie idzie do banku samo.
           </DialogDescription>
         </DialogHeader>
 
@@ -261,7 +297,9 @@ export function RefundSummaryDialog({
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-muted/50 px-3 py-2 text-sm">
               <span>
                 Do zwrotu razem: <b>{pln(totalDue)} грн</b>
-                {totalPending > 0 && <span className="text-muted-foreground"> · czeka na wyciąg: {pln(totalPending)} грн</span>}
+                {totalPending > 0 && (
+                  <span className="text-muted-foreground"> · czeka na wyciąg: {pln(totalPending)} грн</span>
+                )}
               </span>
               <Button size="sm" variant="outline" onClick={packageAll}>
                 <Download className="mr-1.5 h-4 w-4" /> Paczka dla wszystkich
@@ -277,23 +315,45 @@ export function RefundSummaryDialog({
                   <div className="flex flex-wrap items-baseline justify-between gap-2">
                     <h3 className="font-semibold">{g.name}</h3>
                     <div className="text-sm">
-                      {g.due > 0 && <span className="font-semibold text-rose-700 dark:text-rose-400">do zwrotu {pln(g.due)} грн</span>}
-                      {g.pending > 0 && <span className="ml-2 text-muted-foreground">czeka na wyciąg {pln(g.pending)} грн</span>}
-                      {g.refunded > 0 && <span className="ml-2 text-emerald-700 dark:text-emerald-400">zwrócono {pln(g.refunded)} грн</span>}
+                      {g.due > 0 && (
+                        <span className="font-semibold text-rose-700 dark:text-rose-400">
+                          do zwrotu {pln(g.due)} грн
+                        </span>
+                      )}
+                      {g.pending > 0 && (
+                        <span className="ml-2 text-muted-foreground">czeka na wyciąg {pln(g.pending)} грн</span>
+                      )}
+                      {g.refunded > 0 && (
+                        <span className="ml-2 text-emerald-700 dark:text-emerald-400">
+                          zwrócono {pln(g.refunded)} грн
+                        </span>
+                      )}
                     </div>
                   </div>
 
                   <ul className="mt-2 divide-y rounded-md border text-sm">
                     {g.invoices.map(i => (
-                      <li key={i.id} className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 px-2 py-1.5 sm:flex-nowrap">
+                      <li
+                        key={i.id}
+                        className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 px-2 py-1.5 sm:flex-nowrap"
+                      >
                         {i.refund_status === 'refunded' ? (
-                          <Check className="h-4 w-4 shrink-0 text-emerald-600" />
+                          <Check className="h-4 w-4 shrink-0 text-emerald-700 dark:text-emerald-400" />
                         ) : (
-                          <Checkbox checked={!!sel[i.id]} onCheckedChange={v => setSel(s => ({ ...s, [i.id]: !!v }))} aria-label={`Zaznacz ${i.invoice_number}`} />
+                          <Checkbox
+                            checked={!!sel[i.id]}
+                            onCheckedChange={v => setSel(s => ({ ...s, [i.id]: !!v }))}
+                            aria-label={`Zaznacz ${i.invoice_number}`}
+                          />
                         )}
                         <span className="w-20 shrink-0 text-xs text-muted-foreground">{dpl(i.issue_date)}</span>
-                        <a href={`/ksef/${i.id}?from=invoices`} className="min-w-0 flex-1 basis-40 truncate hover:underline" title={`${i.invoice_number} · ${i.seller_name ?? ''}`}>
-                          {i.seller_name ?? 'Zakup'} <span className="text-xs text-muted-foreground">{i.invoice_number}</span>
+                        <a
+                          href={`/ksef/${i.id}?from=invoices`}
+                          className="min-w-0 flex-1 basis-40 truncate hover:underline"
+                          title={`${i.invoice_number} · ${i.seller_name ?? ''}`}
+                        >
+                          {i.seller_name ?? 'Zakup'}{' '}
+                          <span className="text-xs text-muted-foreground">{i.invoice_number}</span>
                         </a>
                         <span className="shrink-0 text-xs text-muted-foreground">
                           {i.refund_status === 'no_statement'
@@ -304,7 +364,14 @@ export function RefundSummaryDialog({
                                 ? 'przesłał(a)'
                                 : ''}
                         </span>
-                        <span className="ml-auto w-24 shrink-0 text-right tabular-nums">{pln(i.gross_amount)} грн</span>
+                        <span className="ml-auto w-24 shrink-0 text-right tabular-nums">
+                          {pln(i.gross_amount)} грн
+                          {i.orig_amount != null && (
+                            <span className="block text-[11px] text-muted-foreground">
+                              {pln(i.orig_amount)} {i.currency}
+                            </span>
+                          )}
+                        </span>
                         {i.refund_status === 'refunded' && (
                           <button
                             type="button"
@@ -321,31 +388,70 @@ export function RefundSummaryDialog({
 
                   {g.key && f ? (
                     <div className="mt-3 grid gap-2 sm:grid-cols-2">
-                      <Input value={f.name ?? ''} onChange={e => setForm(g.key!, 'name', e.target.value)} placeholder="Imię i nazwisko odbiorcy" aria-label="Imię i nazwisko odbiorcy" />
+                      <Input
+                        value={f.name ?? ''}
+                        onChange={e => setForm(g.key!, 'name', e.target.value)}
+                        placeholder="Imię i nazwisko odbiorcy"
+                        aria-label="Imię i nazwisko odbiorcy"
+                      />
                       <Input
                         value={f.bank_account ?? ''}
                         onChange={e => setForm(g.key!, 'bank_account', e.target.value)}
-                        placeholder="Numer konta (26 cyfr)"
+                        placeholder={
+                          f.account_hidden ? 'Numer konta: widzi właściciel, bank i Kadry' : 'Numer konta (26 cyfr)'
+                        }
+                        disabled={f.account_hidden}
                         aria-label="Numer konta"
                         inputMode="numeric"
                       />
-                      <Input value={f.email ?? ''} onChange={e => setForm(g.key!, 'email', e.target.value)} placeholder="E-mail" aria-label="E-mail" type="email" />
-                      <Input value={f.phone ?? ''} onChange={e => setForm(g.key!, 'phone', e.target.value)} placeholder="Telefon" aria-label="Telefon" />
+                      <Input
+                        value={f.email ?? ''}
+                        onChange={e => setForm(g.key!, 'email', e.target.value)}
+                        placeholder="E-mail"
+                        aria-label="E-mail"
+                        type="email"
+                      />
+                      <Input
+                        value={f.phone ?? ''}
+                        onChange={e => setForm(g.key!, 'phone', e.target.value)}
+                        placeholder="Telefon"
+                        aria-label="Telefon"
+                      />
                     </div>
                   ) : (
                     <p className="mt-2 text-xs text-muted-foreground">
-                      Przy tych dokumentach nie wiadomo, kto płacił. Na liście zakupów wybierz osobę w polu „Komu zwrócić”.
+                      Przy tych dokumentach nie wiadomo, kto płacił. Na liście zakupów wybierz osobę w polu „Komu
+                      zwrócić”.
                     </p>
                   )}
 
                   {g.key && (
                     <div className="mt-3 flex flex-wrap items-center gap-2">
                       <Button size="sm" onClick={() => packageFor(g)} disabled={!!busy || !chosen.length}>
-                        {busy === `pkg:${g.key}` ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Download className="mr-1.5 h-4 w-4" />}
+                        {busy === `pkg:${g.key}` ? (
+                          <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />
+                        ) : (
+                          <Download className="mr-1.5 h-4 w-4" />
+                        )}
                         Przygotuj paczkę płatności · {pln(sumOf(g))} грн
                       </Button>
-                      <Button size="sm" variant="outline" onClick={() => mark(chosen.map(i => i.id), 'refunded', `done:${g.key}`)} disabled={!!busy || !chosen.length}>
-                        {busy === `done:${g.key}` ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Check className="mr-1.5 h-4 w-4" />}
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() =>
+                          mark(
+                            chosen.map(i => i.id),
+                            'refunded',
+                            `done:${g.key}`,
+                          )
+                        }
+                        disabled={!!busy || !chosen.length}
+                      >
+                        {busy === `done:${g.key}` ? (
+                          <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />
+                        ) : (
+                          <Check className="mr-1.5 h-4 w-4" />
+                        )}
                         Zwrócono
                       </Button>
                       <Button size="sm" variant="ghost" onClick={() => copyFor(g)} disabled={!chosen.length}>

@@ -10,7 +10,7 @@ import {
 } from '@/lib/licenses/core'
 import { LICENSE_WORDS } from '@/lib/licenses/texts'
 import { detectKind, rankActions, availableActions } from '@/lib/documents/next-actions-core'
-import { documentTypeFor } from '@/lib/whatsapp/actions/document'
+import { documentTypeFor } from '@/lib/documents/ingest'
 import { effectiveFolder } from '@/lib/contracts/folders'
 
 describe('licencje – status i przypomnienia', () => {

@@ -1,3 +1,4 @@
+import { apiError } from '@/lib/http/api-errors'
 import { NextRequest, NextResponse } from 'next/server'
 import { requireSuperAdminUser } from '@/lib/auth/company-access'
 import { cleanOptionalPct, cleanPartner, cleanSettings } from '@/lib/referral-program/core'
@@ -11,6 +12,7 @@ import {
   saveReferralSettings,
   syncReferralCommissions,
 } from '@/lib/referral-program/server'
+import { safeErrorStatus, safeErrorText } from '@/lib/security/safe-error'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
@@ -22,7 +24,7 @@ export async function GET() {
   try {
     return NextResponse.json(await referralAdminOverview(), { headers: { 'Cache-Control': 'no-store' } })
   } catch (e) {
-    return NextResponse.json({ error: (e as Error).message }, { status: 500 })
+    return NextResponse.json({ error: safeErrorText(e) }, { status: safeErrorStatus(e) })
   }
 }
 
@@ -60,7 +62,8 @@ export async function PATCH(request: NextRequest) {
       // Stawka partnerska: procent poziomu 1 przez N miesięcy od przyjścia firmy (pusty procent = wyłączona)
       const p = cleanPartner(b.partnerPct, b.partnerMonths)
       if (p && 'error' in p) return NextResponse.json({ error: p.error }, { status: 400 })
-      const since = typeof b.partnerSince === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(b.partnerSince) ? b.partnerSince : null
+      const since =
+        typeof b.partnerSince === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(b.partnerSince) ? b.partnerSince : null
       patch.partner = p ? { ...p, since } : null
     }
     if ('note' in b) patch.note = typeof b.note === 'string' && b.note.trim() ? b.note.trim().slice(0, 500) : null
@@ -69,23 +72,27 @@ export async function PATCH(request: NextRequest) {
     return NextResponse.json({ ok: true })
   }
   if (b?.type === 'referral' && typeof b.id === 'string' && (b.status === 'active' || b.status === 'blocked')) {
-    const err = await adminSetReferralStatus(b.id, b.status, typeof b.reason === 'string' ? b.reason.slice(0, 200) : null)
+    const err = await adminSetReferralStatus(
+      b.id,
+      b.status,
+      typeof b.reason === 'string' ? b.reason.slice(0, 200) : null,
+    )
     if (err) return NextResponse.json({ error: err }, { status: 500 })
     return NextResponse.json({ ok: true })
   }
-  return NextResponse.json({ error: 'Nieprawidłowe dane' }, { status: 400 })
+  return apiError(400, 'invalid_data')
 }
 
 /**
  * POST {} – przelicz prowizje teraz (to samo robi codzienny cron);
- * POST { type: 'assign', referrer: e-mail osoby albo kod firmy, referredNip } – ręczne przypisanie polecenia.
+ * POST { type: 'assign', referrer: e-mail osoby albo NIP firmy, referredNip } – ręczne przypisanie polecenia.
  */
 export async function POST(request: NextRequest) {
   const a = await requireSuperAdminUser()
   if (a.error) return a.error
   const b = await request.json().catch(() => ({}))
   if (b?.type === 'assign') {
-    if (typeof b.referrer !== 'string' || typeof b.referredNip !== 'string') return NextResponse.json({ error: 'Nieprawidłowe dane' }, { status: 400 })
+    if (typeof b.referrer !== 'string' || typeof b.referredNip !== 'string') return apiError(400, 'invalid_data')
     const res = await adminAssignReferral({ referrer: b.referrer, referredNip: b.referredNip })
     if (res.error) return NextResponse.json(res, { status: 400 })
     await syncReferralCommissions(Date.now() + 30_000)
@@ -101,7 +108,7 @@ export async function DELETE(request: NextRequest) {
   const a = await requireSuperAdminUser()
   if (a.error) return a.error
   const id = new URL(request.url).searchParams.get('id')
-  if (!id) return NextResponse.json({ error: 'Brak id' }, { status: 400 })
+  if (!id) return apiError(400, 'missing_id')
   const err = await adminDeleteReferral(id)
   if (err) return NextResponse.json({ error: err }, { status: 500 })
   return NextResponse.json({ ok: true })

@@ -1,0 +1,10 @@
+# Polisy: komunikaty o błędnych datach i kwotach (22.12.2026). Polski	English	Deutsch	Русский	Українська
+Nieprawidłowa data początku – nie ma takiego dnia	Invalid start date – no such day	Ungültiges Anfangsdatum – diesen Tag gibt es nicht	Неверная дата начала – такого дня нет	Неправильна дата початку – такого дня немає
+Nieprawidłowa data końca – nie ma takiego dnia	Invalid end date – no such day	Ungültiges Enddatum – diesen Tag gibt es nicht	Неверная дата окончания – такого дня нет	Неправильна дата закінчення – такого дня немає
+Nieprawidłowa data płatności – nie ma takiego dnia	Invalid payment date – no such day	Ungültiges Zahlungsdatum – diesen Tag gibt es nicht	Неверная дата платежа – такого дня нет	Неправильна дата платежу – такого дня немає
+Składka: wpisz kwotę liczbą, np. 1234,50	Premium: enter the amount as a number, e.g. 1234.50	Beitrag: Betrag als Zahl eingeben, z. B. 1234,50	Взнос: введите сумму числом, напр. 1234,50	Внесок: введіть суму числом, напр. 1234,50
+Składka nie może być ujemna	The premium cannot be negative	Der Beitrag darf nicht negativ sein	Взнос не может быть отрицательным	Внесок не може бути від’ємним
+Składka: kwota jest za duża	Premium: the amount is too large	Beitrag: Der Betrag ist zu hoch	Взнос: сумма слишком большая	Внесок: сума завелика
+Kwota następnej płatności: wpisz kwotę liczbą, np. 1234,50	Next payment amount: enter it as a number, e.g. 1234.50	Betrag der nächsten Zahlung: als Zahl eingeben, z. B. 1234,50	Сумма следующего платежа: введите числом, напр. 1234,50	Сума наступного платежу: введіть числом, напр. 1234,50
+Kwota następnej płatności nie może być ujemna	The next payment amount cannot be negative	Der Betrag der nächsten Zahlung darf nicht negativ sein	Сумма следующего платежа не может быть отрицательной	Сума наступного платежу не може бути від’ємною
+Kwota następnej płatności: kwota jest za duża	Next payment amount: the amount is too large	Betrag der nächsten Zahlung: Der Betrag ist zu hoch	Сумма следующего платежа: слишком большая	Сума наступного платежу: завелика

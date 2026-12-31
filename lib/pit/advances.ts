@@ -1,4 +1,5 @@
-import { pitParams, type PitParams } from './params'
+import { healthRyczaltAmounts, pitParams, type PitParams } from './params'
+import { round2, roundWhole } from '@/lib/utils'
 
 /**
  * Zaliczki na podatek dochodowy przedsiębiorcy (PIT) liczone metodą narastającą, jak w programach
@@ -55,19 +56,29 @@ export interface PitPeriodResult {
   byRate?: { rate: number; revenue: number; base: number; tax: number }[]
 }
 
-const r2 = (n: number) => Math.round(n * 100) / 100
-const r0 = (n: number) => Math.round(n)
+const r0 = roundWhole
 
-/** Podatek wg skali od podstawy rocznej (narastającej). */
+/** Podatek wg skali od podstawy rocznej (narastającej), w pełnych złotych. */
 export function scaleTax(base: number, p: PitParams): number {
-  if (base <= 0) return 0
-  const t = base <= p.scaleThreshold
-    ? base * p.scaleLow - p.taxReducingAmount
-    : p.scaleThreshold * p.scaleLow - p.taxReducingAmount + (base - p.scaleThreshold) * p.scaleHigh
-  return Math.max(0, r0(t))
+  return r0(scaleTaxExact(base, p))
 }
 
-export function computePitAdvances(year: number, months: PitMonthInput[], s: PitSettingsInput, params?: PitParams): PitPeriodResult[] {
+/** Podatek wg skali z groszami – w zeznaniu rocznym zaokrągla się dopiero podatek należny. */
+export function scaleTaxExact(base: number, p: PitParams): number {
+  if (base <= 0) return 0
+  const t =
+    base <= p.scaleThreshold
+      ? base * p.scaleLow - p.taxReducingAmount
+      : p.scaleThreshold * p.scaleLow - p.taxReducingAmount + (base - p.scaleThreshold) * p.scaleHigh
+  return Math.max(0, round2(t))
+}
+
+export function computePitAdvances(
+  year: number,
+  months: PitMonthInput[],
+  s: PitSettingsInput,
+  params?: PitParams,
+): PitPeriodResult[] {
   const p = params ?? pitParams(year)
   const byMonth = new Map(months.map(m => [m.month, m]))
   const share = s.share > 0 && s.share <= 1 ? s.share : 1
@@ -75,7 +86,10 @@ export function computePitAdvances(year: number, months: PitMonthInput[], s: Pit
   const out: PitPeriodResult[] = []
   let paid = 0
   for (const end of ends) {
-    let revenue = 0, costs = 0, social = 0, health = 0
+    let revenue = 0,
+      costs = 0,
+      social = 0,
+      health = 0
     const rates: Record<string, number> = {}
     for (let m = 1; m <= end; m++) {
       const x = byMonth.get(m)
@@ -86,35 +100,37 @@ export function computePitAdvances(year: number, months: PitMonthInput[], s: Pit
       health += x.health
       for (const [k, v] of Object.entries(x.revenueByRate ?? {})) rates[k] = (rates[k] ?? 0) + v
     }
-    revenue = r2(revenue * share)
-    costs = r2(costs * share)
-    const income = r2(revenue - costs)
+    revenue = round2(revenue * share)
+    costs = round2(costs * share)
+    const income = round2(revenue - costs)
     let healthDeduct = 0
     let lossUsed = 0
     let base = 0
     let tax = 0
     let byRate: PitPeriodResult['byRate']
     if (s.form === 'ryczalt') {
-      healthDeduct = r2(health * p.ryczaltHealthDeductShare)
+      healthDeduct = round2(health * p.ryczaltHealthDeductShare)
       const total = Object.values(rates).reduce((a, b) => a + b, 0) * share
+      // Strata z lat ubiegłych też obniża przychód na ryczałcie (art. 11 ust. 1 ustawy o ryczałcie)
+      lossUsed = round2(Math.max(0, Math.min(s.lossDeduction, total - social - healthDeduct)))
       byRate = []
-      // Odliczenia (składki) rozkładamy na stawki proporcjonalnie do przychodu
+      // Odliczenia (strata i składki) rozkładamy na stawki proporcjonalnie do przychodu
       for (const [k, v] of Object.entries(rates).sort((a, b) => Number(b[0]) - Number(a[0]))) {
-        const rev = r2(v * share)
-        const part = total > 0 ? (rev / total) * (social + healthDeduct) : 0
+        const rev = round2(v * share)
+        const part = total > 0 ? (rev / total) * (lossUsed + social + healthDeduct) : 0
         const b = Math.max(0, r0(rev - part))
         const rate = Number(k)
-        const t = b * rate / 100
-        byRate.push({ rate, revenue: rev, base: b, tax: r2(t) })
+        const t = (b * rate) / 100
+        byRate.push({ rate, revenue: rev, base: b, tax: round2(t) })
         base += b
         tax += t
       }
       tax = Math.max(0, r0(tax))
     } else {
       const afterSocial = income - social
-      if (s.form === 'liniowy') healthDeduct = r2(Math.min(health, p.linearHealthLimit))
+      if (s.form === 'liniowy') healthDeduct = round2(Math.min(health, p.linearHealthLimit))
       const beforeLoss = afterSocial - healthDeduct
-      lossUsed = r2(Math.max(0, Math.min(s.lossDeduction, beforeLoss)))
+      lossUsed = round2(Math.max(0, Math.min(s.lossDeduction, beforeLoss)))
       base = Math.max(0, r0(beforeLoss - lossUsed))
       tax = s.form === 'liniowy' ? Math.max(0, r0(base * p.linearRate)) : scaleTax(base, p)
     }
@@ -124,7 +140,7 @@ export function computePitAdvances(year: number, months: PitMonthInput[], s: Pit
       revenueCum: revenue,
       costsCum: costs,
       incomeCum: income,
-      socialCum: r2(social),
+      socialCum: round2(social),
       healthDeductCum: healthDeduct,
       lossUsed,
       baseCum: base,
@@ -143,12 +159,20 @@ export function computePitAdvances(year: number, months: PitMonthInput[], s: Pit
  * Skala i liniowy: od dochodu z poprzedniego miesiąca (po odliczeniu składek społecznych), nie mniej niż minimum.
  * Ryczałt: kwota wg przychodu od początku roku.
  */
-export function ownerHealth(form: PitForm | string | null | undefined, prevMonthIncome: number, prevMonthSocial: number, yearRevenueToDate: number, p: PitParams): number {
+export function ownerHealth(
+  form: PitForm | string | null | undefined,
+  prevMonthIncome: number,
+  prevMonthSocial: number,
+  yearRevenueToDate: number,
+  p: PitParams,
+): number {
   if (form === 'ryczalt') {
-    const h = p.healthRyczalt
+    // brak komunikatu GUS: symulacja (oznaczana w widokach, blokuje KEDU) – nigdy zero
+    const h = healthRyczaltAmounts(p, { simulate: true }).amounts
+    if (!h) throw new Error(`Brak kwot składki zdrowotnej na ryczałcie na ${p.year} r.`)
     return yearRevenueToDate > 300_000 ? h.above300k : yearRevenueToDate > 60_000 ? h.upTo300k : h.upTo60k
   }
   const base = Math.max(0, prevMonthIncome - prevMonthSocial)
   const rate = form === 'liniowy' ? p.healthLinearRate : p.healthScaleRate
-  return r2(Math.max(p.healthMin, base * rate))
+  return round2(Math.max(p.healthMin, base * rate))
 }

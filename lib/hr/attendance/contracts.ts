@@ -1,3 +1,4 @@
+import { APP_TIME_ZONE } from '@/lib/country'
 import { CONTRACT_REMINDER_DAYS } from './reminder-days'
 
 interface WithContract {
@@ -7,7 +8,12 @@ interface WithContract {
 }
 
 const todayPl = () =>
-  new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Warsaw', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
+  new Intl.DateTimeFormat('en-CA', {
+    timeZone: APP_TIME_ZONE,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date())
 
 /** Aktywne osoby, którym umowa kończy się w ciągu 30 dni (albo wygasła w ostatnich 14 dniach). */
 export function endingContracts<T extends WithContract>(workers: T[], today = todayPl()) {

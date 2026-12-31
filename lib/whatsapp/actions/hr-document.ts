@@ -7,7 +7,7 @@ import type { WhatsAppAction } from '../router'
 
 /**
  * Dokumentacja pracownika przez WhatsApp: zdjęcie albo PDF z podpisem o badaniach, BHP, uprawnieniach
- * czy certyfikacie („badania Jan Kowalski”, „BHP Nowak”, „uprawnienia SEP Kowalski”) → MiSKA odczytuje
+ * czy certyfikacie („badania Jan Kowalski”, „BHP Nowak”, „uprawnienia SEP Kowalski”) → MiSKa odczytuje
  * rodzaj, numer i daty ważności, dopasowuje osobę z kartoteki i zapisuje dokument „do zatwierdzenia”.
  * Tylko firmy z modułem Kadry i osoby z uprawnieniem „Kadry i płace”. Plik bez takiego podpisu idzie dalej jak zwykły dokument.
  */

@@ -8,15 +8,22 @@ export type CommentVisibility = 'client' | 'internal'
 
 export const COMMENT_TARGETS: CommentTarget[] = ['ksef', 'sale', 'document', 'bank_tx']
 /** bank_tx = operacja z wyciągu (bank_transactions): opis dla księgowej, np. „zwrot błędnie wysłanej płatności”. */
-export const COMMENT_TABLE: Record<CommentTarget, string> = { ksef: 'ksef_imported_invoices', sale: 'sales_invoices', document: 'documents', bank_tx: 'bank_transactions' }
+export const COMMENT_TABLE: Record<CommentTarget, string> = {
+  ksef: 'ksef_imported_invoices',
+  sale: 'sales_invoices',
+  document: 'documents',
+  bank_tx: 'bank_transactions',
+}
 
 export const VISIBILITY_LABELS: Record<CommentVisibility, string> = { client: 'Z klientem', internal: 'Wewnętrzne' }
 
-/** Kto widzi komentarze wewnętrzne: superadmin, konto księgowe albo rola „Księgowa” w tej firmie. */
-export function canSeeInternal(globalRole: string | null | undefined, companyRole: string | null | undefined, isSuperAdmin: boolean): boolean {
+/**
+ * Kto widzi komentarze wewnętrzne: superadmin albo osoba z rolą „Księgowa” (accountant/accountant_admin)
+ * W TEJ firmie. Globalna rola konta (biuro) nie wystarcza – można ją wybrać przy rejestracji (E-4, przegląd 15.12).
+ */
+export function canSeeInternal(companyRoles: readonly (string | null | undefined)[], isSuperAdmin: boolean): boolean {
   if (isSuperAdmin) return true
-  if (globalRole === 'accountant' || globalRole === 'accountant_admin') return true
-  return companyRole === 'accountant'
+  return companyRoles.some(r => r === 'accountant' || r === 'accountant_admin')
 }
 
 export function isCommentTarget(v: unknown): v is CommentTarget {

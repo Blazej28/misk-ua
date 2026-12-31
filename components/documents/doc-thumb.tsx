@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { FileText, Loader2 } from 'lucide-react'
+import { cn } from '@/lib/utils'
 
 const PDFJS_WORKER = '/pdfjs/pdf.worker.min.mjs'
 const IMAGE = /^image\/(jpe?g|png|webp|gif)$/i
@@ -65,7 +66,18 @@ export function renderPdfPage(url: string, width: number): Promise<string> {
 }
 
 /** Miniaturka dokumentu: zdjęcie wprost, PDF – pierwsza strona, inne pliki – ikona. */
-export function DocThumb({ doc, width, className = '' }: { doc: ThumbDoc; width: number; className?: string }) {
+export function DocThumb({
+  doc,
+  width,
+  className = '',
+  fit = 'cover',
+}: {
+  doc: ThumbDoc
+  width: number
+  className?: string
+  /** 'contain' – cała strona bez przycinania (duży podgląd do czytania) */
+  fit?: 'cover' | 'contain'
+}) {
   const [src, setSrc] = useState<string | null>(null)
   const [failed, setFailed] = useState(false)
   const url = doc.fileUrl
@@ -85,17 +97,18 @@ export function DocThumb({ doc, width, className = '' }: { doc: ThumbDoc; width:
     }
   }, [url, width, image, pdf])
 
-  const box = `flex items-center justify-center overflow-hidden rounded-md border bg-white ${className}`
+  const box = cn('flex items-center justify-center overflow-hidden rounded-md border bg-white', className)
+  const fitCls = fit === 'contain' ? 'object-contain object-top' : 'object-cover object-top'
   if (url && image && !failed) {
     // eslint-disable-next-line @next/next/no-img-element
-    return <img src={url} alt="" loading="lazy" onError={() => setFailed(true)} className={`${box} object-cover object-top`} />
+    return <img src={url} alt="" loading="lazy" onError={() => setFailed(true)} className={`${box} ${fitCls}`} />
   }
   if (src) {
     // eslint-disable-next-line @next/next/no-img-element
-    return <img src={src} alt="" className={`${box} object-cover object-top`} />
+    return <img src={src} alt="" className={`${box} ${fitCls}`} />
   }
   return (
-    <span className={`${box} bg-muted text-muted-foreground`}>
+    <span className={cn(box, 'bg-muted text-muted-foreground')}>
       {url && pdf && !failed ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileText className="h-5 w-5" />}
     </span>
   )

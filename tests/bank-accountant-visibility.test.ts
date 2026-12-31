@@ -2,7 +2,12 @@ import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('@/lib/supabase/server', () => ({ createServiceRoleClient: () => ({}) }))
 
-import { accountantSeesAccount, accountantSeesByDefault, filterTxQuery, visibilityFor } from '@/lib/bank/accountant-visibility'
+import {
+  accountantSeesAccount,
+  accountantSeesByDefault,
+  filterTxQuery,
+  visibilityFor,
+} from '@/lib/bank/accountant-visibility'
 
 const JDG_KPIR = { legal_form: 'jdg', tax_form: 'liniowy' }
 const JDG_RYCZALT = { legal_form: 'jdg', tax_form: 'ryczalt' }
@@ -48,7 +53,10 @@ describe('rachunki widoczne dla księgowej', () => {
   })
   it('filtr zapytania o operacje', () => {
     const calls: unknown[][] = []
-    const q = { in: (...a: unknown[]) => (calls.push(['in', ...a]), q), or: (...a: unknown[]) => (calls.push(['or', ...a]), q) }
+    const q = {
+      in: (...a: unknown[]) => (calls.push(['in', ...a]), q),
+      or: (...a: unknown[]) => (calls.push(['or', ...a]), q),
+    }
     filterTxQuery(q, visibilityFor('company_owner', JDG_KPIR, accounts))
     expect(calls).toEqual([])
     filterTxQuery(q, visibilityFor('accountant', JDG_KPIR, accounts))

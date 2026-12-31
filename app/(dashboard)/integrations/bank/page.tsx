@@ -10,9 +10,17 @@ import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { api } from '@/components/invoicing/api'
+import { api } from '@/lib/http/client'
+import { BankConnections } from '@/components/bank/bank-connections'
 import { checkAccount, KIND_LABEL, prettyAccount, type AccountKind } from '@/lib/bank/accounts'
-import { byKind, KINDS, SOURCE_LABEL, selectCls, useBankOverview, type Account } from '@/components/bank/accounts-shared'
+import {
+  byKind,
+  KINDS,
+  SOURCE_LABEL,
+  selectCls,
+  useBankOverview,
+  type Account,
+} from '@/components/bank/accounts-shared'
 
 export default function BankIntegrationPage() {
   return (
@@ -23,8 +31,8 @@ export default function BankIntegrationPage() {
 }
 
 /**
- * Ustawienia → Integracje → „Rachunki bankowe”: lista rachunków, ręczne dodanie rachunku i usunięte rachunki.
- * Na Rachunkach firmy zostaje sam podgląd. Połączenia z bankiem w UA nie ma (Enable Banking działa tylko w EOG) – wyciągi wgrywa się z plików.
+ * Ustawienia → Integracje → „Bank – rachunki i połączenia”: połączenie z bankiem (kraj, bank, „Połącz z bankiem”, „Odnów zgodę”, „Odłącz”),
+ * ręczne dodanie rachunku i usunięte rachunki. Na Rachunkach firmy zostaje sam podgląd i „Odśwież teraz”.
  */
 function BankIntegration() {
   const { activeCompany } = useApp()
@@ -57,7 +65,13 @@ function BankIntegration() {
     try {
       const r = await api<{ existed?: boolean }>('/api/invoicing/bank-accounts', {
         method: 'POST',
-        body: JSON.stringify({ company_id: cid, account_number: formCheck.number, name: form.name, kind: form.kind, bank_name: formCheck.bank }),
+        body: JSON.stringify({
+          company_id: cid,
+          account_number: formCheck.number,
+          name: form.name,
+          kind: form.kind,
+          bank_name: formCheck.bank,
+        }),
       })
       toast.success(r.existed ? 'Ten rachunek już był na liście — zaktualizowano go' : 'Dodano rachunek')
       setForm({ account_number: '', name: '', kind: 'additional' })
@@ -74,18 +88,23 @@ function BankIntegration() {
   return (
     <div className="space-y-6">
       <div className="space-y-1">
-        <Link href="/integrations" className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground">
+        <Link
+          href="/integrations"
+          className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
+        >
           <ArrowLeft className="h-4 w-4" /> Integracje
         </Link>
-        <h1 className="text-2xl font-bold tracking-tight">Rachunki bankowe</h1>
+        <h1 className="text-2xl font-bold tracking-tight">Bank – rachunki i połączenia</h1>
         <p className="text-sm text-muted-foreground">
-          Tu dodajesz rachunki firmy i przywracasz usunięte. Rachunek z wgranego wyciągu dodaje się sam. Historię widać w{' '}
+          Tu łączysz firmę z bankiem i dodajesz rachunki. Salda, historię i „Odśwież teraz” widać w{' '}
           <Link href="/invoices/bank/accounts" className="underline">
             Rachunkach firmy
           </Link>
           .
         </p>
       </div>
+
+      <BankConnections companyId={cid} onChanged={load} />
 
       <Card>
         <CardHeader>
@@ -94,9 +113,17 @@ function BankIntegration() {
         <CardContent className="space-y-2">
           {error && <p className="text-sm text-destructive">{error}</p>}
           {!data && !error && <Loader2 className="h-4 w-4 animate-spin" />}
-          {data && active.length === 0 && <p className="text-sm text-muted-foreground">Nie ma jeszcze rachunków. Wgraj wyciąg albo dodaj rachunek poniżej.</p>}
+          {data && active.length === 0 && (
+            <p className="text-sm text-muted-foreground">
+              Nie ma jeszcze rachunków. Połącz bank, wgraj wyciąg albo dodaj rachunek poniżej.
+            </p>
+          )}
           {active.map(a => (
-            <Link key={a.id} href={`/invoices/bank/accounts/${a.id}`} className="flex flex-wrap items-center justify-between gap-2 rounded-md border p-2 text-sm hover:bg-muted/40">
+            <Link
+              key={a.id}
+              href={`/invoices/bank/accounts/${a.id}`}
+              className="flex flex-wrap items-center justify-between gap-2 rounded-md border p-2 text-sm hover:bg-muted/40"
+            >
               <div className="min-w-0">
                 <div className="font-medium">{a.name || KIND_LABEL[a.kind]}</div>
                 <div className="font-mono text-xs tabular-nums text-muted-foreground break-all">
@@ -119,20 +146,37 @@ function BankIntegration() {
         <CardContent className="grid gap-3 md:grid-cols-[2fr_1.5fr_1fr_auto] md:items-end">
           <div className="space-y-1">
             <Label htmlFor="acc-number">Numer rachunku (NRB lub IBAN)</Label>
-            <Input id="acc-number" value={form.account_number} onChange={e => setForm(f => ({ ...f, account_number: e.target.value }))} placeholder="12 3456 7890 …" />
+            <Input
+              id="acc-number"
+              value={form.account_number}
+              onChange={e => setForm(f => ({ ...f, account_number: e.target.value }))}
+              placeholder="12 3456 7890 …"
+            />
             {formCheck && (
-              <p className={`text-xs ${formCheck.valid ? 'text-emerald-700 dark:text-emerald-400' : 'text-amber-700 dark:text-amber-400'}`}>
+              <p
+                className={`text-xs ${formCheck.valid ? 'text-emerald-700 dark:text-emerald-400' : 'text-amber-700 dark:text-amber-400'}`}
+              >
                 {formCheck.valid ? `Numer poprawny${formCheck.bank ? ` · ${formCheck.bank}` : ''}` : formCheck.problem}
               </p>
             )}
           </div>
           <div className="space-y-1">
             <Label htmlFor="acc-name">Nazwa robocza</Label>
-            <Input id="acc-name" value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} placeholder="np. Rachunek VAT PKO" />
+            <Input
+              id="acc-name"
+              value={form.name}
+              onChange={e => setForm(f => ({ ...f, name: e.target.value }))}
+              placeholder="np. Rachunek VAT PKO"
+            />
           </div>
           <div className="space-y-1">
             <Label htmlFor="acc-kind">Rodzaj</Label>
-            <select id="acc-kind" className={`${selectCls} w-full`} value={form.kind} onChange={e => setForm(f => ({ ...f, kind: e.target.value as AccountKind }))}>
+            <select
+              id="acc-kind"
+              className={`${selectCls} w-full`}
+              value={form.kind}
+              onChange={e => setForm(f => ({ ...f, kind: e.target.value as AccountKind }))}
+            >
               {KINDS.map(k => (
                 <option key={k} value={k}>
                   {KIND_LABEL[k]}
@@ -150,11 +194,17 @@ function BankIntegration() {
         <Card>
           <CardHeader>
             <CardTitle className="text-base">Usunięte rachunki ({rejected.length})</CardTitle>
-            <p className="text-sm text-muted-foreground">Oznaczone jako „to nie jest rachunek firmy”. Przywrócenie oznacza znowu przelewy na ten rachunek jako własne.</p>
+            <p className="text-sm text-muted-foreground">
+              Oznaczone jako „to nie jest rachunek firmy”. Przywrócenie oznacza znowu przelewy na ten rachunek jako
+              własne.
+            </p>
           </CardHeader>
           <CardContent className="space-y-2">
             {rejected.map(a => (
-              <div key={a.id} className="flex flex-wrap items-center justify-between gap-2 rounded-md border p-2 text-sm">
+              <div
+                key={a.id}
+                className="flex flex-wrap items-center justify-between gap-2 rounded-md border p-2 text-sm"
+              >
                 <div className="min-w-0">
                   {a.name && <div className="font-medium">{a.name}</div>}
                   <div className="font-mono tabular-nums break-all">{prettyAccount(a.account_number)}</div>

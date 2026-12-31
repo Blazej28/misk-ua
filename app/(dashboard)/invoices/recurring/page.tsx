@@ -1,6 +1,7 @@
 'use client'
 
 import { HOME_CURRENCY_SHORT } from '@/lib/invoicing/home-currency'
+
 import { InvoicingContextBanner } from '@/components/office/invoicing-context-banner'
 import { Suspense, useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
@@ -11,12 +12,21 @@ import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Switch } from '@/components/ui/switch'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { api } from '@/components/invoicing/api'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { api } from '@/lib/http/client'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
+import { PeriodConflict, type PeriodConflictInfo } from '@/components/invoicing/period-conflict'
 import { PricingForm } from '@/components/billing/pricing-form'
 import { UsagePicker, USAGE_OPTIONS } from '@/components/billing/usage-picker'
 import { useCompanyFromQuery } from '@/lib/use-company-from-query'
 import { InfoTip } from '@/components/personal/info-tip'
+import { todayWarsaw } from '@/lib/hr/contract-period'
 
 interface Schedule {
   id: string
@@ -34,13 +44,22 @@ interface Schedule {
   last_error: string | null
   last_invoice_id: string | null
   template_invoice_id: string | null
-  template: { id: string; number: string | null; buyer_name: string | null; gross_total: number; currency: string } | null
+  template: {
+    id: string
+    number: string | null
+    buyer_name: string | null
+    gross_total: number
+    currency: string
+  } | null
   last_invoice: { id: string; number: string | null } | null
   usage_company_id: string | null
   usage_items: string[] | null
   usage_company: { id: string; name: string } | null
   buyer_company: { id: string; name: string } | null
-  service_items: { name: string; quantity: number; unit_price: number; vat_rate: string }[] | null
+  conflict: PeriodConflictInfo | null
+  service_price_mode?: 'net' | 'gross'
+  service_items:
+    { name: string; quantity: number; unit_price: number; vat_rate: string; source?: string | null }[] | null
 }
 
 const FREQ: Record<Schedule['frequency'], string> = {
@@ -89,16 +108,29 @@ function RecurringInvoices() {
     }
   }
   const runNow = async (s: Schedule) => {
-    if (!window.confirm(`Utworzyć teraz fakturę z datą ${s.next_run}?`)) return
+    if (s.next_run <= todayWarsaw() && !window.confirm(`Utworzyć teraz fakturę z datą ${s.next_run}?`)) return
     setBusy(s.id)
     try {
-      const r = await api<{ number?: string; error?: string }>(`/api/invoicing/recurring/${s.id}/run`, { method: 'POST' })
+      const send = (draft: boolean) =>
+        api<{ number?: string; error?: string; skipped?: boolean }>(`/api/invoicing/recurring/${s.id}/run`, {
+          method: 'POST',
+          body: JSON.stringify({ draft }),
+        })
+      const r = await send(false).catch(e => {
+        // Termin w przyszłości: faktury nie wystawiamy, można przygotować szkic
+        const future = (e as { data?: { future?: boolean } }).data?.future
+        if (future && window.confirm(`${(e as Error).message}\n\nUtworzyć teraz szkic do sprawdzenia?`))
+          return send(true)
+        throw e
+      })
       if (r.number) toast.success(`Wystawiono ${r.number}`)
+      else if (r.skipped) toast.info('W tym okresie nie ma nic do zapłaty – termin przeszedł na następny')
       else toast.info('Utworzono szkic faktury')
       if (r.error) toast.warning(r.error)
       await load()
     } catch (e) {
       toast.error((e as Error).message)
+      await load()
     } finally {
       setBusy(null)
     }
@@ -115,7 +147,10 @@ function RecurringInvoices() {
 
   const saveUsage = async () => {
     if (!usageEdit) return
-    await update(usageEdit.s, { usage_company_id: usageEdit.companyId, usage_items: usageEdit.items } as Partial<Schedule>)
+    await update(usageEdit.s, {
+      usage_company_id: usageEdit.companyId,
+      usage_items: usageEdit.items,
+    } as Partial<Schedule>)
     setUsageEdit(null)
   }
 
@@ -126,12 +161,18 @@ function RecurringInvoices() {
       <InvoicingContextBanner />
       <div className="flex items-center gap-3">
         <Button variant="ghost" size="sm" asChild>
-          <Link href="/invoices">
+          <Link aria-label="Wstecz" href="/invoices">
             <ArrowLeft className="h-4 w-4" />
           </Link>
         </Button>
         <div>
-          <h1 className="text-2xl font-bold">Faktury cykliczne <InfoTip icon="help" label="Co tu widać?">Nowy harmonogram ustawisz przyciskiem „Cyklicznie” na wystawionej fakturze. Faktury powstają codziennie rano.</InfoTip></h1>
+          <h1 className="text-2xl font-bold">
+            Faktury cykliczne{' '}
+            <InfoTip icon="help" label="Co tu widać?">
+              Nowy harmonogram ustawisz przyciskiem „Cyklicznie” na wystawionej fakturze. Faktury powstają codziennie
+              rano.
+            </InfoTip>
+          </h1>
         </div>
         <Button variant="outline" size="sm" className="ml-auto" onClick={() => setShowPricing(v => !v)}>
           <Coins className="mr-2 h-4 w-4" /> Cennik zużycia
@@ -139,7 +180,9 @@ function RecurringInvoices() {
       </div>
       {showPricing && (
         <div className="rounded-lg border p-4">
-          <p className="mb-3 text-sm font-medium">Cennik zużycia (doliczany do faktur cyklicznych z włączonym zużyciem)</p>
+          <p className="mb-3 text-sm font-medium">
+            Cennik zużycia (doliczany do faktur cyklicznych z włączonym zużyciem)
+          </p>
           <PricingForm companyId={activeCompany.id} />
         </div>
       )}
@@ -151,7 +194,9 @@ function RecurringInvoices() {
         <div className="rounded-lg border border-dashed p-10 text-center">
           <Repeat className="mx-auto h-8 w-8 text-muted-foreground" />
           <p className="mt-2 font-medium">Brak faktur cyklicznych</p>
-          <p className="text-sm text-muted-foreground">Otwórz fakturę, którą wystawiasz regularnie, i kliknij „Cyklicznie”.</p>
+          <p className="text-sm text-muted-foreground">
+            Otwórz fakturę, którą wystawiasz regularnie, i kliknij „Cyklicznie”.
+          </p>
         </div>
       ) : (
         <div className="rounded-lg border">
@@ -177,19 +222,34 @@ function RecurringInvoices() {
                       {s.auto_ksef && <Badge variant="secondary">KSeF</Badge>}
                       {s.auto_email && <Badge variant="secondary">e-mail</Badge>}
                       {s.usage_company && (s.usage_items?.length ?? 0) > 0 && (
-                        <Badge variant="secondary" title={(s.usage_items ?? []).map(k => USAGE_OPTIONS.find(o => o.key === k)?.label ?? k).join(', ')}>
+                        <Badge
+                          variant="secondary"
+                          title={(s.usage_items ?? [])
+                            .map(k => USAGE_OPTIONS.find(o => o.key === k)?.label ?? k)
+                            .join(', ')}
+                        >
                           + zużycie: {s.usage_company.name}
                         </Badge>
                       )}
                     </div>
-                    {s.last_error && <p className="mt-1 text-xs text-destructive">{s.last_error}</p>}
+                    {s.conflict ? (
+                      <PeriodConflict scheduleId={s.id} conflict={s.conflict} onDone={load} />
+                    ) : (
+                      s.last_error && <p className="mt-1 text-xs text-destructive">{s.last_error}</p>
+                    )}
                   </TableCell>
                   <TableCell className="text-sm">
                     {s.buyer_company && !s.template_invoice_id ? (
                       <>
                         <span>Usługi biura</span>
                         <p className="text-xs text-muted-foreground">
-                          {s.buyer_company.name} · {(s.service_items ?? []).reduce((a, i) => a + i.quantity * i.unit_price, 0).toFixed(2)} {HOME_CURRENCY_SHORT} netto
+                          {s.buyer_company.name} ·{' '}
+                          {(s.service_items ?? [])
+                            .filter(i => !i.source || i.source === 'fixed')
+                            .reduce((a, i) => a + i.quantity * i.unit_price, 0)
+                            .toFixed(2)}{' '}
+                          {s.service_price_mode === 'gross' ? 'PLN brutto' : 'PLN netto'}
+                          {(s.service_items ?? []).some(i => i.source && i.source !== 'fixed') ? ' + zmienne' : ''}
                         </p>
                       </>
                     ) : s.template ? (
@@ -227,7 +287,13 @@ function RecurringInvoices() {
                     <Switch checked={s.active} onCheckedChange={v => update(s, { active: v })} />
                   </TableCell>
                   <TableCell className="whitespace-nowrap text-right">
-                    <Button variant="ghost" size="icon" title="Utwórz teraz" disabled={!s.active || busy === s.id} onClick={() => runNow(s)}>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      title="Utwórz teraz"
+                      disabled={!s.active || busy === s.id}
+                      onClick={() => runNow(s)}
+                    >
                       {busy === s.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <Play className="h-4 w-4" />}
                     </Button>
                     <Button

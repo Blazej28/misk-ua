@@ -2,7 +2,7 @@ import { matchCompanyInText } from './company-match'
 import { IW_ISSUER } from '@/lib/invoicing/invoice-wa-texts'
 
 /**
- * Firma wystawiająca fakturę z prośby („Wystaw z Goldfisha fakturę dla firmy X …”).
+ * Firma wystawiająca fakturę z prośby („Wystaw z Zefira fakturę dla firmy X …”).
  * Najpierw nazwa po „z / ze / od …” (wystawca), potem reszta wiadomości bez części o nabywcy –
  * żeby nabywca, który jest też firmą użytkownika, nie został wybrany jako wystawca.
  * `normalized` – tekst po normalizacji (małe litery, bez ogonków). Brak dopasowania → null (zostaje firma domyślna).

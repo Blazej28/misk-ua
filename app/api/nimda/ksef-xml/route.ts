@@ -3,7 +3,7 @@ import { createServiceRoleClient } from '@/lib/supabase/server'
 import { requireSuperAdmin } from '@/lib/company-lifecycle'
 import { KSEF_NUMBER_PATTERN, XML_MAX_ATTEMPTS, XML_SUBJECTS } from '@/lib/ksef/xml-backfill'
 import { activeRun, closeStaleRuns, createRun, requestStop, runHop } from '@/lib/ksef/xml-runs'
-import { safeErrorText } from '@/lib/security/safe-error'
+import { safeErrorStatus, safeErrorText } from '@/lib/security/safe-error'
 
 /**
  * Panel superadmina: treść (XML z pozycjami) faktur zakupowych z KSeF.
@@ -24,13 +24,19 @@ async function status() {
     .select('company_id')
     .in('connection_status', ['connected', 'permissions_granted'])
   const ids = (integrations ?? []).map(i => String(i.company_id))
-  const { data: companies } = ids.length ? await supabase.from('companies').select('id, name').in('id', ids) : { data: [] }
+  const { data: companies } = ids.length
+    ? await supabase.from('companies').select('id, name').in('id', ids)
+    : { data: [] }
   const names = new Map((companies ?? []).map(c => [String(c.id), String(c.name ?? '')]))
 
   const rows = await Promise.all(
     ids.map(async id => {
       const base = () =>
-        supabase.from('ksef_imported_invoices').select('id', { count: 'exact', head: true }).eq('company_id', id).in('subject_type', XML_SUBJECTS)
+        supabase
+          .from('ksef_imported_invoices')
+          .select('id', { count: 'exact', head: true })
+          .eq('company_id', id)
+          .in('subject_type', XML_SUBJECTS)
           .filter('ksef_number', 'match', KSEF_NUMBER_PATTERN)
       const [all, withXml, errors, gaveUp] = await Promise.all([
         base(),
@@ -73,10 +79,19 @@ async function status() {
   ])
 
   // Błędy pogrupowane wg powodu (numery z KSeF się różnią, więc wycinamy je z treści)
-  const groups = new Map<string, { reason: string; count: number; company_ids: string[]; examples: string[]; last_at: string | null }>()
+  const groups = new Map<
+    string,
+    { reason: string; count: number; company_ids: string[]; examples: string[]; last_at: string | null }
+  >()
   for (const r of errRows ?? []) {
     const reason = String(r.xml_error).replace(/\d{10}-\d{8}-[0-9A-F]{6,}-[0-9A-F]{2}/gi, '…')
-    const g = groups.get(reason) ?? { reason, count: 0, company_ids: [], examples: [], last_at: r.xml_error_at as string | null }
+    const g = groups.get(reason) ?? {
+      reason,
+      count: 0,
+      company_ids: [],
+      examples: [],
+      last_at: r.xml_error_at as string | null,
+    }
     g.count++
     if (!g.company_ids.includes(String(r.company_id))) g.company_ids.push(String(r.company_id))
     if (g.examples.length < 3 && r.ksef_number) g.examples.push(String(r.ksef_number))
@@ -105,8 +120,8 @@ export async function GET() {
 async function start(trigger: string) {
   const run = await createRun(trigger)
   after(async () => {
-    const r = await runHop(run.id, 0).catch(e => ({ error: (e as Error).message }))
-    console.log('[nimda/ksef-xml]', JSON.stringify(r))
+    const r = await runHop(run.id, 0).catch(e => ({ error: safeErrorText(e) }))
+    console.info('[nimda/ksef-xml]', JSON.stringify(r))
   })
 }
 
@@ -118,7 +133,11 @@ export async function POST(request: NextRequest) {
 
   if (action === 'stop') {
     const ok = await requestStop()
-    return NextResponse.json({ success: true, message: ok ? 'Zatrzymuję po bieżącej fakturze' : 'Nic nie jest pobierane', ...(await status()) })
+    return NextResponse.json({
+      success: true,
+      message: ok ? 'Zatrzymuję po bieżącej fakturze' : 'Nic nie jest pobierane',
+      ...(await status()),
+    })
   }
 
   if (action === 'retry') {
@@ -131,12 +150,17 @@ export async function POST(request: NextRequest) {
       .not('xml_error', 'is', null)
     if (body?.company_id) q = q.eq('company_id', String(body.company_id))
     const { error } = await q
-    if (error) return NextResponse.json({ success: false, error: safeErrorText(error?.message) }, { status: 500 })
+    if (error)
+      return NextResponse.json(
+        { success: false, error: safeErrorText(error?.message) },
+        { status: safeErrorStatus(error?.message) },
+      )
     if (!(await activeRun())) await start('retry')
     return NextResponse.json({ success: true, message: 'Ponawiam pobieranie faktur z błędami', ...(await status()) })
   }
 
-  if (await activeRun()) return NextResponse.json({ success: true, started: false, message: 'Pobieranie już trwa', ...(await status()) })
+  if (await activeRun())
+    return NextResponse.json({ success: true, started: false, message: 'Pobieranie już trwa', ...(await status()) })
   await start('manual')
   return NextResponse.json({ success: true, started: true, message: 'Pobieranie ruszyło', ...(await status()) })
 }

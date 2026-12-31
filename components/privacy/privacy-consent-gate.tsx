@@ -13,6 +13,7 @@ import {
 } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
+import { consentFrom, consentRetryMs } from '@/lib/privacy/consent-state'
 
 /**
  * Okno akceptacji polityki prywatności. Pokazuje się po zalogowaniu, dopóki użytkownik
@@ -37,16 +38,30 @@ export function PrivacyConsentGate() {
 
   useEffect(() => {
     let alive = true
-    fetch('/api/privacy-consent', { cache: 'no-store' })
-      .then(r => (r.ok ? r.json() : null))
-      .then(d => {
-        if (!alive || !d) return
-        setVersion(d.version)
-        setOpen(d.accepted === false)
-      })
-      .catch(() => {})
+    let timer: ReturnType<typeof setTimeout> | undefined
+    // Nie udało się sprawdzić (błąd serwera, brak sieci) – program działa dalej, a my pytamy ponownie, coraz rzadziej
+    const check = async (attempt: number) => {
+      let data: unknown = null
+      try {
+        const r = await fetch('/api/privacy-consent', { cache: 'no-store' })
+        if (r.status === 401) return
+        if (r.ok) data = await r.json()
+      } catch {
+        /* brak sieci */
+      }
+      if (!alive) return
+      const status = consentFrom(data)
+      if (status === 'unknown') {
+        timer = setTimeout(() => void check(attempt + 1), consentRetryMs(attempt))
+        return
+      }
+      setVersion((data as { version: string }).version)
+      setOpen(status === 'not_accepted')
+    }
+    void check(0)
     return () => {
       alive = false
+      clearTimeout(timer)
     }
   }, [])
 
@@ -79,10 +94,14 @@ export function PrivacyConsentGate() {
           </AlertDialogTitle>
           <AlertDialogDescription asChild>
             <div className="space-y-2 text-sm">
-              <p>Dane Twojej firmy, faktury i dane osobowe przechowujemy w naszej zamkniętej bazie. Nie sprzedajemy ich i nie udostępniamy nikomu poza usługami potrzebnymi do działania aplikacji.</p>
               <p>
-                Gdy korzystasz z odczytu dokumentów lub asystenta MiSKA, potrzebny fragment trafia do modelu AI tylko na czas odpowiedzi.
-                Dostawcy AI <strong>nie trenują modeli na Twoich danych</strong>, a my wymagamy od nich, żeby nie zapisywali treści zapytań.
+                Dane Twojej firmy, faktury i dane osobowe przechowujemy w naszej zamkniętej bazie. Nie sprzedajemy ich i
+                nie udostępniamy nikomu poza usługami potrzebnymi do działania aplikacji.
+              </p>
+              <p>
+                Gdy korzystasz z odczytu dokumentów lub asystenta MiSKa, potrzebny fragment trafia do modelu AI tylko na
+                czas odpowiedzi. Dostawcy AI <strong>nie trenują modeli na Twoich danych</strong>, a my wymagamy od
+                nich, żeby nie zapisywali treści zapytań.
               </p>
               <p>
                 Szczegóły, w tym Twoje prawa z RODO, są w{' '}
@@ -102,8 +121,18 @@ export function PrivacyConsentGate() {
             </div>
           </AlertDialogDescription>
         </AlertDialogHeader>
-        <label className="flex items-start gap-3 rounded-md border p-3 text-sm">
-          <Checkbox checked={checked} onCheckedChange={v => setChecked(v === true)} className="mt-0.5" />
+        <label
+          className={`flex cursor-pointer items-start gap-3 rounded-md border-2 p-3 text-sm font-medium text-foreground transition-colors ${
+            checked
+              ? 'border-primary bg-primary/10'
+              : 'border-primary/50 bg-primary/5 hover:border-primary hover:bg-primary/10'
+          }`}
+        >
+          <Checkbox
+            checked={checked}
+            onCheckedChange={v => setChecked(v === true)}
+            className="mt-0.5 size-5 border-2 border-primary bg-white hover:border-primary"
+          />
           <span>Akceptuję regulamin wraz z umową powierzenia oraz zapoznałem(-am) się z polityką prywatności.</span>
         </label>
         {error && <p className="text-sm text-destructive">{error}</p>}

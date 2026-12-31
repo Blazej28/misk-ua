@@ -7,7 +7,8 @@ import { VOICE_LOCALE } from '@/lib/voice/voice-locale'
 import { ensureCase } from '@/lib/messages/cases'
 
 /** Prefiksy, po których tekst idzie do księgowej („do księgowej: …”, „wiadomość: …”). */
-const PREFIX = /^((?:запитаи|спитаи|попроси) (?:мого |мою |нашого |нашу )?бухгалтер[а-яіїєґ]*|питання (?:до |для )?бухгалтер[а-яіїєґ]*|(?:передаи|перешли|надішли|відправ) (?:це |запис |голосове )?(?:до |для )?бухгалтер[а-яіїєґ]*|бухгалтеру|до бухгалтера|для бухгалтера|повідомлення бухгалтеру|zapytaj (?:moja |naszej |mojej )?ksiegow(?:a|ej)|przekaz (?:to |nagranie )?(?:do )?ksiegowej|do ksiegowej|napisz do ksiegowej|wiadomosc do ksiegowej|wiadomosc|ksiegowa|@ksiegowa)\s*[:,\-–]?\s*/
+const PREFIX =
+  /^((?:запитаи|спитаи|попроси) (?:мого |мою |нашого |нашу )?бухгалтер[а-яіїєґ]*|питання (?:до |для )?бухгалтер[а-яіїєґ]*|(?:передаи|перешли|надішли|відправ) (?:це |запис |голосове )?(?:до |для )?бухгалтер[а-яіїєґ]*|бухгалтеру|до бухгалтера|для бухгалтера|повідомлення бухгалтеру|zapytaj (?:moja |naszej |mojej )?ksiegow(?:a|ej)|przekaz (?:to |nagranie )?(?:do )?ksiegowej|do ksiegowej|napisz do ksiegowej|wiadomosc do ksiegowej|wiadomosc|ksiegowa|@ksiegowa)\s*[:,\-–]?\s*/
 
 export const WHATSAPP_THREAD_PREFIX = 'WhatsApp'
 
@@ -27,25 +28,37 @@ export async function whatsappThreadFor(companyId: string, user: { id: string; n
  * Rozmowa „<prefiks>: <osoba>” z księgową firmy (np. „WhatsApp: …”, „Wiadomości głosowe: …”).
  * Rozmowa jest sprawą (status, przypisana księgowa, kanał odpowiedzi): WhatsApp → odpowiedź wraca na WhatsApp, reszta → panel.
  */
-export async function accountantThreadFor(companyId: string, user: { id: string; name: string }, prefix: string): Promise<string | null> {
+export async function accountantThreadFor(
+  companyId: string,
+  user: { id: string; name: string },
+  prefix: string,
+): Promise<string | null> {
   const threadId = await findOrCreateThread(companyId, user, prefix)
   if (threadId) {
-    await ensureCase(threadId, { companyId, clientUserId: user.id, channel: prefix === WHATSAPP_THREAD_PREFIX ? 'whatsapp' : 'app' }).catch(e =>
-      console.error('[whatsapp/message] sprawa:', (e as Error).message),
-    )
+    await ensureCase(threadId, {
+      companyId,
+      clientUserId: user.id,
+      channel: prefix === WHATSAPP_THREAD_PREFIX ? 'whatsapp' : 'app',
+    }).catch(e => console.error('[whatsapp/message] sprawa:', (e as Error).message))
   }
   return threadId
 }
 
-async function findOrCreateThread(companyId: string, user: { id: string; name: string }, prefix: string): Promise<string | null> {
+async function findOrCreateThread(
+  companyId: string,
+  user: { id: string; name: string },
+  prefix: string,
+): Promise<string | null> {
   const supabase = createServiceRoleClient()
   const subject = `${prefix}: ${user.name}`.slice(0, 200)
+  // Wątki założone przed zmianą pisowni asystentki (MiSKa → MiSKa) też są „tym samym” wątkiem
+  const subjects = prefix === 'MiSKa' ? [subject, `MiSKa: ${user.name}`.slice(0, 200)] : [subject]
   const { data: existing } = await supabase
     .from('message_threads')
     .select('id')
     .eq('company_id', companyId)
     .eq('created_by', user.id)
-    .eq('subject', subject)
+    .in('subject', subjects)
     .order('created_at', { ascending: false })
     .limit(1)
   if (existing && existing.length) return existing[0].id as string
@@ -54,7 +67,8 @@ async function findOrCreateThread(companyId: string, user: { id: string; name: s
   const { data: members } = await supabase.from('company_users').select('user_id, role').eq('company_id', companyId)
   const others = (members ?? []).filter(m => m.user_id !== user.id)
   let recipients = others.filter(m => m.role === 'accountant').map(m => m.user_id)
-  if (!recipients.length) recipients = others.filter(m => m.role === 'company_owner' || m.role === 'company_admin').map(m => m.user_id)
+  if (!recipients.length)
+    recipients = others.filter(m => m.role === 'company_owner' || m.role === 'company_admin').map(m => m.user_id)
   recipients = [...new Set(recipients)]
   if (!recipients.length) return null
 
@@ -76,6 +90,7 @@ async function findOrCreateThread(companyId: string, user: { id: string; name: s
 
 export const messageAction: WhatsAppAction = {
   key: 'message',
+  whenSuspended: 'read',
   priority: 50,
   match: ctx => PREFIX.test(ctx.normalized),
   handle: async ctx => {
@@ -84,7 +99,8 @@ export const messageAction: WhatsAppAction = {
     // Wiadomość głosowa („zapytaj księgową…” nagrane) albo „przekaż księgowej” po nagraniu:
     // księgowa dostaje transkrypcję i link do odsłuchu nagrania
     let voiceRows: VoiceRow[] = []
-    if (ctx.voice?.ids.length) voiceRows = (await Promise.all(ctx.voice.ids.map(getVoiceRow))).filter((r): r is VoiceRow => !!r)
+    if (ctx.voice?.ids.length)
+      voiceRows = (await Promise.all(ctx.voice.ids.map(getVoiceRow))).filter((r): r is VoiceRow => !!r)
     else if (!body) {
       const last = await lastVoiceFromPhone(ctx.phone, ctx.user.id)
       if (last && !last.forwarded_at) voiceRows = [last]
@@ -93,14 +109,24 @@ export const messageAction: WhatsAppAction = {
       const r = await forwardVoiceToAccountant({ rows: voiceRows, companyId: ctx.company.id, user: ctx.user })
       if (r.ok) return { intent: 'message_voice', reply: VOICE_LOCALE.texts.forwardedVoice(ctx.company.name) }
       if (r.reason === 'no_recipient') {
-        return { intent: 'message', reply: `W firmie ${ctx.company.name} nie ma jeszcze księgowej ani administratora, do którego mogę przekazać wiadomość.` }
+        return {
+          intent: 'message',
+          reply: `У компанії ${ctx.company.name} ще немає бухгалтера чи адміністратора, якому я можу передати повідомлення.`,
+        }
       }
-      return { intent: 'message', reply: 'Nie udało się przekazać wiadomości. Spróbuj ponownie za chwilę.' }
+      return { intent: 'message', reply: 'Не вдалося передати повідомлення. Спробуйте ще раз за мить.' }
     }
-    if (!body) return { intent: 'message', reply: 'Napisz treść po „do księgowej:”, np. „do księgowej: czy mogę odliczyć laptop?”' }
+    if (!body)
+      return {
+        intent: 'message',
+        reply: 'Напишіть текст після «до бухгалтера:», напр. «до бухгалтера: чи можна врахувати ноутбук у витратах?»',
+      }
     const threadId = await whatsappThreadFor(ctx.company.id, ctx.user)
     if (!threadId) {
-      return { intent: 'message', reply: `W firmie ${ctx.company.name} nie ma jeszcze księgowej ani administratora, do którego mogę przekazać wiadomość.` }
+      return {
+        intent: 'message',
+        reply: `У компанії ${ctx.company.name} ще немає бухгалтера чи адміністратора, якому я можу передати повідомлення.`,
+      }
     }
     const res = await addMessage({
       companyId: ctx.company.id,
@@ -113,10 +139,11 @@ export const messageAction: WhatsAppAction = {
       authorKind: 'client',
       channel: 'whatsapp',
     })
-    if ('error' in res) return { intent: 'message', reply: 'Nie udało się przekazać wiadomości. Spróbuj ponownie za chwilę.' }
+    if ('error' in res)
+      return { intent: 'message', reply: 'Не вдалося передати повідомлення. Спробуйте ще раз за мить.' }
     return {
       intent: 'message',
-      reply: `✉️ Przekazałem wiadomość do księgowej (${ctx.company.name}). Odpowiedź przyjdzie tutaj i będzie też w aplikacji w zakładce Wiadomości.`,
+      reply: `✉️ Передала повідомлення бухгалтеру (${ctx.company.name}). Відповідь прийде сюди й буде також у застосунку на вкладці «Повідомлення».`,
     }
   },
 }

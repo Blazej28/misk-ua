@@ -1,3 +1,5 @@
+import { outOfTime } from '@/lib/cron/partial'
+import { ksefEnvironment } from '@/lib/ksef/environment'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { createKsefClient } from '@/lib/ksef/ksef-client'
 import { getToken } from '@/lib/ksef/sync-company'
@@ -11,6 +13,7 @@ import {
   remaining,
   type DueInvoice,
 } from './purchase-due-core'
+import { allRows } from '@/lib/supabase/fetch-all'
 
 export * from './purchase-due-core'
 
@@ -28,18 +31,23 @@ export * from './purchase-due-core'
  */
 export async function runPurchaseDueReminders(deadline?: number, today = todayInPoland()) {
   const supabase = createServiceRoleClient()
-  const from = new Date(Date.parse(today + 'T12:00:00Z') - PAYMENT_DUE_DAYS_OVERDUE * 86_400_000).toISOString().slice(0, 10)
-  const to = new Date(Date.parse(today + 'T12:00:00Z') + PAYMENT_DUE_DAYS_BEFORE * 86_400_000).toISOString().slice(0, 10)
-  const { data, error } = await supabase
-    .from('ksef_imported_invoices')
-    .select('id, company_id, invoice_number, seller_name, seller_nip, gross_amount, paid_amount, currency, due_date')
-    .eq('subject_type', 'Subject2')
-    .neq('review_status', 'hidden')
-    .or('payment_status.is.null,payment_status.neq.paid')
-    .gte('due_date', from)
-    .lte('due_date', to)
-    .order('due_date', { ascending: true })
-    .limit(3000)
+  const from = new Date(Date.parse(today + 'T12:00:00Z') - PAYMENT_DUE_DAYS_OVERDUE * 86_400_000)
+    .toISOString()
+    .slice(0, 10)
+  const to = new Date(Date.parse(today + 'T12:00:00Z') + PAYMENT_DUE_DAYS_BEFORE * 86_400_000)
+    .toISOString()
+    .slice(0, 10)
+  const { data, error } = await allRows(
+    supabase
+      .from('ksef_imported_invoices')
+      .select('id, company_id, invoice_number, seller_name, seller_nip, gross_amount, paid_amount, currency, due_date')
+      .eq('subject_type', 'Subject2')
+      .not('review_status', 'in', '(hidden,rejected)')
+      .or('payment_status.is.null,payment_status.neq.paid')
+      .gte('due_date', from)
+      .lte('due_date', to)
+      .order('due_date', { ascending: true }),
+  )
   if (error) throw new Error(error.message)
 
   const byCompany = new Map<string, DueInvoice[]>()
@@ -51,8 +59,8 @@ export async function runPurchaseDueReminders(deadline?: number, today = todayIn
   }
 
   const out = { invoices: (data ?? []).length, companies: byCompany.size, sent: 0, skipped: 0 }
-  for (const [companyId, invoices] of byCompany) {
-    if (deadline && Date.now() > deadline) break
+  for (const [i, [companyId, invoices]] of [...byCompany].entries()) {
+    if (outOfTime(deadline, 'faktury do zapłaty (firmy)', byCompany.size - i)) break
     const { data: prev } = await supabase
       .from('client_notifications')
       .select('id, status, metadata')
@@ -109,7 +117,7 @@ export async function runDueDateBackfill(deadline: number, maxPerRun = 60) {
     .select('id, company_id, ksef_number, xml_content')
     .in('company_id', companyIds)
     .eq('subject_type', 'Subject2')
-    .neq('review_status', 'hidden')
+    .not('review_status', 'in', '(hidden,rejected)')
     .or('payment_status.is.null,payment_status.neq.paid')
     .is('due_date', null)
     .is('due_date_checked_at', null)
@@ -152,7 +160,9 @@ export async function runDueDateBackfill(deadline: number, maxPerRun = 60) {
       .is('due_date', null)
     if (!inv.xml_content) {
       const { applyPaidOnSpotToInvoice } = await import('./paid-on-spot')
-      await applyPaidOnSpotToInvoice(inv.id).catch(e => console.error('[purchase-due] paid-on-spot:', (e as Error).message))
+      await applyPaidOnSpotToInvoice(inv.id).catch(e =>
+        console.error('[purchase-due] paid-on-spot:', (e as Error).message),
+      )
     }
     out.checked++
     if (due) out.found++
@@ -164,14 +174,18 @@ export async function clientFor(companyId: string) {
   const supabase = createServiceRoleClient()
   const [{ data: company }, { data: integration }] = await Promise.all([
     supabase.from('companies').select('nip').eq('id', companyId).maybeSingle(),
-    supabase.from('ksef_integrations').select('access_token, refresh_token, token_valid_until').eq('company_id', companyId).maybeSingle(),
+    supabase
+      .from('ksef_integrations')
+      .select('access_token, refresh_token, token_valid_until')
+      .eq('company_id', companyId)
+      .maybeSingle(),
   ])
   if (!company?.nip || !integration) return null
   const token = await getToken(supabase, companyId, company.nip, integration as Record<string, string | null>)
   const client = createKsefClient({
     companyId,
     nip: company.nip,
-    environment: 'production',
+    environment: ksefEnvironment(),
     authMethod: 'certificate',
     canReceiveInvoices: true,
     canSendInvoices: false,

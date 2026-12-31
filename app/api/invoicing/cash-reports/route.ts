@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { requireCompanyAccess } from '@/lib/auth/company-access'
 import { loadCashReports, saveCashReports, CASH_TABLE_MISSING } from '@/lib/cash-register/server'
-import { cashInputFromBody, canWriteCash, cashScope } from './shared'
+import { cashInputFromBody, canWriteCash, cashScope } from '@/lib/cash-register/access'
+import { safeErrorStatus, safeErrorText } from '@/lib/security/safe-error'
 
 export const dynamic = 'force-dynamic'
 
@@ -26,7 +27,7 @@ export async function GET(request: NextRequest) {
     })
     return NextResponse.json({ ...r, canEdit: canWriteCash(g.access.permissions) })
   } catch (e) {
-    return NextResponse.json({ error: (e as Error).message }, { status: 500 })
+    return NextResponse.json({ error: safeErrorText(e) }, { status: safeErrorStatus(e) })
   }
 }
 
@@ -34,13 +35,20 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   const body = (await request.json().catch(() => ({}))) as Record<string, unknown>
   const companyId = typeof body.company_id === 'string' ? body.company_id : null
-  const g = await requireCompanyAccess(companyId, { module: 'cash_register', ownOnly: true })
+  const g = await requireCompanyAccess(companyId, { module: 'cash_register', ownOnly: true, write: true })
   if (g.error) return g.error
-  if (!cashScope(g.access) || !canWriteCash(g.access.permissions)) return NextResponse.json({ error: 'Nie masz uprawnień do dodawania sprzedaży' }, { status: 403 })
+  if (!cashScope(g.access) || !canWriteCash(g.access.permissions))
+    return NextResponse.json({ error: 'Nie masz uprawnień do dodawania sprzedaży' }, { status: 403 })
   const input = cashInputFromBody(body)
-  const r = await saveCashReports({ companyId: companyId!, inputs: [input], source: 'manual', userId: g.access.user.id })
+  const r = await saveCashReports({
+    companyId: companyId!,
+    inputs: [input],
+    source: 'manual',
+    userId: g.access.user.id,
+  })
   if (!r.ready) return NextResponse.json({ error: CASH_TABLE_MISSING }, { status: 503 })
   if (r.errors.length) return NextResponse.json({ error: r.errors[0] }, { status: 400 })
-  if (r.duplicates) return NextResponse.json({ error: 'Taki raport (te same daty i kwota brutto) już jest zapisany.' }, { status: 409 })
+  if (r.duplicates)
+    return NextResponse.json({ error: 'Taki raport (te same daty i kwota brutto) już jest zapisany.' }, { status: 409 })
   return NextResponse.json({ report: r.saved[0] })
 }

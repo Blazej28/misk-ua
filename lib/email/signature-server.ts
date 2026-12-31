@@ -1,9 +1,25 @@
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { defaultCompanyLines, signatureHtml, signatureLogoUrl, signatureText, type EmailSignature } from './signature'
 
-/** Stopka osoby w firmie gotowa do maila (null = brak stopki albo wyłączona albo brak tabeli). */
-export async function loadEmailSignature(companyId: string, userId: string): Promise<{ html: string; text: string } | null> {
+/** Które z osób należą do firmy (company_users) – stopka tylko dla członków firmy. */
+export async function companyMemberIds(companyId: string, userIds: string[]): Promise<Set<string>> {
+  const ids = [...new Set(userIds.filter(Boolean))]
+  if (!ids.length) return new Set()
+  const { data } = await createServiceRoleClient()
+    .from('company_users')
+    .select('user_id')
+    .eq('company_id', companyId)
+    .in('user_id', ids)
+  return new Set((data ?? []).map(r => String(r.user_id)))
+}
+
+/** Stopka osoby w firmie gotowa do maila (null = brak stopki albo wyłączona albo brak tabeli albo osoba spoza firmy). */
+export async function loadEmailSignature(
+  companyId: string,
+  userId: string,
+): Promise<{ html: string; text: string } | null> {
   const supabase = createServiceRoleClient()
+  if (!(await companyMemberIds(companyId, [userId])).has(userId)) return null
   // Brak stopki = tworzymy domyślną (wizytówka z danymi osoby i firmy), żeby każdy miał ją od razu
   await ensureDefaultSignatures(companyId, [userId])
   const { data, error } = await supabase
@@ -23,7 +39,11 @@ export async function loadEmailSignature(companyId: string, userId: string): Pro
   }
   let hasLogo = !!data.logo_data
   if (!hasLogo && sig.show_logo) {
-    const { data: s } = await supabase.from('invoice_settings').select('logo_data').eq('company_id', companyId).maybeSingle()
+    const { data: s } = await supabase
+      .from('invoice_settings')
+      .select('logo_data')
+      .eq('company_id', companyId)
+      .maybeSingle()
     hasLogo = !!s?.logo_data
   }
   const logoUrl = hasLogo ? signatureLogoUrl(String(data.logo_token), data.updated_at as string | null) : null
@@ -41,16 +61,28 @@ export async function ensureDefaultSignatures(companyId: string, userIds?: strin
   if (!ids) {
     const { data } = await supabase.from('company_users').select('user_id').eq('company_id', companyId)
     ids = [...new Set((data ?? []).map(r => String(r.user_id)))]
+  } else {
+    // Tylko osoby z tej firmy – imię i telefon osoby spoza firmy nie trafiają do jej stopek
+    const members = await companyMemberIds(companyId, ids)
+    ids = ids.filter(id => members.has(id))
   }
   if (!ids.length) return
-  const { data: existing, error } = await supabase.from('email_signatures').select('user_id').eq('company_id', companyId).in('user_id', ids)
+  const { data: existing, error } = await supabase
+    .from('email_signatures')
+    .select('user_id')
+    .eq('company_id', companyId)
+    .in('user_id', ids)
   if (error) return // brak tabeli (SQL 115) – bez stopek
   const have = new Set((existing ?? []).map(r => String(r.user_id)))
   const missing = ids.filter(id => !have.has(id))
   if (!missing.length) return
   const [{ data: users }, { data: company }] = await Promise.all([
     supabase.from('users').select('id, name, email, phone').in('id', missing),
-    supabase.from('companies').select('name, street, address, postal_code, city, nip, krs').eq('id', companyId).maybeSingle(),
+    supabase
+      .from('companies')
+      .select('name, street, address, postal_code, city, nip, krs')
+      .eq('id', companyId)
+      .maybeSingle(),
   ])
   const lines = defaultCompanyLines(company ?? {})
   const rows = (users ?? []).map(u => ({
@@ -64,5 +96,6 @@ export async function ensureDefaultSignatures(companyId: string, userIds?: strin
     theme: 'dark',
     updated_by: 'auto',
   }))
-  if (rows.length) await supabase.from('email_signatures').upsert(rows, { onConflict: 'company_id,user_id', ignoreDuplicates: true })
+  if (rows.length)
+    await supabase.from('email_signatures').upsert(rows, { onConflict: 'company_id,user_id', ignoreDuplicates: true })
 }

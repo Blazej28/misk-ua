@@ -7,7 +7,7 @@ import { useApp } from '@/lib/context'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Card, CardContent } from '@/components/ui/card'
-import { api } from '@/components/invoicing/api'
+import { api } from '@/lib/http/client'
 import { T } from '@/lib/przechowalnia/texts'
 import { COUNTRY } from '@/lib/przechowalnia/country'
 import type { TireSettings } from '@/lib/przechowalnia/core'
@@ -30,7 +30,10 @@ export default function TireSettingsPage() {
   const save = async () => {
     setBusy(true)
     try {
-      const r = await api<{ settings: TireSettings }>('/api/przechowalnia/settings', { method: 'PUT', body: JSON.stringify({ ...s, company_id: companyId }) })
+      const r = await api<{ settings: TireSettings }>('/api/przechowalnia/settings', {
+        method: 'PUT',
+        body: JSON.stringify({ ...s, company_id: companyId }),
+      })
       setS(r.settings)
       toast.success(T.saved)
     } catch (e) {
@@ -51,7 +54,11 @@ export default function TireSettingsPage() {
         <Card>
           <CardContent className="grid gap-4 pt-6 sm:grid-cols-2">
             <Field label={T.settings.price}>
-              <Input inputMode="decimal" value={String(s.price_season)} onChange={e => set('price_season', e.target.value as unknown as number)} />
+              <Input
+                inputMode="decimal"
+                value={String(s.price_season)}
+                onChange={e => set('price_season', e.target.value as unknown as number)}
+              />
             </Field>
             <Field label={T.settings.vat}>
               <select className={selectCls} value={s.vat_rate} onChange={e => set('vat_rate', e.target.value)}>
@@ -63,10 +70,18 @@ export default function TireSettingsPage() {
               </select>
             </Field>
             <Field label={T.settings.months}>
-              <Input inputMode="numeric" value={String(s.storage_months)} onChange={e => set('storage_months', e.target.value as unknown as number)} />
+              <Input
+                inputMode="numeric"
+                value={String(s.storage_months)}
+                onChange={e => set('storage_months', e.target.value as unknown as number)}
+              />
             </Field>
             <Field label={T.settings.endDays}>
-              <Input inputMode="numeric" value={String(s.storage_end_days)} onChange={e => set('storage_end_days', e.target.value as unknown as number)} />
+              <Input
+                inputMode="numeric"
+                value={String(s.storage_end_days)}
+                onChange={e => set('storage_end_days', e.target.value as unknown as number)}
+              />
             </Field>
             <Field label={T.settings.spring}>
               <Input value={s.spring_reminder} onChange={e => set('spring_reminder', e.target.value)} />
@@ -75,24 +90,49 @@ export default function TireSettingsPage() {
               <Input value={s.autumn_reminder} onChange={e => set('autumn_reminder', e.target.value)} />
             </Field>
             <Field label={T.settings.minSummer} hint={T.settings.legalNote(COUNTRY.legalMinTread)}>
-              <Input inputMode="decimal" value={String(s.min_tread_summer)} onChange={e => set('min_tread_summer', e.target.value as unknown as number)} />
+              <Input
+                inputMode="decimal"
+                value={String(s.min_tread_summer)}
+                onChange={e => set('min_tread_summer', e.target.value as unknown as number)}
+              />
             </Field>
             <Field label={T.settings.minWinter}>
-              <Input inputMode="decimal" value={String(s.min_tread_winter)} onChange={e => set('min_tread_winter', e.target.value as unknown as number)} />
+              <Input
+                inputMode="decimal"
+                value={String(s.min_tread_winter)}
+                onChange={e => set('min_tread_winter', e.target.value as unknown as number)}
+              />
             </Field>
             <label className="flex items-center gap-2 text-sm sm:col-span-2">
-              <input type="checkbox" checked={s.booking_enabled} onChange={e => set('booking_enabled', e.target.checked)} /> {T.settings.booking}
+              <input
+                type="checkbox"
+                checked={s.booking_enabled}
+                onChange={e => set('booking_enabled', e.target.checked)}
+              />{' '}
+              {T.settings.booking}
             </label>
             {s.booking_enabled && (
               <div className="grid gap-3 sm:col-span-2 sm:grid-cols-4">
                 <Field label={T.settings.hoursFrom}>
-                  <Input type="time" value={s.booking_hours.from} onChange={e => set('booking_hours', { ...s.booking_hours, from: e.target.value })} />
+                  <Input
+                    type="time"
+                    value={s.booking_hours.from}
+                    onChange={e => set('booking_hours', { ...s.booking_hours, from: e.target.value })}
+                  />
                 </Field>
                 <Field label={T.settings.hoursTo}>
-                  <Input type="time" value={s.booking_hours.to} onChange={e => set('booking_hours', { ...s.booking_hours, to: e.target.value })} />
+                  <Input
+                    type="time"
+                    value={s.booking_hours.to}
+                    onChange={e => set('booking_hours', { ...s.booking_hours, to: e.target.value })}
+                  />
                 </Field>
                 <Field label={T.settings.slot}>
-                  <select className={selectCls} value={s.booking_hours.slot} onChange={e => set('booking_hours', { ...s.booking_hours, slot: Number(e.target.value) })}>
+                  <select
+                    className={selectCls}
+                    value={s.booking_hours.slot}
+                    onChange={e => set('booking_hours', { ...s.booking_hours, slot: Number(e.target.value) })}
+                  >
                     {[15, 20, 30, 45, 60, 90, 120].map(m => (
                       <option key={m} value={m}>
                         {m}
@@ -107,7 +147,14 @@ export default function TireSettingsPage() {
                         <input
                           type="checkbox"
                           checked={s.booking_hours.days.includes(d)}
-                          onChange={e => set('booking_hours', { ...s.booking_hours, days: e.target.checked ? [...s.booking_hours.days, d] : s.booking_hours.days.filter(x => x !== d) })}
+                          onChange={e =>
+                            set('booking_hours', {
+                              ...s.booking_hours,
+                              days: e.target.checked
+                                ? [...s.booking_hours.days, d]
+                                : s.booking_hours.days.filter(x => x !== d),
+                            })
+                          }
                         />
                         {T.weekdays[d]}
                       </label>
@@ -117,10 +164,12 @@ export default function TireSettingsPage() {
               </div>
             )}
             <label className="flex items-center gap-2 text-sm sm:col-span-2">
-              <input type="checkbox" checked={s.auto_email} onChange={e => set('auto_email', e.target.checked)} /> {T.settings.autoEmail}
+              <input type="checkbox" checked={s.auto_email} onChange={e => set('auto_email', e.target.checked)} />{' '}
+              {T.settings.autoEmail}
             </label>
             <label className="flex items-center gap-2 text-sm sm:col-span-2">
-              <input type="checkbox" checked={s.auto_sms} onChange={e => set('auto_sms', e.target.checked)} /> {T.settings.autoSms}
+              <input type="checkbox" checked={s.auto_sms} onChange={e => set('auto_sms', e.target.checked)} />{' '}
+              {T.settings.autoSms}
             </label>
             {!sms && <p className="text-xs text-amber-700 sm:col-span-2">{T.settings.smsMissing}</p>}
             <p className="text-xs text-muted-foreground sm:col-span-2">{T.settings.whatsappNote}</p>

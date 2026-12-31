@@ -5,14 +5,35 @@ import { toast } from 'sonner'
 import { Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import type { SavedRoute, Trip } from '@/lib/vehicles/mileage'
+import { todayInCountry } from '@/lib/today'
 
-export type TripDraft = Partial<Pick<Trip, 'trip_date' | 'route_from' | 'route_to' | 'purpose' | 'driver_name'>> & { distance_km?: number | string; odometer_start?: number | null; odometer_end?: number | null }
+export type TripDraft = Partial<Pick<Trip, 'trip_date' | 'route_from' | 'route_to' | 'purpose' | 'driver_name'>> & {
+  distance_km?: number | string
+  odometer_start?: number | null
+  odometer_end?: number | null
+}
 
-const empty = { trip_date: '', route_from: '', route_to: '', purpose: '', distance_km: '', driver_name: '', odometer_start: '', odometer_end: '' }
+const empty = {
+  trip_date: '',
+  route_from: '',
+  route_to: '',
+  purpose: '',
+  distance_km: '',
+  driver_name: '',
+  odometer_start: '',
+  odometer_end: '',
+}
 type Form = typeof empty
 const str = (v: unknown) => (v === null || v === undefined ? '' : String(v))
 
@@ -45,12 +66,12 @@ export function TripDialog({
     if (!open) return
     const src = trip ?? draft ?? {}
     setForm({
-      trip_date: str(src.trip_date) || new Date().toISOString().slice(0, 10),
+      trip_date: str(src.trip_date) || todayInCountry(),
       route_from: str(src.route_from),
       route_to: str(src.route_to),
       purpose: str(src.purpose),
       distance_km: str(src.distance_km).replace('.', ','),
-      driver_name: str(src.driver_name) || (trip ? '' : drivers[0] ?? ''),
+      driver_name: str(src.driver_name) || (trip ? '' : (drivers[0] ?? '')),
       odometer_start: str(src.odometer_start),
       odometer_end: str(src.odometer_end),
     })
@@ -67,7 +88,13 @@ export function TripDialog({
       return next
     })
   const applyRoute = (r: SavedRoute) =>
-    setForm(f => ({ ...f, route_from: r.route_from, route_to: r.route_to, purpose: r.purpose ?? f.purpose, distance_km: String(r.distance_km).replace('.', ',') }))
+    setForm(f => ({
+      ...f,
+      route_from: r.route_from,
+      route_to: r.route_to,
+      purpose: r.purpose ?? f.purpose,
+      distance_km: String(r.distance_km).replace('.', ','),
+    }))
 
   const save = async () => {
     setSaving(true)
@@ -94,12 +121,22 @@ export function TripDialog({
       <DialogContent onOpenAutoFocus={e => e.preventDefault()} className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>{trip ? 'Popraw przejazd' : 'Dodaj przejazd'}</DialogTitle>
-          <DialogDescription>Jeden wpis = jeden wyjazd. Kilka przystanków możesz wpisać w jednej trasie, np. „Biuro – Kraków – Wieliczka – Biuro”.</DialogDescription>
+          <DialogDescription>
+            Jeden wpis = jeden wyjazd. Kilka przystanków możesz wpisać w jednej trasie, np. „Biuro – Kraków – Wieliczka
+            – Biuro”.
+          </DialogDescription>
         </DialogHeader>
         {!trip && routes.length > 0 && (
           <div className="flex flex-wrap gap-1.5">
             {routes.map(r => (
-              <Button key={r.id} type="button" variant="outline" size="sm" className="h-7 text-xs" onClick={() => applyRoute(r)}>
+              <Button
+                key={r.id}
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-7 text-xs"
+                onClick={() => applyRoute(r)}
+              >
                 {r.route_from} → {r.route_to} · {String(r.distance_km).replace('.', ',')} km
               </Button>
             ))}
@@ -108,11 +145,17 @@ export function TripDialog({
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="space-y-1.5">
             <Label>Data *</Label>
-            <Input type="date" value={form.trip_date} onChange={set('trip_date')} />
+            <Input aria-label="Data" type="date" value={form.trip_date} onChange={set('trip_date')} />
           </div>
           <div className="space-y-1.5">
             <Label>Kierowca</Label>
-            <Input value={form.driver_name} onChange={set('driver_name')} list="trip-drivers" placeholder="Imię i nazwisko" />
+            <Input
+              aria-label="Kierowca"
+              value={form.driver_name}
+              onChange={set('driver_name')}
+              list="trip-drivers"
+              placeholder="Imię i nazwisko"
+            />
             <datalist id="trip-drivers">
               {drivers.map(d => (
                 <option key={d} value={d} />
@@ -121,27 +164,54 @@ export function TripDialog({
           </div>
           <div className="space-y-1.5">
             <Label>Skąd *</Label>
-            <Input value={form.route_from} onChange={set('route_from')} placeholder="Biuro, Warszawa" />
+            <Input
+              aria-label="Skąd"
+              value={form.route_from}
+              onChange={set('route_from')}
+              placeholder="Biuro, Warszawa"
+            />
           </div>
           <div className="space-y-1.5">
             <Label>Dokąd *</Label>
-            <Input value={form.route_to} onChange={set('route_to')} placeholder="Budowa, Kraków" />
+            <Input aria-label="Dokąd" value={form.route_to} onChange={set('route_to')} placeholder="Budowa, Kraków" />
           </div>
           <div className="space-y-1.5 sm:col-span-2">
             <Label>Cel wyjazdu *</Label>
-            <Input value={form.purpose} onChange={set('purpose')} placeholder="np. zakup materiałów, spotkanie z klientem" />
+            <Input
+              aria-label="Cel wyjazdu"
+              value={form.purpose}
+              onChange={set('purpose')}
+              placeholder="np. zakup materiałów, spotkanie z klientem"
+            />
           </div>
           <div className="space-y-1.5">
             <Label>Licznik: wyjazd</Label>
-            <Input inputMode="numeric" value={form.odometer_start} onChange={set('odometer_start')} placeholder="opcjonalnie" />
+            <Input
+              aria-label="Licznik: wyjazd"
+              inputMode="numeric"
+              value={form.odometer_start}
+              onChange={set('odometer_start')}
+              placeholder="opcjonalnie"
+            />
           </div>
           <div className="space-y-1.5">
             <Label>Licznik: powrót</Label>
-            <Input inputMode="numeric" value={form.odometer_end} onChange={set('odometer_end')} placeholder="opcjonalnie" />
+            <Input
+              aria-label="Licznik: powrót"
+              inputMode="numeric"
+              value={form.odometer_end}
+              onChange={set('odometer_end')}
+              placeholder="opcjonalnie"
+            />
           </div>
           <div className="space-y-1.5">
             <Label>Przejechane km *</Label>
-            <Input inputMode="decimal" value={form.distance_km} onChange={set('distance_km')} />
+            <Input
+              aria-label="Przejechane km"
+              inputMode="decimal"
+              value={form.distance_km}
+              onChange={set('distance_km')}
+            />
           </div>
           {!trip && (
             <label className="flex items-center gap-2 self-end pb-2 text-sm">

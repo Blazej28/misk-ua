@@ -8,19 +8,24 @@ function fakeDb(rows: Row[], opts: { noId?: boolean } = {}) {
   const next = (async (input: RequestInfo | URL) => {
     const u = new URL(String(input))
     calls.push(u)
-    if (opts.noId && (u.searchParams.get('order') ?? '').includes('id')) return Response.json({ code: '42703', message: 'column t.id does not exist' }, { status: 400 })
+    if (opts.noId && (u.searchParams.get('order') ?? '').includes('id'))
+      return Response.json({ code: '42703', message: 'column t.id does not exist' }, { status: 400 })
     const inF = u.searchParams.get('ref')
     const set = inF ? new Set(inF.slice(4, -1).split(',')) : null
     const all = rows.filter(r => !set || set.has(r.ref!))
     const from = Number(u.searchParams.get('offset') ?? 0)
     const lim = Math.min(DB_MAX_ROWS, Number(u.searchParams.get('limit') ?? Infinity))
     const part = all.slice(from, from + lim)
-    return Response.json(part, { headers: { 'content-range': part.length ? `${from}-${from + part.length - 1}/*` : '*/*' } })
+    return Response.json(part, {
+      headers: { 'content-range': part.length ? `${from}-${from + part.length - 1}/*` : '*/*' },
+    })
   }) as typeof fetch
   return { calls, next }
 }
-const make = (n: number): Row[] => Array.from({ length: n }, (_, i) => ({ id: i + 1, day: '2026-11-01', ref: `r${i + 1}` }))
-const get = async (url: string, next: typeof fetch, init?: RequestInit) => (await (await pagedFetch(`http://db/rest/v1/t?${url}`, init, next)).json()) as Row[]
+const make = (n: number): Row[] =>
+  Array.from({ length: n }, (_, i) => ({ id: i + 1, day: '2026-11-01', ref: `r${i + 1}` }))
+const get = async (url: string, next: typeof fetch, init?: RequestInit) =>
+  (await (await pagedFetch(`http://db/rest/v1/t?${url}`, init, next)).json()) as Row[]
 
 describe('wyniki ponad 1000 wierszy (MISK-SEC-102)', () => {
   it('1001 i 2000 wierszy przychodzi w całości, bez powtórek', async () => {
@@ -50,7 +55,11 @@ describe('wyniki ponad 1000 wierszy (MISK-SEC-102)', () => {
     const db = fakeDb(make(10))
     await get('select=*', db.next)
     await pagedFetch('http://db/rest/v1/t', { method: 'POST', body: '{}' }, db.next)
-    await pagedFetch('http://db/rest/v1/t?select=*', { headers: { accept: 'application/vnd.pgrst.object+json' } }, fakeDb(make(1500)).next)
+    await pagedFetch(
+      'http://db/rest/v1/t?select=*',
+      { headers: { accept: 'application/vnd.pgrst.object+json' } },
+      fakeDb(make(1500)).next,
+    )
     expect(db.calls).toHaveLength(2)
   })
 
@@ -71,7 +80,8 @@ describe('wyniki ponad 1000 wierszy (MISK-SEC-102)', () => {
   it('błąd na dalszej stronie nie zamienia się w niepełny wynik', async () => {
     const { next } = fakeDb(make(2500))
     let n = 0
-    const flaky = (async (i: RequestInfo | URL, o?: RequestInit) => (++n === 3 ? Response.json({ message: 'timeout' }, { status: 500 }) : next(i, o))) as typeof fetch
+    const flaky = (async (i: RequestInfo | URL, o?: RequestInit) =>
+      ++n === 3 ? Response.json({ message: 'timeout' }, { status: 500 }) : next(i, o)) as typeof fetch
     expect((await pagedFetch('http://db/rest/v1/t?select=*', undefined, flaky)).status).toBe(500)
   })
 })

@@ -1,5 +1,8 @@
 'use client'
 
+import type { PDFDocument as PdfDoc, PDFFont } from 'pdf-lib'
+import { collectTextRuns, drawTextLayer, loadTextLayerFont, type TextRun } from './pdf-text-layer'
+
 /**
  * Miejsca, w których wolno przeciąć stronę (w pikselach od góry elementu): granice wierszy tabel
  * i bloków oznaczonych `data-pdf-block` – żeby nie ciąć pozycji ani ramek w połowie.
@@ -48,7 +51,8 @@ const nextFrame = () => new Promise<void>(r => requestAnimationFrame(() => r()))
  */
 export async function waitForRender(el: HTMLElement, timeoutMs = 4000): Promise<void> {
   const end = Date.now() + timeoutMs
-  if (typeof document !== 'undefined' && document.fonts?.ready) await Promise.race([document.fonts.ready, new Promise(r => setTimeout(r, timeoutMs))])
+  if (typeof document !== 'undefined' && document.fonts?.ready)
+    await Promise.race([document.fonts.ready, new Promise(r => setTimeout(r, timeoutMs))])
   while (Date.now() < end) {
     const imgsPending = [...el.querySelectorAll('img')].some(img => !img.complete)
     if (!imgsPending && !el.querySelector('[data-render-pending]')) break
@@ -77,9 +81,21 @@ export function fixA4Width(el: HTMLElement): () => void {
 /** Przyciski edycji na podglądzie (`data-print-hide`, np. szkic faktury edytowany na żywo) nie trafiają do PDF. */
 const keepInPdf = (n: HTMLElement) => !(typeof n.hasAttribute === 'function' && n.hasAttribute('data-print-hide'))
 
+/** Czcionka warstwy tekstowej. Gdy się nie wczyta, PDF powstaje jak dawniej, tylko bez zaznaczania tekstu. */
+async function textLayerFont(pdf: PdfDoc): Promise<PDFFont | null> {
+  try {
+    const [{ default: fontkit }, bytes] = await Promise.all([import('@pdf-lib/fontkit'), loadTextLayerFont()])
+    pdf.registerFontkit(fontkit)
+    return await pdf.embedFont(bytes, { subset: true })
+  } catch (e) {
+    console.warn('[pdf] bez warstwy tekstowej:', (e as Error).message)
+    return null
+  }
+}
+
 /**
  * Plik PDF z widocznego elementu strony (faktura, protokół): zrzut w wysokiej rozdzielczości
- * na stronach A4, pobierany od razu jako plik (bez okna drukowania).
+ * z niewidocznym tekstem do zaznaczania i kopiowania (pdf-text-layer.ts), na stronach A4, pobierany od razu jako plik (bez okna drukowania).
  * Strony dzielone są między wierszami i blokami (planPages), nie w połowie pozycji.
  */
 export async function downloadElementPdf(el: HTMLElement, fileName: string): Promise<void> {
@@ -92,11 +108,20 @@ export async function downloadElementPdf(el: HTMLElement, fileName: string): Pro
     await waitForRender(el)
     const sheets = [...el.querySelectorAll<HTMLElement>('[data-a4-page]')]
     const pdf = await PDFDocument.create()
+    const font = await textLayerFont(pdf)
     for (const sheet of sheets) {
-      const dataUrl = await toPng(sheet, { pixelRatio: 2, backgroundColor: '#ffffff', cacheBust: true, filter: keepInPdf, style: { margin: '0', boxShadow: 'none' } })
+      const runs = collectTextRuns(sheet)
+      const dataUrl = await toPng(sheet, {
+        pixelRatio: 2,
+        backgroundColor: '#ffffff',
+        cacheBust: true,
+        filter: keepInPdf,
+        style: { margin: '0', boxShadow: 'none' },
+      })
       const png = await pdf.embedPng(await fetch(dataUrl).then(r => r.arrayBuffer()))
       const page = pdf.addPage([595.28, 841.89])
       page.drawImage(png, { x: 0, y: 0, width: 595.28, height: 841.89 })
+      if (font) await drawTextLayer(page, font, runs, { x: 0, top: 841.89, width: 595.28, height: 841.89 })
     }
     saveBlob(await pdf.save(), fileName)
     return
@@ -105,6 +130,7 @@ export async function downloadElementPdf(el: HTMLElement, fileName: string): Pro
   let cssHeight: number
   let candidates: number[]
   let dataUrl: string
+  let runs: TextRun[]
   try {
     // Dwie klatki: faktura sprawdza po zmianie szerokości, czy zmieści się na jednej stronie (ściśnięcie)
     await nextFrame()
@@ -112,13 +138,21 @@ export async function downloadElementPdf(el: HTMLElement, fileName: string): Pro
     await waitForRender(el)
     cssHeight = el.offsetHeight || 1
     candidates = pageBreakCandidates(el)
+    runs = collectTextRuns(el)
     // margin: 0 – bez tego html-to-image przenosi do obrazu margines wyśrodkowania (mx-auto) i kartka ucieka w prawo
-    dataUrl = await toPng(el, { pixelRatio: 3, backgroundColor: '#ffffff', cacheBust: true, filter: keepInPdf, style: { margin: '0' } })
+    dataUrl = await toPng(el, {
+      pixelRatio: 3,
+      backgroundColor: '#ffffff',
+      cacheBust: true,
+      filter: keepInPdf,
+      style: { margin: '0' },
+    })
   } finally {
     restore()
   }
   const pngBytes = await fetch(dataUrl).then(r => r.arrayBuffer())
   const pdf = await PDFDocument.create()
+  const font = await textLayerFont(pdf)
   const png = await pdf.embedPng(pngBytes)
   // A4 w punktach, margines 24 pt
   const W = 595.28
@@ -138,6 +172,16 @@ export async function downloadElementPdf(el: HTMLElement, fileName: string): Pro
       const sliceBottom = H - M - (to - from) * ptPerPx
       page.drawRectangle({ x: 0, y: H - M, width: W, height: M, color: rgb(1, 1, 1) })
       page.drawRectangle({ x: 0, y: 0, width: W, height: sliceBottom, color: rgb(1, 1, 1) })
+    }
+    if (font) {
+      // Tylko tekst z tej strony: reszta obrazu jest zakryta bielą
+      const middle = (r: TextRun) => (r.y + r.h / 2) * cssHeight
+      await drawTextLayer(
+        page,
+        font,
+        runs.filter(r => middle(r) >= from && middle(r) < to),
+        { x: M, top: H - M + from * ptPerPx, width: W - 2 * M, height: fullHeight },
+      )
     }
   }
   saveBlob(await pdf.save(), fileName)

@@ -1,7 +1,9 @@
 'use client'
 
+import { PL_ONLY_MODULES } from '@/lib/country/ua/pl-only'
+import { onSessionReset } from '@/lib/session-reset'
 import { useEffect, useState } from 'react'
-import type { ModuleLevel, Permission, ViewArea } from '@/lib/team'
+import type { AgencyRole, ModuleLevel, Permission, ViewArea } from '@/lib/team'
 import type { ModuleFlags, ModuleKey } from '@/lib/modules'
 
 export interface MyCompanyAccess {
@@ -10,6 +12,10 @@ export interface MyCompanyAccess {
   permissions: Permission[]
   /** Rola „Pracownik”: widzi tylko „Moje dokumenty”, a w nich tylko to, co sam dodał. */
   ownOnly?: boolean
+  /** Jedyny dostęp to moduł „Agencja pracy”: program pokazuje samą agencję. */
+  agencyOnly?: boolean
+  /** Węższa rola w agencji: widzi tylko godziny swoich projektów albo tylko kandydatów */
+  agencyRole?: AgencyRole | null
   view: Record<ViewArea, boolean>
   /** Superadmin w trybie „Podgląd jako”: osoba, której uprawnienia są teraz pokazywane. */
   preview?: { userId: string; name: string; role: string | null } | null
@@ -19,8 +25,16 @@ export interface MyCompanyAccess {
   personalModules?: Partial<Record<ModuleKey, ModuleLevel>>
   /** Faktyczny dostęp tej osoby do modułów ustawianych osobno („Moje dostępy”). */
   myModules?: Partial<Record<ModuleKey, ModuleLevel>>
+  /** Moduły ukryte tylko w menu tej osoby (dostęp zostaje, pozycja jest w „Więcej”) */
+  hiddenModules?: ModuleKey[]
+  /** Pojedyncze zakładki (adresy z lib/modules/tabs.ts) ukryte tylko w menu tej osoby */
+  hiddenTabs?: string[]
+  /** Zakładki ukryte przez Właściciela w menu całej firmy (księgowa dostaje pustą listę) */
+  companyHiddenTabs?: string[]
   /** Działy księgowości włączone w firmie ręcznie mimo formy firmy (np. 'pelna', 'vat'). */
   scopeOn?: string[]
+  /** Zakładka „Koszt MiSK” (koszt własny całego MiSK) – tylko w firmie, która go prowadzi */
+  ownCost?: boolean
 }
 
 const cache = new Map<string, MyCompanyAccess>()
@@ -34,6 +48,11 @@ const CHANGED = 'company-access-changed'
 const FRESH_MS = 20_000
 const fetchedAt = new Map<string, number>()
 const inflight = new Map<string, Promise<MyCompanyAccess | null>>()
+onSessionReset(() => {
+  cache.clear()
+  fetchedAt.clear()
+  inflight.clear()
+})
 
 function loadAccess(companyId: string, force: boolean): Promise<MyCompanyAccess | null> {
   const t = fetchedAt.get(companyId)
@@ -70,7 +89,9 @@ export function refreshCompanyAccess(companyId: string) {
  * Zwraca null, dopóki nie wiadomo. Serwer i tak sprawdza dostęp w każdej trasie API.
  */
 export function useCompanyAccess(companyId: string | null | undefined): MyCompanyAccess | null {
-  const [access, setAccess] = useState<MyCompanyAccess | null>(() => (companyId ? cache.get(companyId) ?? null : null))
+  // Dostęp razem z firmą, której dotyczy: w pierwszym renderze po zmianie firmy nie może wrócić dostęp do poprzedniej,
+  // bo karty nowej firmy zapytałyby o wszystko, do czego osoba w tej firmie nie ma prawa (kilkanaście odmów naraz)
+  const [state, setState] = useState<{ id: string; access: MyCompanyAccess } | null>(null)
   const [version, setVersion] = useState(0)
 
   useEffect(() => {
@@ -83,26 +104,32 @@ export function useCompanyAccess(companyId: string | null | undefined): MyCompan
   }, [companyId])
 
   useEffect(() => {
-    if (!companyId) {
-      setAccess(null)
-      return
-    }
-    setAccess(prev => cache.get(companyId) ?? (version > 0 ? prev : null))
+    if (!companyId) return
     let cancelled = false
     loadAccess(companyId, false).then(d => {
       if (!d || cancelled) return
-      setAccess(d)
+      setState({ id: companyId, access: d })
     })
     return () => {
       cancelled = true
     }
   }, [companyId, version])
 
-  return access
+  return accessFor(state, companyId)
+}
+
+/** Dostęp do pokazania: wczytany dla tej firmy albo zapamiętany; dostęp innej firmy = jeszcze nie wiadomo. */
+export function accessFor(
+  state: { id: string; access: MyCompanyAccess } | null,
+  companyId: string | null | undefined,
+): MyCompanyAccess | null {
+  if (!companyId) return null
+  return state?.id === companyId ? state.access : (cache.get(companyId) ?? null)
 }
 
 /** Czy moduł jest włączony w danym dostępie. Dopóki nie wiadomo – tak (nic nie znika przez wczytywanie). */
 export function moduleOn(access: MyCompanyAccess | null | undefined, module: ModuleKey): boolean {
+  if ((PL_ONLY_MODULES as readonly ModuleKey[]).includes(module)) return false
   return access?.modules?.[module] !== false
 }
 

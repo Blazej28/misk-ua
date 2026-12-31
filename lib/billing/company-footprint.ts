@@ -2,15 +2,26 @@ import { createServiceRoleClient } from '@/lib/supabase/server'
 import { miskaCostReport } from '@/lib/si-msk/cost-report'
 import { costUsd } from '@/lib/si-msk/pricing'
 import { billingCompany } from '@/lib/billing/seller'
-import { getPricing, getUsage, periodOf, usageLines, USAGE_ITEMS, type UsageCounts } from '@/lib/billing/usage'
+import {
+  countedPeriod,
+  getPricing,
+  getUsage,
+  periodOf,
+  usageLines,
+  USAGE_ITEMS,
+  type UsageCounts,
+} from '@/lib/billing/usage'
+import { applyNgoPlan } from '@/lib/billing/ngo-plan'
+import { ngoPlanForCompany } from '@/lib/billing/ngo-plan-server'
+import { allRows } from '@/lib/supabase/fetch-all'
 
 /**
  * Zużycie zasobów per firma w miesiącu (superadmin → /nimda/zuzycie-firm), w jednej tabeli:
- * - AI: tokeny MiSKI (ai_assistant_usage) i innych funkcji AI (ai_token_usage) z kosztem wg lib/si-msk/pricing.ts,
+ * - AI: tokeny MiSKi (ai_assistant_usage) i innych funkcji AI (ai_token_usage) z kosztem wg lib/si-msk/pricing.ts,
  * - pliki: ile bajtów firma dodała w miesiącu i ile trzyma łącznie (company_storage_bytes),
  * - transfer plików: pełne pliki i lekkie podglądy oddane przez /api/files w miesiącu (company_file_transfer),
  * - baza danych: wiersze i bajty firmy we wszystkich tabelach z company_id (company_data_size, stan na dziś),
- * - WhatsApp z MiSKĄ (whatsapp_messages) oraz wiadomości firmy do jej klientów (customer_messages: SMS/WhatsApp/e-mail),
+ * - WhatsApp z MiSKą (whatsapp_messages) oraz wiadomości firmy do jej klientów (customer_messages: SMS/WhatsApp/e-mail),
  * - szacowana kwota zużycia wg cennika z /nimda/rozliczenia.
  * Liczniki dokumentów i WhatsAppa biorą się z tego samego getUsage, co faktury cykliczne – nic się nie dubluje.
  */
@@ -44,7 +55,9 @@ export interface FootprintReport {
 
 const missing = (m: string) => /does not exist|Could not find the (table|function)|schema cache/i.test(m)
 
-async function fetchAll<T>(page: (a: number, b: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>) {
+async function fetchAll<T>(
+  page: (a: number, b: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>,
+) {
   const out: T[] = []
   for (let offset = 0; ; offset += 1000) {
     const { data, error } = await page(offset, offset + 999)
@@ -59,7 +72,10 @@ async function fetchAll<T>(page: (a: number, b: number) => PromiseLike<{ data: T
 }
 
 async function storageUntil(companyId: string, until: string): Promise<number> {
-  const { data, error } = await createServiceRoleClient().rpc('company_storage_bytes', { p_company: companyId, p_until: `${until}T00:00:00Z` })
+  const { data, error } = await createServiceRoleClient().rpc('company_storage_bytes', {
+    p_company: companyId,
+    p_until: `${until}T00:00:00Z`,
+  })
   if (error) {
     if (missing(error.message)) return 0
     throw new Error(error.message)
@@ -67,15 +83,21 @@ async function storageUntil(companyId: string, until: string): Promise<number> {
   return Number(data ?? 0)
 }
 
-/** Rozmiar danych firm w bazie; null, gdy funkcja jeszcze nie istnieje (migracja nie weszła). */
+/** Rozmiar danych firm w bazie; null, gdy funkcja jeszcze nie istnieje (migracja nie weszła) albo nie zdążyła. */
 async function dataSizes(): Promise<Map<string, { rows: number; bytes: number; top: TableSize[] }> | null> {
   const { data, error } = await createServiceRoleClient().rpc('company_data_size')
   if (error) {
-    if (missing(error.message)) return null
+    // Bardzo duża baza: liczenie wszystkich tabel nie mieści się w limicie czasu zapytania – raport bez tej kolumny
+    if (missing(error.message) || /statement timeout/i.test(error.message)) return null
     throw new Error(error.message)
   }
   const out = new Map<string, { rows: number; bytes: number; top: TableSize[] }>()
-  for (const r of (data ?? []) as { company_id: string; row_count: number; row_bytes: number; top_tables: TableSize[] | null }[]) {
+  for (const r of (data ?? []) as {
+    company_id: string
+    row_count: number
+    row_bytes: number
+    top_tables: TableSize[] | null
+  }[]) {
     out.set(r.company_id, {
       rows: Number(r.row_count ?? 0),
       bytes: Number(r.row_bytes ?? 0),
@@ -89,10 +111,13 @@ type Transfer = NonNullable<CompanyFootprint['transfer']>
 
 /** Transfer plików firm w miesiącu; null, gdy tabeli jeszcze nie ma (migracja nie weszła). */
 async function fileTransfers(month: string): Promise<Map<string, Transfer> | null> {
-  const { data, error } = await createServiceRoleClient()
-    .from('company_file_transfer')
-    .select('company_id, original_bytes, original_count, preview_bytes, preview_count')
-    .eq('month', `${month}-01`)
+  const { data, error } = await allRows(
+    createServiceRoleClient()
+      .from('company_file_transfer')
+      .select('company_id, original_bytes, original_count, preview_bytes, preview_count')
+      .eq('month', `${month}-01`),
+    { key: ['company_id', 'month'] },
+  )
   if (error) {
     if (missing(error.message)) return null
     throw new Error(error.message)
@@ -114,16 +139,28 @@ export async function companyFootprint(month: string): Promise<FootprintReport> 
   const p = periodOf(month)
 
   const [companiesRes, seller, cost, otherAi, msgs, sizes, transfers] = await Promise.all([
-    supabase.from('companies').select('id, name, nip, is_demo').is('deleted_at', null).order('name'),
+    allRows(
+      supabase
+        .from('companies')
+        .select('id, name, nip, is_demo, accounting_records')
+        .is('deleted_at', null)
+        .order('name'),
+    ),
     billingCompany(),
     miskaCostReport(month),
-    fetchAll<{ company_id: string | null; model: string | null; input_tokens: number | null; output_tokens: number | null }>((a, b) =>
+    fetchAll<{
+      company_id: string | null
+      model: string | null
+      input_tokens: number | null
+      output_tokens: number | null
+    }>((a, b) =>
       supabase
         .from('ai_token_usage')
         .select('company_id, model, input_tokens, output_tokens')
-        .gte('created_at', p.from)
+        .gte('created_at', countedPeriod(p).from)
         .lt('created_at', p.to)
         .order('created_at')
+        .order('id')
         .range(a, b),
     ),
     fetchAll<{ company_id: string; channel: string; bill_price: number | null; provider_cost: number | null }>((a, b) =>
@@ -134,18 +171,21 @@ export async function companyFootprint(month: string): Promise<FootprintReport> 
         .gte('created_at', p.from)
         .lt('created_at', p.to)
         .order('created_at')
+        .order('id')
         .range(a, b),
     ).catch(async () =>
       // starsza baza bez kolumn rozliczeniowych (migracja komunikacji) – liczymy same wiadomości
-      fetchAll<{ company_id: string; channel: string; bill_price: number | null; provider_cost: number | null }>((a, b) =>
-        supabase
-          .from('customer_messages')
-          .select('company_id, channel')
-          .eq('direction', 'out')
-          .gte('created_at', p.from)
-          .lt('created_at', p.to)
-          .order('created_at')
-          .range(a, b) as never,
+      fetchAll<{ company_id: string; channel: string; bill_price: number | null; provider_cost: number | null }>(
+        (a, b) =>
+          supabase
+            .from('customer_messages')
+            .select('company_id, channel')
+            .eq('direction', 'out')
+            .gte('created_at', p.from)
+            .lt('created_at', p.to)
+            .order('created_at')
+            .order('id')
+            .range(a, b) as never,
       ),
     ),
     dataSizes(),
@@ -184,12 +224,22 @@ export async function companyFootprint(month: string): Promise<FootprintReport> 
   for (let i = 0; i < list.length; i += 8) {
     const chunk = await Promise.all(
       list.slice(i, i + 8).map(async c => {
-        const [usage, before] = await Promise.all([getUsage(c.id, month), storageUntil(c.id, p.from)])
+        const [usage, before, plan] = await Promise.all([
+          getUsage(c.id, month),
+          storageUntil(c.id, p.from),
+          c.accounting_records === 'uepik' ? ngoPlanForCompany(c.id, month) : Promise.resolve(null),
+        ])
         const m = miska.get(c.id)
         const o = other.get(c.id)
         const usd = (m?.usd ?? 0) + (o?.usd ?? 0)
-        const amount = pricing
-          ? Math.round(usageLines([...USAGE_ITEMS], usage, pricing, month).reduce((a, l) => a + l.quantity * l.unit_price, 0) * 100) / 100
+        const billed = pricing ? applyNgoPlan(usage, pricing, plan) : null
+        const amount = billed
+          ? Math.round(
+              usageLines([...USAGE_ITEMS], billed.usage, billed.pricing, month).reduce(
+                (a, l) => a + l.quantity * l.unit_price,
+                0,
+              ) * 100,
+            ) / 100
           : null
         const msg = messages.get(c.id) ?? { sms: 0, whatsapp: 0, email: 0, price: 0, provider_cost: 0 }
         return {
@@ -202,14 +252,27 @@ export async function companyFootprint(month: string): Promise<FootprintReport> 
             unpriced: !!(m?.unpriced || o?.unpriced),
           },
           files: { month_bytes: Math.max(0, usage.storage_bytes - before), total_bytes: usage.storage_bytes },
-          transfer: transfers ? (transfers.get(c.id) ?? { original_bytes: 0, original_count: 0, preview_bytes: 0, preview_count: 0 }) : null,
+          transfer: transfers
+            ? (transfers.get(c.id) ?? { original_bytes: 0, original_count: 0, preview_bytes: 0, preview_count: 0 })
+            : null,
           db: sizes ? (sizes.get(c.id) ?? { rows: 0, bytes: 0, top: [] }) : null,
-          messages: { ...msg, price: Math.round(msg.price * 100) / 100, provider_cost: Math.round(msg.provider_cost * 100) / 100 },
+          messages: {
+            ...msg,
+            price: Math.round(msg.price * 100) / 100,
+            provider_cost: Math.round(msg.provider_cost * 100) / 100,
+          },
           amount,
         } satisfies CompanyFootprint
       }),
     )
     rows.push(...chunk)
   }
-  return { month, usd_pln: rate, rate_source: cost.rate.source, db_available: sizes !== null, transfer_available: transfers !== null, rows }
+  return {
+    month,
+    usd_pln: rate,
+    rate_source: cost.rate.source,
+    db_available: sizes !== null,
+    transfer_available: transfers !== null,
+    rows,
+  }
 }

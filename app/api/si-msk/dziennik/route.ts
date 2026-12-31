@@ -1,3 +1,5 @@
+import { apiError } from '@/lib/http/api-errors'
+import { safeErrorStatus, safeErrorText } from '@/lib/security/safe-error'
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { getSessionUser } from '@/lib/session'
@@ -21,7 +23,7 @@ async function user() {
 
 export async function GET() {
   const u = await user()
-  if (!u) return jsonError(401, 'Zaloguj się')
+  if (!u) return apiError(401, 'login')
   const db = createServiceRoleClient()
   const [items, mem] = await Promise.all([listLog(db, u.id), getMemory(db, u.id)])
   return NextResponse.json({ items, memory: mem.items, askFirst: mem.askFirst })
@@ -29,18 +31,22 @@ export async function GET() {
 
 export async function POST(request: NextRequest) {
   const u = await user()
-  if (!u) return jsonError(401, 'Zaloguj się')
+  if (!u) return apiError(401, 'login')
   const b = (await request.json().catch(() => ({}))) as { companyId?: unknown; label?: unknown; undo?: unknown }
   const label = typeof b.label === 'string' ? b.label.trim() : ''
   if (!label) return jsonError(400, 'Brak opisu')
   const undo = isUndo(b.undo) && JSON.stringify(b.undo).length < 4000 ? b.undo : null
-  await logAction(createServiceRoleClient(), u.id, { label, undo, companyId: typeof b.companyId === 'string' ? b.companyId : null })
+  await logAction(createServiceRoleClient(), u.id, {
+    label,
+    undo,
+    companyId: typeof b.companyId === 'string' ? b.companyId : null,
+  })
   return NextResponse.json({ ok: true })
 }
 
 export async function PATCH(request: NextRequest) {
   const u = await user()
-  if (!u) return jsonError(401, 'Zaloguj się')
+  if (!u) return apiError(401, 'login')
   const b = (await request.json().catch(() => ({}))) as { id?: unknown; match?: unknown }
   const db = createServiceRoleClient()
   if (typeof b.id === 'string') {
@@ -61,7 +67,7 @@ export async function PATCH(request: NextRequest) {
 
 export async function PUT(request: NextRequest) {
   const u = await user()
-  if (!u) return jsonError(401, 'Zaloguj się')
+  if (!u) return apiError(401, 'login')
   const b = (await request.json().catch(() => ({}))) as { askFirst?: unknown; forget?: unknown }
   const db = createServiceRoleClient()
   const m = await getMemory(db, u.id)
@@ -69,7 +75,7 @@ export async function PUT(request: NextRequest) {
     if (typeof b.askFirst === 'boolean') await setMemory(db, u.id, { ask_first: b.askFirst })
     if (typeof b.forget === 'string') await setMemory(db, u.id, { memory: removeMemory(m.items, b.forget).items })
   } catch (e) {
-    return jsonError(500, (e as Error).message)
+    return jsonError(safeErrorStatus((e as Error).message), safeErrorText((e as Error).message))
   }
   const after = await getMemory(db, u.id)
   return NextResponse.json({ memory: after.items, askFirst: after.askFirst })

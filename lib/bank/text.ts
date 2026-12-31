@@ -1,17 +1,72 @@
 /** Wspólne narzędzia tekstowe do dopasowania operacji z wyciągu do faktur (bez dostępu do bazy). */
 
-export const round2 = (n: number) => Math.round(n * 100) / 100
-export const compact = (s: string | null | undefined) => (s ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '')
-export const words = (s: string | null | undefined) =>
-  new Set(
-    (s ?? '')
-      .toLowerCase()
-      .normalize('NFD')
-      .replace(/[̀-ͯ]/g, '')
-      .replace(/ł/g, 'l')
-      .split(/[^a-z0-9]+/)
-      .filter(w => w.length > 2 && !['sp', 'z', 'o', 'oo', 'spolka', 'sa', 'sc', 'ul', 'firma', 'pphu', 'phu', 'fhu', 'jawna', 'komandytowa'].includes(w)),
-  )
+import { round2 } from '@/lib/utils'
+
+/**
+ * Pamięta wynik dla tekstu. Lista operacji porównuje każdą z każdą fakturą, więc te same numery i nazwy były liczone
+ * setki tysięcy razy (3 s pracy serwera przy 3000 faktur). Pamięć jest czyszczona, gdy urośnie.
+ */
+export function remember<R>(calc: (s: string) => R, max = 20_000): (s: string | null | undefined) => R {
+  const seen = new Map<string, R>()
+  return s => {
+    const key = s ?? ''
+    let r = seen.get(key)
+    if (r === undefined) {
+      if (seen.size >= max) seen.clear()
+      seen.set(key, (r = calc(key)))
+    }
+    return r
+  }
+}
+
+export const compact = remember(s => s.toUpperCase().replace(/[^A-Z0-9]/g, ''))
+/** Numer KSeF bez myślników: NIP, data, 12 znaków, suma kontrolna (na wyciągu bywa złamany spacjami). */
+const KSEF_COMPACT = /\d{10}20\d{6}[0-9A-F]{14}/
+
+/** Czy tytuł przelewu wskazuje tę fakturę numerem KSeF ('this'), inną ('other'), czy nie ma w nim numeru KSeF (null). */
+export function ksefInTitle(title: string | null | undefined, ksefNumber: string | null | undefined) {
+  const t = compact(title)
+  const k = compact(ksefNumber)
+  if (k.length >= 32 && t.includes(k)) return 'this' as const
+  return k && KSEF_COMPACT.test(t) ? ('other' as const) : null
+}
+
+export const words = remember(
+  (s): ReadonlySet<string> =>
+    new Set(
+      s
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[̀-ͯ]/g, '')
+        .replace(/ł/g, 'l')
+        .split(/[^a-z0-9]+/)
+        .filter(
+          w =>
+            w.length > 2 &&
+            ![
+              'sp',
+              'z',
+              'o',
+              'oo',
+              'spolka',
+              'sa',
+              'sc',
+              'ul',
+              'firma',
+              'pphu',
+              'phu',
+              'fhu',
+              'jawna',
+              'komandytowa',
+              'ograniczona',
+              'odpowiedzialnoscia',
+              'akcyjna',
+              'oddzial',
+              'polsce',
+            ].includes(w),
+        ),
+    ),
+)
 
 /** Ciąg w tytule, nie sklejony z dalszymi/wcześniejszymi cyframi (FV1 ≠ FV12). */
 export function containsToken(hay: string, needle: string) {

@@ -1,5 +1,8 @@
+import { INVOICE_LABELS_UK } from '@/lib/country/ua/invoice-labels'
+import { APP_LOCALE } from '@/lib/country'
+
 /**
- * Język wydruku faktury (UA: po ukraińsku), tylko po angielsku / niemiecku, albo dwujęzyczna
+ * Język wydruku faktury: po polsku, tylko po angielsku / niemiecku, albo dwujęzyczna
  * (polski + drugi język: niemiecki, angielski albo czeski).
  *
  * Treść faktury (nazwy, adresy, pozycje) zostaje taka, jak wpisano. Tłumaczymy tylko
@@ -9,9 +12,7 @@
  * Kod 'pl' w zapisie oznacza język kraju wersji (PL: polski, SK: słowacki, UA: ukraiński).
  */
 
-import { INVOICE_LABELS_UK } from '@/lib/country/ua/invoice-labels'
-
-/** Język kraju wersji na wydruku (UA: ukraiński – etykiety z INVOICE_LABELS_UK; brak tłumaczenia = tekst klucza). */
+/** Język kraju wersji na wydruku (PL: etykiety są już po polsku). */
 const HOME_LOCALE = 'uk-UA'
 export function homeLabel(pl: string): string {
   return INVOICE_LABELS_UK[pl] ?? pl
@@ -62,11 +63,6 @@ export function docLocale(d: DocLang): string {
 
 /** Etykiety faktury: polski → niemiecki. */
 export const INVOICE_LABELS_DE: Record<string, string> = {
-  'kurs średni NBU z dnia': 'Offizieller NBU-Kurs vom',
-  'Експорт товарів – ставка ПДВ 0% (пп. 195.1.1 ст. 195 ПКУ)': 'Ausfuhrlieferung – 0 % USt (Art. 195.1.1 ukrain. Steuergesetzbuch)',
-  'Послуга нерезиденту – не є обʼєктом оподаткування ПДВ в Україні (п. 186.3 ст. 186 ПКУ)': 'Leistung an Nichtansässigen – in der Ukraine nicht steuerbar (Art. 186.3 ukrain. Steuergesetzbuch)',
-  'Постачання товарів нерезиденту': 'Lieferung an Nichtansässigen',
-  'Податок сплачує покупець': 'Steuerschuldnerschaft des Leistungsempfängers',
   // nowy wygląd faktury
   'Nazwa towaru lub usługi': 'Bezeichnung der Ware oder Leistung',
   'Cena netto': 'Nettopreis',
@@ -78,18 +74,20 @@ export const INVOICE_LABELS_DE: Record<string, string> = {
   'Szczegóły płatności': 'Zahlungsdetails',
   'Forma płatności': 'Zahlungsart',
   'Status płatności': 'Zahlungsstatus',
-  'Opłacona': 'Bezahlt',
-  'Nieopłacona': 'Unbezahlt',
+  Opłacona: 'Bezahlt',
+  Nieopłacona: 'Unbezahlt',
   'Częściowo opłacona': 'Teilweise bezahlt',
-  'Waluta': 'Währung',
+  Waluta: 'Währung',
   'Numer konta': 'Kontonummer',
   'Tytuł przelewu': 'Verwendungszweck',
-  'Uwagi': 'Anmerkungen',
+  Uwagi: 'Anmerkungen',
   'Weryfikacja w KSeF': 'Prüfung im KSeF',
-  'DUPLIKAT': 'DUPLIKAT',
+  DUPLIKAT: 'DUPLIKAT',
   // rodzaje faktur
   'Faktura VAT': 'Rechnung',
   'Faktura korygująca': 'Korrekturrechnung',
+  'Korekta faktury zaliczkowej': 'Korrektur der Anzahlungsrechnung',
+  'Korekta faktury końcowej': 'Korrektur der Schlussrechnung',
   'Faktura zaliczkowa': 'Anzahlungsrechnung',
   'Faktura końcowa (rozliczeniowa)': 'Schlussrechnung',
   'Faktura uproszczona': 'Vereinfachte Rechnung',
@@ -142,6 +140,11 @@ export const INVOICE_LABELS_DE: Record<string, string> = {
   Razem: 'Summe',
   'Wartość zamówienia brutto': 'Bestellwert brutto',
   'Otrzymana zaliczka': 'Erhaltene Anzahlung',
+  'Wartość zamówienia brutto po korekcie': 'Bestellwert brutto nach Korrektur',
+  'Zaliczka przed korektą': 'Anzahlung vor Korrektur',
+  'Zaliczka po korekcie': 'Anzahlung nach Korrektur',
+  'Pozostało do zapłaty przed korektą': 'Restbetrag vor Korrektur',
+  'Pozostało do zapłaty po korekcie': 'Restbetrag nach Korrektur',
   Zaliczka: 'Anzahlung',
   faktura: 'Rechnung',
   z: 'vom',
@@ -172,9 +175,6 @@ export const INVOICE_LABELS_DE: Record<string, string> = {
   '0% WDT': '0% innergemeinschaftliche Lieferung',
   '0% eksport': '0% Ausfuhr',
   'zw (zwolnione)': 'zw (steuerfrei)',
-  'без ПДВ': 'ohne USt.',
-  'звільнено від ПДВ': 'steuerfrei',
-  'не обʼєкт ПДВ': 'nicht steuerbar',
   'np (poza krajem)': 'np (nicht im Inland steuerbar)',
   'np (usługi art. 100 ust. 1 pkt 4)': 'np (Leistungen, Reverse Charge im EU-Ausland)',
   'marża (procedura marży)': 'Differenzbesteuerung',
@@ -184,24 +184,39 @@ export const INVOICE_LABELS_DE: Record<string, string> = {
   // stopka
   'Zapłać szybko': 'Schnell bezahlen',
   // sprzedaż zagraniczna: adnotacje i kurs
+  'Wewnątrzwspólnotowa dostawa towarów – stawka 0% (art. 42 ustawy o VAT)':
+    'Steuerfreie innergemeinschaftliche Lieferung – 0% (Art. 138 MwStSystRL, Art. 42 poln. UStG)',
+  'Eksport towarów – stawka 0% (art. 41 ust. 4 ustawy o VAT)':
+    'Steuerfreie Ausfuhrlieferung – 0% (Art. 146 MwStSystRL, Art. 41 Abs. 4 poln. UStG)',
+  'Usługa opodatkowana w kraju nabywcy (art. 28b ustawy o VAT, art. 196 dyrektywy 2006/112/WE)':
+    'Steuerschuldnerschaft des Leistungsempfängers – Leistung im Land des Empfängers steuerbar (Art. 44, 196 MwStSystRL)',
+  'Usługa niepodlegająca opodatkowaniu na terytorium Polski (art. 28b ustawy o VAT)':
+    'In Polen nicht steuerbare Leistung (Art. 28b poln. UStG)',
   'kurs wpisany ręcznie': 'manuell eingegebener Kurs',
   'kurs z faktury pierwotnej': 'Kurs der ursprünglichen Rechnung',
-  'tabela': 'Tabelle',
+  'kurs średni NBP z dnia': 'NBP-Mittelkurs vom',
+  tabela: 'Tabelle',
   'Zeskanuj kod w aplikacji swojego banku (płatność kodem QR) – dane przelewu wypełnią się same. Albo otwórz link:':
     'Scannen Sie den Code in Ihrer Banking-App – die Überweisungsdaten werden automatisch ausgefüllt. Oder öffnen Sie den Link:',
-  'Zeskanuj kod telefonem albo otwórz link z danymi do przelewu:': 'Scannen Sie den Code mit dem Telefon oder öffnen Sie den Link mit den Zahlungsdaten:',
+  'Zeskanuj kod telefonem albo otwórz link z danymi do przelewu:':
+    'Scannen Sie den Code mit dem Telefon oder öffnen Sie den Link mit den Zahlungsdaten:',
   'Wystawiono w MiSK – Moja Interaktywna Super Księgowa': 'Ausgestellt mit MiSK – Moja Interaktywna Super Księgowa',
   'Zeskanuj kod, aby sprawdzić fakturę w Krajowym Systemie e-Faktur.':
     'Scannen Sie den Code, um die Rechnung im polnischen KSeF-System zu prüfen.',
+  'kurs średni NBU z dnia': 'Offizieller NBU-Kurs vom',
+  'Експорт товарів – ставка ПДВ 0% (пп. 195.1.1 ст. 195 ПКУ)':
+    'Ausfuhrlieferung – 0 % USt (Art. 195.1.1 ukrain. Steuergesetzbuch)',
+  'Послуга нерезиденту – не є обʼєктом оподаткування ПДВ в Україні (п. 186.3 ст. 186 ПКУ)':
+    'Leistung an Nichtansässigen – in der Ukraine nicht steuerbar (Art. 186.3 ukrain. Steuergesetzbuch)',
+  'Постачання товарів нерезиденту': 'Lieferung an Nichtansässigen',
+  'Податок сплачує покупець': 'Steuerschuldnerschaft des Leistungsempfängers',
+  'без ПДВ': 'ohne USt.',
+  'звільнено від ПДВ': 'steuerfrei',
+  'не обʼєкт ПДВ': 'nicht steuerbar',
 }
 
 /** Etykiety faktury: polski → angielski. */
 export const INVOICE_LABELS_EN: Record<string, string> = {
-  'kurs średni NBU z dnia': 'NBU official rate of',
-  'Експорт товарів – ставка ПДВ 0% (пп. 195.1.1 ст. 195 ПКУ)': 'Export of goods – 0% VAT (Art. 195.1.1 Tax Code of Ukraine)',
-  'Послуга нерезиденту – не є обʼєктом оподаткування ПДВ в Україні (п. 186.3 ст. 186 ПКУ)': 'Service to a non-resident – outside the scope of Ukrainian VAT (Art. 186.3 Tax Code of Ukraine)',
-  'Постачання товарів нерезиденту': 'Supply of goods to a non-resident',
-  'Податок сплачує покупець': 'Reverse charge',
   // nowy wygląd faktury
   'Nazwa towaru lub usługi': 'Description of goods or services',
   'Cena netto': 'Net unit price',
@@ -213,18 +228,20 @@ export const INVOICE_LABELS_EN: Record<string, string> = {
   'Szczegóły płatności': 'Payment details',
   'Forma płatności': 'Payment method',
   'Status płatności': 'Payment status',
-  'Opłacona': 'Paid',
-  'Nieopłacona': 'Unpaid',
+  Opłacona: 'Paid',
+  Nieopłacona: 'Unpaid',
   'Częściowo opłacona': 'Partially paid',
-  'Waluta': 'Currency',
+  Waluta: 'Currency',
   'Numer konta': 'Account number',
   'Tytuł przelewu': 'Transfer reference',
-  'Uwagi': 'Notes',
+  Uwagi: 'Notes',
   'Weryfikacja w KSeF': 'KSeF verification',
-  'DUPLIKAT': 'DUPLICATE',
+  DUPLIKAT: 'DUPLICATE',
   // rodzaje faktur
   'Faktura VAT': 'VAT Invoice',
   'Faktura korygująca': 'Corrective Invoice',
+  'Korekta faktury zaliczkowej': 'Advance invoice correction',
+  'Korekta faktury końcowej': 'Final invoice correction',
   'Faktura zaliczkowa': 'Advance Invoice',
   'Faktura końcowa (rozliczeniowa)': 'Final Invoice',
   'Faktura uproszczona': 'Simplified Invoice',
@@ -277,6 +294,11 @@ export const INVOICE_LABELS_EN: Record<string, string> = {
   Razem: 'Total',
   'Wartość zamówienia brutto': 'Gross order value',
   'Otrzymana zaliczka': 'Advance received',
+  'Wartość zamówienia brutto po korekcie': 'Gross order value after correction',
+  'Zaliczka przed korektą': 'Advance before correction',
+  'Zaliczka po korekcie': 'Advance after correction',
+  'Pozostało do zapłaty przed korektą': 'Remaining to pay before correction',
+  'Pozostało do zapłaty po korekcie': 'Remaining to pay after correction',
   Zaliczka: 'Advance payment',
   faktura: 'invoice',
   z: 'dated',
@@ -307,9 +329,6 @@ export const INVOICE_LABELS_EN: Record<string, string> = {
   '0% WDT': '0% intra-Community supply',
   '0% eksport': '0% export',
   'zw (zwolnione)': 'zw (exempt)',
-  'без ПДВ': 'no VAT',
-  'звільнено від ПДВ': 'VAT exempt',
-  'не обʼєкт ПДВ': 'outside the scope of VAT',
   'np (poza krajem)': 'np (outside the scope of Polish VAT)',
   'np (usługi art. 100 ust. 1 pkt 4)': 'np (services, reverse charge in another EU country)',
   'marża (procedura marży)': 'Margin scheme',
@@ -319,24 +338,39 @@ export const INVOICE_LABELS_EN: Record<string, string> = {
   // stopka
   'Zapłać szybko': 'Pay now',
   // sprzedaż zagraniczna: adnotacje i kurs
+  'Wewnątrzwspólnotowa dostawa towarów – stawka 0% (art. 42 ustawy o VAT)':
+    'Intra-Community supply of goods – VAT exempt 0% (Art. 138 Directive 2006/112/EC, Art. 42 Polish VAT Act)',
+  'Eksport towarów – stawka 0% (art. 41 ust. 4 ustawy o VAT)':
+    'Export of goods – 0% VAT (Art. 146 Directive 2006/112/EC, Art. 41(4) Polish VAT Act)',
+  'Usługa opodatkowana w kraju nabywcy (art. 28b ustawy o VAT, art. 196 dyrektywy 2006/112/WE)':
+    'Reverse charge – service taxable in the customer’s country (Art. 44 and 196 Directive 2006/112/EC)',
+  'Usługa niepodlegająca opodatkowaniu na terytorium Polski (art. 28b ustawy o VAT)':
+    'Service outside the scope of Polish VAT (Art. 28b Polish VAT Act)',
   'kurs wpisany ręcznie': 'manually entered rate',
   'kurs z faktury pierwotnej': 'rate of the original invoice',
-  'tabela': 'table',
+  'kurs średni NBP z dnia': 'NBP average rate of',
+  tabela: 'table',
   'Zeskanuj kod w aplikacji swojego banku (płatność kodem QR) – dane przelewu wypełnią się same. Albo otwórz link:':
     'Scan the code in your banking app – the transfer details will fill in automatically. Or open the link:',
-  'Zeskanuj kod telefonem albo otwórz link z danymi do przelewu:': 'Scan the code with your phone or open the link with the payment details:',
+  'Zeskanuj kod telefonem albo otwórz link z danymi do przelewu:':
+    'Scan the code with your phone or open the link with the payment details:',
   'Wystawiono w MiSK – Moja Interaktywna Super Księgowa': 'Issued with MiSK – Moja Interaktywna Super Księgowa',
   'Zeskanuj kod, aby sprawdzić fakturę w Krajowym Systemie e-Faktur.':
     'Scan the code to verify the invoice in the Polish National e-Invoice System (KSeF).',
+  'kurs średni NBU z dnia': 'NBU official rate of',
+  'Експорт товарів – ставка ПДВ 0% (пп. 195.1.1 ст. 195 ПКУ)':
+    'Export of goods – 0% VAT (Art. 195.1.1 Tax Code of Ukraine)',
+  'Послуга нерезиденту – не є обʼєктом оподаткування ПДВ в Україні (п. 186.3 ст. 186 ПКУ)':
+    'Service to a non-resident – outside the scope of Ukrainian VAT (Art. 186.3 Tax Code of Ukraine)',
+  'Постачання товарів нерезиденту': 'Supply of goods to a non-resident',
+  'Податок сплачує покупець': 'Reverse charge',
+  'без ПДВ': 'no VAT',
+  'звільнено від ПДВ': 'VAT exempt',
+  'не обʼєкт ПДВ': 'outside the scope of VAT',
 }
 
 /** Etykiety faktury: polski → czeski. */
 export const INVOICE_LABELS_CS: Record<string, string> = {
-  'kurs średni NBU z dnia': 'oficiální kurz NBU ze dne',
-  'Експорт товарів – ставка ПДВ 0% (пп. 195.1.1 ст. 195 ПКУ)': 'Vývoz zboží – 0 % DPH (čl. 195.1.1 daňového zákoníku Ukrajiny)',
-  'Послуга нерезиденту – не є обʼєктом оподаткування ПДВ в Україні (п. 186.3 ст. 186 ПКУ)': 'Služba nerezidentovi – nepodléhá ukrajinské DPH (čl. 186.3 daňového zákoníku Ukrajiny)',
-  'Постачання товарів нерезиденту': 'Dodání zboží nerezidentovi',
-  'Податок сплачує покупець': 'Daň odvede zákazník',
   // nowy wygląd faktury
   'Nazwa towaru lub usługi': 'Název zboží nebo služby',
   'Cena netto': 'Cena bez DPH',
@@ -348,18 +382,20 @@ export const INVOICE_LABELS_CS: Record<string, string> = {
   'Szczegóły płatności': 'Platební údaje',
   'Forma płatności': 'Způsob platby',
   'Status płatności': 'Stav platby',
-  'Opłacona': 'Uhrazeno',
-  'Nieopłacona': 'Neuhrazeno',
+  Opłacona: 'Uhrazeno',
+  Nieopłacona: 'Neuhrazeno',
   'Częściowo opłacona': 'Částečně uhrazeno',
-  'Waluta': 'Měna',
+  Waluta: 'Měna',
   'Numer konta': 'Číslo účtu',
   'Tytuł przelewu': 'Zpráva pro příjemce',
-  'Uwagi': 'Poznámky',
+  Uwagi: 'Poznámky',
   'Weryfikacja w KSeF': 'Ověření v KSeF',
-  'DUPLIKAT': 'DUPLIKÁT',
+  DUPLIKAT: 'DUPLIKÁT',
   // rodzaje faktur
   'Faktura VAT': 'Faktura – daňový doklad',
   'Faktura korygująca': 'Opravný daňový doklad',
+  'Korekta faktury zaliczkowej': 'Opravný doklad k zálohové faktuře',
+  'Korekta faktury końcowej': 'Opravný doklad ke konečné faktuře',
   'Faktura zaliczkowa': 'Zálohová faktura',
   'Faktura końcowa (rozliczeniowa)': 'Konečná (vyúčtovací) faktura',
   'Faktura uproszczona': 'Zjednodušený daňový doklad',
@@ -412,6 +448,11 @@ export const INVOICE_LABELS_CS: Record<string, string> = {
   Razem: 'Celkem',
   'Wartość zamówienia brutto': 'Hodnota objednávky s DPH',
   'Otrzymana zaliczka': 'Přijatá záloha',
+  'Wartość zamówienia brutto po korekcie': 'Hodnota objednávky s DPH po opravě',
+  'Zaliczka przed korektą': 'Záloha před opravou',
+  'Zaliczka po korekcie': 'Záloha po opravě',
+  'Pozostało do zapłaty przed korektą': 'Zbývá uhradit před opravou',
+  'Pozostało do zapłaty po korekcie': 'Zbývá uhradit po opravě',
   Zaliczka: 'Záloha',
   faktura: 'faktura',
   z: 'ze dne',
@@ -442,9 +483,6 @@ export const INVOICE_LABELS_CS: Record<string, string> = {
   '0% WDT': '0% dodání zboží do jiného členského státu',
   '0% eksport': '0% vývoz',
   'zw (zwolnione)': 'zw (osvobozeno)',
-  'без ПДВ': 'bez DPH',
-  'звільнено від ПДВ': 'osvobozeno od DPH',
-  'не обʼєкт ПДВ': 'nepodléhá DPH',
   'np (poza krajem)': 'np (nepodléhá polské DPH)',
   'np (usługi art. 100 ust. 1 pkt 4)': 'np (služby, přenesení daňové povinnosti v jiném státě EU)',
   'marża (procedura marży)': 'Zvláštní režim (přirážka)',
@@ -454,12 +492,30 @@ export const INVOICE_LABELS_CS: Record<string, string> = {
   // stopka
   'Zapłać szybko': 'Zaplatit rychle',
   // sprzedaż zagraniczna: adnotacje i kurs
+  'Wewnątrzwspólnotowa dostawa towarów – stawka 0% (art. 42 ustawy o VAT)':
+    'Dodání zboží do jiného členského státu – osvobozeno 0% (čl. 138 směrnice 2006/112/ES)',
+  'Eksport towarów – stawka 0% (art. 41 ust. 4 ustawy o VAT)': 'Vývoz zboží – 0% (čl. 146 směrnice 2006/112/ES)',
+  'Usługa opodatkowana w kraju nabywcy (art. 28b ustawy o VAT, art. 196 dyrektywy 2006/112/WE)':
+    'Daň odvede zákazník – služba zdanitelná v zemi příjemce (čl. 44 a 196 směrnice 2006/112/ES)',
+  'Usługa niepodlegająca opodatkowaniu na terytorium Polski (art. 28b ustawy o VAT)':
+    'Služba nepodléhající polské DPH (čl. 28b polského zákona o DPH)',
   'kurs wpisany ręcznie': 'ručně zadaný kurz',
   'kurs z faktury pierwotnej': 'kurz původní faktury',
-  'tabela': 'tabulka',
+  'kurs średni NBP z dnia': 'střední kurz NBP ze dne',
+  tabela: 'tabulka',
   'Wystawiono w MiSK – Moja Interaktywna Super Księgowa': 'Vystaveno v MiSK – Moja Interaktywna Super Księgowa',
   'Zeskanuj kod, aby sprawdzić fakturę w Krajowym Systemie e-Faktur.':
     'Naskenujte kód a ověřte fakturu v polském systému e-faktur KSeF.',
+  'kurs średni NBU z dnia': 'oficiální kurz NBU ze dne',
+  'Експорт товарів – ставка ПДВ 0% (пп. 195.1.1 ст. 195 ПКУ)':
+    'Vývoz zboží – 0 % DPH (čl. 195.1.1 daňového zákoníku Ukrajiny)',
+  'Послуга нерезиденту – не є обʼєктом оподаткування ПДВ в Україні (п. 186.3 ст. 186 ПКУ)':
+    'Služba nerezidentovi – nepodléhá ukrajinské DPH (čl. 186.3 daňového zákoníku Ukrajiny)',
+  'Постачання товарів нерезиденту': 'Dodání zboží nerezidentovi',
+  'Податок сплачує покупець': 'Daň odvede zákazník',
+  'без ПДВ': 'bez DPH',
+  'звільнено від ПДВ': 'osvobozeno od DPH',
+  'не обʼєкт ПДВ': 'nepodléhá DPH',
 }
 
 const LABELS: Record<SecondLanguage, Record<string, string>> = {
@@ -521,7 +577,28 @@ export function amountInWordsIn(v: number, currency: string, lang: SecondLanguag
 }
 
 // ── Kwota słownie po niemiecku ────────────────────────────────────────────────
-const ONES = ['', 'eins', 'zwei', 'drei', 'vier', 'fünf', 'sechs', 'sieben', 'acht', 'neun', 'zehn', 'elf', 'zwölf', 'dreizehn', 'vierzehn', 'fünfzehn', 'sechzehn', 'siebzehn', 'achtzehn', 'neunzehn']
+const ONES = [
+  '',
+  'eins',
+  'zwei',
+  'drei',
+  'vier',
+  'fünf',
+  'sechs',
+  'sieben',
+  'acht',
+  'neun',
+  'zehn',
+  'elf',
+  'zwölf',
+  'dreizehn',
+  'vierzehn',
+  'fünfzehn',
+  'sechzehn',
+  'siebzehn',
+  'achtzehn',
+  'neunzehn',
+]
 const TENS = ['', '', 'zwanzig', 'dreißig', 'vierzig', 'fünfzig', 'sechzig', 'siebzig', 'achtzig', 'neunzig']
 
 function below1000(n: number): string {
@@ -562,7 +639,28 @@ export function amountInWordsDe(v: number, currency = 'UAH'): string {
 }
 
 // ── Kwota słownie po angielsku ────────────────────────────────────────────────
-const EN_ONES = ['', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen']
+const EN_ONES = [
+  '',
+  'one',
+  'two',
+  'three',
+  'four',
+  'five',
+  'six',
+  'seven',
+  'eight',
+  'nine',
+  'ten',
+  'eleven',
+  'twelve',
+  'thirteen',
+  'fourteen',
+  'fifteen',
+  'sixteen',
+  'seventeen',
+  'eighteen',
+  'nineteen',
+]
 const EN_TENS = ['', '', 'twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety']
 
 function below1000En(n: number): string {
@@ -580,7 +678,11 @@ export function numberToWordsEn(n: number): string {
   n = Math.floor(Math.abs(n))
   if (n === 0) return 'zero'
   const parts: string[] = []
-  const scales: [number, string][] = [[1e9, 'billion'], [1e6, 'million'], [1e3, 'thousand']]
+  const scales: [number, string][] = [
+    [1e9, 'billion'],
+    [1e6, 'million'],
+    [1e3, 'thousand'],
+  ]
   for (const [size, name] of scales) {
     const k = Math.floor(n / size) % 1000
     if (k) parts.push(`${below1000En(k)} ${name}`)
@@ -590,16 +692,49 @@ export function numberToWordsEn(n: number): string {
 }
 
 // ── Kwota słownie po czesku ───────────────────────────────────────────────────
-const CS_ONES = ['', 'jedna', 'dva', 'tři', 'čtyři', 'pět', 'šest', 'sedm', 'osm', 'devět', 'deset', 'jedenáct', 'dvanáct', 'třináct', 'čtrnáct', 'patnáct', 'šestnáct', 'sedmnáct', 'osmnáct', 'devatenáct']
+const CS_ONES = [
+  '',
+  'jedna',
+  'dva',
+  'tři',
+  'čtyři',
+  'pět',
+  'šest',
+  'sedm',
+  'osm',
+  'devět',
+  'deset',
+  'jedenáct',
+  'dvanáct',
+  'třináct',
+  'čtrnáct',
+  'patnáct',
+  'šestnáct',
+  'sedmnáct',
+  'osmnáct',
+  'devatenáct',
+]
 const CS_TENS = ['', '', 'dvacet', 'třicet', 'čtyřicet', 'padesát', 'šedesát', 'sedmdesát', 'osmdesát', 'devadesát']
-const CS_HUNDREDS = ['', 'sto', 'dvě stě', 'tři sta', 'čtyři sta', 'pět set', 'šest set', 'sedm set', 'osm set', 'devět set']
+const CS_HUNDREDS = [
+  '',
+  'sto',
+  'dvě stě',
+  'tři sta',
+  'čtyři sta',
+  'pět set',
+  'šest set',
+  'sedm set',
+  'osm set',
+  'devět set',
+]
 
 /** gender: 'm' (tisíc, milion), 'f' (miliarda), 'n' (samo liczenie: „jedna”, „dva”). */
 function below1000Cs(n: number, gender: 'm' | 'f' | 'n' = 'n'): string {
   const out: string[] = []
   const h = Math.floor(n / 100)
   const r = n % 100
-  const unit = (u: number) => (u === 1 ? (gender === 'm' ? 'jeden' : 'jedna') : u === 2 && gender === 'f' ? 'dvě' : CS_ONES[u])
+  const unit = (u: number) =>
+    u === 1 ? (gender === 'm' ? 'jeden' : 'jedna') : u === 2 && gender === 'f' ? 'dvě' : CS_ONES[u]
   if (h) out.push(CS_HUNDREDS[h])
   if (r && r < 20) out.push(r < 3 ? unit(r) : CS_ONES[r])
   else if (r) {

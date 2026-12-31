@@ -3,10 +3,11 @@
  * Nowa firma dostaje przy pierwszym użyciu kategorii zestaw swojej branży zamiast jednej listy dla wszystkich.
  * Firm, które już mają kategorie, to nie dotyczy.
  *
- * Wzory: ręcznie przygotowane kategorie sklepu spożywczego z cukiernią (ADBAL) i firmy wykończeniowej (FACHOWCY).
+ * Wzory: ręcznie przygotowane kategorie sklepu spożywczego z cukiernią (SMAKOL) i firmy wykończeniowej (KUPCY).
  */
 
-export type CategoryColor = 'slate' | 'blue' | 'green' | 'amber' | 'orange' | 'red' | 'violet' | 'pink' | 'teal' | 'cyan'
+export type CategoryColor =
+  'slate' | 'blue' | 'green' | 'amber' | 'orange' | 'red' | 'violet' | 'pink' | 'teal' | 'cyan'
 
 export interface TemplateCategory {
   name: string
@@ -274,10 +275,13 @@ export function industryForPkd(pkd: string | null | undefined): string | null {
   if (d === 10 || d === 11) return 'produkcja_spozywcza'
   if (d >= 12 && d <= 33) return 'produkcja'
   if (d >= 41 && d <= 43) return 'budowlanka'
-  if (d === 45) return g === '452' ? 'serwis_aut' : 'handel'
+  // PKD 2025: naprawa pojazdów to 95.3 (dawniej 45.2), a uroda 96.21–96.23 (dawniej 96.02 i 96.04)
+  if (g === '452' || g === '953') return 'serwis_aut'
+  if (d === 45) return 'handel'
   if (d === 46) return g === '463' ? 'sklep_spozywczy' : 'handel'
   if (d === 47) {
-    if (c === '4711' || g === '472' || c === '4781') return 'sklep_spozywczy'
+    // 47.81 to w PKD 2025 sprzedaż samochodów (w PKD 2007 stragany z żywnością)
+    if (c === '4711' || g === '472') return 'sklep_spozywczy'
     return 'handel'
   }
   if (d >= 49 && d <= 53) return 'transport'
@@ -287,7 +291,7 @@ export function industryForPkd(pkd: string | null | undefined): string | null {
   if (d === 68) return 'nieruchomosci'
   if (d === 79) return 'turystyka'
   if ((d >= 69 && d <= 75) || d === 78 || d === 82 || d === 85) return 'uslugi_profesjonalne'
-  if (d === 86 || d === 87 || c === '9602' || c === '9604') return 'uroda_zdrowie'
+  if (d === 86 || d === 87 || c === '9602' || c === '9604' || g === '962') return 'uroda_zdrowie'
   if (c === '8121' || c === '8122' || c === '8130') return 'budowlanka'
   return null
 }

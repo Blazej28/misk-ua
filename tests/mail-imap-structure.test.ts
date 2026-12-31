@@ -6,9 +6,31 @@ describe('planParts', () => {
     const root = {
       type: 'multipart/mixed',
       childNodes: [
-        { part: '1', type: 'multipart/alternative', childNodes: [{ part: '1.1', type: 'text/plain' }, { part: '1.2', type: 'text/html' }] },
-        { part: '2', type: 'application/pdf', disposition: 'inline', id: '<abc@x>', dispositionParameters: { filename: 'protokół 112026.pdf' }, size: 1000, encoding: 'base64' },
-        { part: '3', type: 'image/png', id: '<logo@x>', disposition: 'inline', parameters: { name: 'logo.png' }, size: 100 },
+        {
+          part: '1',
+          type: 'multipart/alternative',
+          childNodes: [
+            { part: '1.1', type: 'text/plain' },
+            { part: '1.2', type: 'text/html' },
+          ],
+        },
+        {
+          part: '2',
+          type: 'application/pdf',
+          disposition: 'inline',
+          id: '<abc@x>',
+          dispositionParameters: { filename: 'protokół 112026.pdf' },
+          size: 1000,
+          encoding: 'base64',
+        },
+        {
+          part: '3',
+          type: 'image/png',
+          id: '<logo@x>',
+          disposition: 'inline',
+          parameters: { name: 'logo.png' },
+          size: 100,
+        },
         { part: '4', type: 'message/rfc822', childNodes: [{ part: '4.1', type: 'text/plain' }] },
         { part: '5', type: 'application/ms-tnef', parameters: { name: 'winmail.dat' } },
       ],

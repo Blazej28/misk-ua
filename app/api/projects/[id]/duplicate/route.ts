@@ -1,3 +1,4 @@
+import { apiError } from '@/lib/http/api-errors'
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { guardCompany, dbError } from '@/lib/invoicing/api-guard'
@@ -16,13 +17,15 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   const { id } = await params
   const supabase = createServiceRoleClient()
   const { data: p } = await supabase.from('projects').select('*').eq('id', id).maybeSingle()
-  if (!p) return NextResponse.json({ error: 'Nie znaleziono projektu' }, { status: 404 })
+  if (!p) return apiError(404, 'project_not_found')
   const src = p as Project & Record<string, unknown>
-  const g = await guardCompany(src.company_id, 'invoices', undefined, 'projects')
+  const g = await guardCompany(src.company_id, 'invoices', undefined, 'projects', true)
   if (g.error) return g.error
   const body = (await request.json().catch(() => ({}))) as Record<string, unknown>
-  const name = typeof body.name === 'string' && body.name.trim() ? body.name.trim().slice(0, 200) : `${src.name} (kopia)`
-  const startDate = typeof body.start_date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(body.start_date) ? body.start_date : null
+  const name =
+    typeof body.name === 'string' && body.name.trim() ? body.name.trim().slice(0, 200) : `${src.name} (kopia)`
+  const startDate =
+    typeof body.start_date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(body.start_date) ? body.start_date : null
   // Długość projektu zostaje ta sama, gdy znamy obie daty
   let endDate: string | null = null
   if (startDate && src.start_date && src.end_date) {
@@ -45,7 +48,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     off_books: src.off_books ?? false,
     created_by: g.user.id,
   }
-  for (const k of ['kind', 'site_address', 'budget_revenue']) if (k in src) copy[k] = src[k]
+  for (const k of ['kind', 'parent_id', 'site_address', 'budget_revenue']) if (k in src) copy[k] = src[k]
   const { data: created, error } = await supabase.from('projects').insert(copy).select('*').single()
   if (error) return dbError(error.message)
   let added = 0

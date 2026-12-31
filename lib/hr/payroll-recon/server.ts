@@ -10,40 +10,21 @@ import { defaultIssueDate } from '@/lib/hr/attendance/calendar'
 import type { MonthRow } from '@/lib/hr/attendance/rows'
 import type { Worker } from '@/lib/hr/attendance/types'
 import { loadPeople } from '@/lib/hr/person-overlap/server'
-import { cleanAccount, nameMatches, normText, type HrPerson, type OutgoingTx } from '@/lib/hr/person-overlap/core'
+import {
+  cleanAccount,
+  isReimbursement,
+  isReimbursementText,
+  nameMatches,
+  normText,
+  personAccounts,
+  sharedAccounts,
+  type HrPerson,
+  type OutgoingTx,
+} from '@/lib/hr/person-overlap/core'
 import { round2, type ReconDue, type ReconPayment, type ReconPersonInput } from './core'
 import { PR, type MarkStatus } from './texts'
 
 type Sb = ReturnType<typeof createServiceRoleClient>
-type Tx = OutgoingTx & { title?: string | null }
-
-/** Rachunek, na który szły przelewy pod nazwiskami różnych osób (pośrednik) – nie przypisujemy go nikomu. */
-function sharedAccounts(outgoing: Tx[]): Set<string> {
-  const names = new Map<string, Set<string>>()
-  for (const t of outgoing) {
-    const acc = cleanAccount(t.counterparty_account)
-    const name = normText(t.counterparty_name).split(' ').slice(0, 2).sort().join(' ')
-    if (!acc || !name) continue
-    names.set(acc, (names.get(acc) ?? new Set()).add(name))
-  }
-  return new Set([...names].filter(([, n]) => n.size > 1).map(([a]) => a))
-}
-
-/** Rachunki osoby: z kartoteki i z wyciągu (przelewy do odbiorcy o tym imieniu i nazwisku). */
-function personAccounts(p: HrPerson, outgoing: Tx[], shared: Set<string>): Set<string> {
-  const out = new Set<string>()
-  const own = cleanAccount(p.bank_account)
-  if (own) out.add(own)
-  for (const t of outgoing) {
-    const acc = cleanAccount(t.counterparty_account)
-    if (acc && !shared.has(acc) && nameMatches(t.counterparty_name, p.first_name, p.last_name)) out.add(acc)
-  }
-  return out
-}
-
-/** Zwrot za zakupy zapłacone z własnych pieniędzy – nie wypłata wynagrodzenia. */
-const isReimbursement = (t: Tx) => /\b(zwrot|vratenie|refundacia|повернення|відшкод)/i.test(normText(t.title))
-
 const PAGE = 1000
 async function allRows<T>(
   build: (from: number, to: number) => PromiseLike<{ data: unknown; error: { message: string } | null }>,
@@ -162,6 +143,7 @@ export async function loadMiskPeople(companyId: string, from: string, to: string
       .gte('period', from)
       .lte('period', to)
       .order('period')
+      .order('id')
       .range(f, t),
   )
   if (months.length) {
@@ -197,7 +179,7 @@ export async function loadMiskPeople(companyId: string, from: string, to: string
   }
 
   // Przelewy z wyciągów (wychodzące do osoby; przychodzące od osoby = zwrot)
-  const txs = await allRows<Tx & { amount: number; booking_date: string }>((f, t) =>
+  const txs = await allRows<OutgoingTx & { amount: number; booking_date: string }>((f, t) =>
     sb
       .from('bank_transactions')
       .select('id, counterparty_name, counterparty_account, title, amount, booking_date')
@@ -255,7 +237,7 @@ export async function loadMiskPeople(companyId: string, from: string, to: string
       .range(f, t),
   ).catch(() => [])
   for (const c of cash) {
-    if (/\bzwrot/i.test(normText(c.description))) continue
+    if (isReimbursementText(c.description)) continue
     const g = allGroups().find(x => x.persons.some(p => nameMatches(c.description, p.first_name, p.last_name)))
     if (!g) continue
     g.payments.push({

@@ -2,8 +2,8 @@
  * Sprawy w Wiadomościach: rozmowa klienta z księgową (WhatsApp albo panel) ze statusem, przejęciem
  * przez księgową i licznikiem czasu oczekiwania. Czyste funkcje – bez bazy, do testów.
  *
- * Przebieg: klient pisze → MiSKA odpowiada sama albo przekazuje sprawę (oczekująca na księgową) →
- * księgowa może przejąć rozmowę (w trakcie – MiSKA wtedy nie odpowiada klientowi) → odpowiedź księgowej
+ * Przebieg: klient pisze → MiSKa odpowiada sama albo przekazuje sprawę (oczekująca na księgową) →
+ * księgowa może przejąć rozmowę (w trakcie – MiSKa wtedy nie odpowiada klientowi) → odpowiedź księgowej
  * (odpowiedziana) trafia do klienta tym kanałem, którym pisał → kolejna wiadomość klienta znowu czeka →
  * księgowa zamyka sprawę (zamknięta; nowa wiadomość klienta otwiera ją ponownie).
  */
@@ -35,8 +35,10 @@ export function isWaiting(status: CaseStatus | null | undefined): boolean {
   return status === 'new' || status === 'waiting_accountant' || status === 'in_progress'
 }
 
-/** Czy MiSKA może sama odpowiedzieć klientowi: nie, gdy księgowa przejęła rozmowę (zabezpieczenie przed sprzecznymi odpowiedziami). */
-export function aiMayAnswer(c: { case_status: CaseStatus | null; taken_over_by: string | null } | null | undefined): boolean {
+/** Czy MiSKa może sama odpowiedzieć klientowi: nie, gdy księgowa przejęła rozmowę (zabezpieczenie przed sprzecznymi odpowiedziami). */
+export function aiMayAnswer(
+  c: { case_status: CaseStatus | null; taken_over_by: string | null } | null | undefined,
+): boolean {
   if (!c || !c.case_status) return true
   if (c.case_status === 'closed') return true
   return !c.taken_over_by
@@ -53,11 +55,15 @@ export interface CaseState {
  * Zmiana sprawy po nowej wiadomości.
  * - klient: czeka na księgową (gdy księgowa przejęła rozmowę – „w trakcie”); licznik od pierwszej niedoczytanej wiadomości,
  * - księgowa: odpowiedziana, licznik stop, pierwsza odpowiedź zapamiętana,
- * - MiSKA (AI): odpowiedź AI nie zmienia statusu (sprawa nadal czeka na księgową, jeśli czekała),
+ * - MiSKa (AI): odpowiedź AI nie zmienia statusu (sprawa nadal czeka na księgową, jeśli czekała),
  * - system: bez zmian.
  * Zwraca tylko pola do zmiany (puste = nic).
  */
-export function caseAfterMessage(c: CaseState, kind: AuthorKind, at: string): Partial<CaseState> & { status_changed_at?: string; closed_at?: null } {
+export function caseAfterMessage(
+  c: CaseState,
+  kind: AuthorKind,
+  at: string,
+): Partial<CaseState> & { status_changed_at?: string; closed_at?: null } {
   if (kind === 'client') {
     const next: CaseStatus = c.taken_over_by ? 'in_progress' : 'waiting_accountant'
     const out: Partial<CaseState> & { status_changed_at?: string; closed_at?: null } = {}
@@ -82,7 +88,12 @@ export function caseAfterMessage(c: CaseState, kind: AuthorKind, at: string): Pa
 }
 
 /** Ręczna zmiana statusu przez księgową; null = niedozwolona. */
-export function manualStatusChange(c: CaseState, to: CaseStatus, by: string, at: string): Record<string, unknown> | null {
+export function manualStatusChange(
+  c: CaseState,
+  to: CaseStatus,
+  by: string,
+  at: string,
+): Record<string, unknown> | null {
   if (!isCaseStatus(to) || c.case_status === to) return null
   const out: Record<string, unknown> = { case_status: to, status_changed_at: at }
   if (to === 'closed') {
@@ -114,7 +125,10 @@ export function waitingMinutes(since: string | null | undefined, now = Date.now(
 }
 
 /** „12 min”, „2 h 05 min”, „3 d 4 h” (jednostki z case-texts.ts – CASE_TIME_UNITS). */
-export function formatWaiting(minutes: number, u: { min: string; h: string; d: string } = { min: 'min', h: 'h', d: 'd' }): string {
+export function formatWaiting(
+  minutes: number,
+  u: { min: string; h: string; d: string } = { min: 'min', h: 'h', d: 'd' },
+): string {
   if (minutes < 60) return `${minutes} ${u.min}`
   const h = Math.floor(minutes / 60)
   if (h < 24) return `${h} ${u.h} ${String(minutes % 60).padStart(2, '0')} ${u.min}`
@@ -130,7 +144,10 @@ export function isOverdue(since: string | null | undefined, now = Date.now()): b
 }
 
 /** Przypomnienie o nieobsłużonej sprawie: po CASE_OVERDUE_HOURS i najwyżej raz na 24 h. */
-export function needsReminder(c: { case_status: CaseStatus | null; waiting_since: string | null; reminded_at: string | null }, now = Date.now()): boolean {
+export function needsReminder(
+  c: { case_status: CaseStatus | null; waiting_since: string | null; reminded_at: string | null },
+  now = Date.now(),
+): boolean {
   if (!isWaiting(c.case_status) || !isOverdue(c.waiting_since, now)) return false
   if (!c.reminded_at) return true
   const r = new Date(c.reminded_at).getTime()
@@ -140,10 +157,16 @@ export function needsReminder(c: { case_status: CaseStatus | null; waiting_since
 
 /**
  * Zabezpieczenie przed sprzecznymi odpowiedziami: księgowa odpowiada na stan rozmowy, który widziała.
- * Gdy od tego czasu doszła wiadomość klienta, MiSKI albo innej księgowej – pytamy, zanim wyślemy.
+ * Gdy od tego czasu doszła wiadomość klienta, MiSKi albo innej księgowej – pytamy, zanim wyślemy.
  */
 export function conflictingSince(
-  messages: { id: string; created_at: string; author_kind: AuthorKind | null; sender_id: string | null; internal?: boolean }[],
+  messages: {
+    id: string
+    created_at: string
+    author_kind: AuthorKind | null
+    sender_id: string | null
+    internal?: boolean
+  }[],
   lastSeenId: string | null | undefined,
   me: string,
 ): { id: string; author_kind: AuthorKind | null }[] {

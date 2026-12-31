@@ -2,7 +2,19 @@ import { NextRequest, NextResponse } from 'next/server'
 import { jsonError } from '@/lib/auth/company-access'
 import { pngSize } from '@/lib/stamps/pdf'
 import { ST } from '@/lib/stamps/texts'
-import { STAMP_BUCKET, STAMP_COLUMNS, STAMP_MAX_BYTES, canUseStamp, missingTable, newStampPath, parseIds, stampAccess, validMembers, type StampRow } from '@/lib/stamps/server'
+import {
+  STAMP_BUCKET,
+  STAMP_COLUMNS,
+  STAMP_MAX_BYTES,
+  canUseStamp,
+  missingTable,
+  newStampPath,
+  parseIds,
+  stampAccess,
+  validMembers,
+  type StampRow,
+} from '@/lib/stamps/server'
+import { safeErrorStatus, safeErrorText } from '@/lib/security/safe-error'
 
 export const dynamic = 'force-dynamic'
 
@@ -17,23 +29,45 @@ export async function GET(request: NextRequest) {
   const g = await stampAccess(request.nextUrl.searchParams.get('companyId'))
   if (g.error) return g.error
   const { db, user, companyId, canManage } = g.access
-  const { data, error } = await db.from('company_stamps').select(STAMP_COLUMNS).eq('company_id', companyId).is('deleted_at', null).order('created_at')
+  const { data, error } = await db
+    .from('company_stamps')
+    .select(STAMP_COLUMNS)
+    .eq('company_id', companyId)
+    .is('deleted_at', null)
+    .order('created_at')
   if (error) {
-    if (missingTable(error)) return NextResponse.json({ stamps: [], canManage, members: [], missing: true, error: ST.errMissingTable })
-    return jsonError(500, error.message)
+    if (missingTable(error))
+      return NextResponse.json({ stamps: [], canManage, members: [], missing: true, error: ST.errMissingTable })
+    return jsonError(safeErrorStatus(error.message), safeErrorText(error.message))
   }
   const all = (data ?? []) as StampRow[]
   const stamps = all
     .filter(s => canManage || canUseStamp(s, user.id))
-    .map(s => ({ ...s, can_use: canUseStamp(s, user.id), allowed_user_ids: canManage ? s.allowed_user_ids ?? [] : undefined }))
+    .map(s => ({
+      ...s,
+      can_use: canUseStamp(s, user.id),
+      allowed_user_ids: canManage ? (s.allowed_user_ids ?? []) : undefined,
+    }))
   let members: { user_id: string; name: string; email: string; role: string }[] = []
   if (canManage) {
-    const { data: rows } = await db.from('company_users').select('user_id, role, users:user_id (name, email)').eq('company_id', companyId)
+    const { data: rows } = await db
+      .from('company_users')
+      .select('user_id, role, users:user_id (name, email)')
+      .eq('company_id', companyId)
     const seen = new Set<string>()
-    for (const r of (rows ?? []) as unknown as { user_id: string; role: string; users: { name: string | null; email: string | null } | null }[]) {
+    for (const r of (rows ?? []) as unknown as {
+      user_id: string
+      role: string
+      users: { name: string | null; email: string | null } | null
+    }[]) {
       if (seen.has(r.user_id)) continue
       seen.add(r.user_id)
-      members.push({ user_id: r.user_id, role: r.role, name: r.users?.name || r.users?.email || '—', email: r.users?.email ?? '' })
+      members.push({
+        user_id: r.user_id,
+        role: r.role,
+        name: r.users?.name || r.users?.email || '—',
+        email: r.users?.email ?? '',
+      })
     }
     members = members.sort((a, b) => a.name.localeCompare(b.name, ST.locale))
   }
@@ -62,7 +96,11 @@ export async function POST(request: NextRequest) {
 
   const path = newStampPath(companyId)
   const up = await db.storage.from(STAMP_BUCKET).upload(path, bytes, { contentType: 'image/png', upsert: false })
-  if (up.error) return jsonError(500, missingTable(up.error) || /bucket/i.test(up.error.message) ? ST.errMissingTable : up.error.message)
+  if (up.error)
+    return jsonError(
+      500,
+      missingTable(up.error) || /bucket/i.test(up.error.message) ? ST.errMissingTable : safeErrorText(up.error.message),
+    )
   const { data, error } = await db
     .from('company_stamps')
     .insert({
@@ -82,7 +120,7 @@ export async function POST(request: NextRequest) {
     .single()
   if (error || !data) {
     await db.storage.from(STAMP_BUCKET).remove([path])
-    return jsonError(500, missingTable(error) ? ST.errMissingTable : error?.message ?? ST.errSave)
+    return jsonError(500, missingTable(error) ? ST.errMissingTable : (safeErrorText(error?.message) ?? ST.errSave))
   }
   return NextResponse.json({ stamp: { ...data, can_use: allowed.includes(user.id) } })
 }

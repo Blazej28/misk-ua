@@ -31,7 +31,9 @@ describe('Poczta – pomocnicze', () => {
 
   it('obrazy cid: zamienia na data:', () => {
     const html = '<img src="cid:logo@x">'
-    const out = inlineCidImages(html, [{ contentId: 'logo@x', contentType: 'image/png', content: new Uint8Array([1, 2, 3]) }])
+    const out = inlineCidImages(html, [
+      { contentId: 'logo@x', contentType: 'image/png', content: new Uint8Array([1, 2, 3]) },
+    ])
     expect(out).toBe('<img src="data:image/png;base64,AQID">')
   })
 
@@ -66,7 +68,10 @@ describe('Poczta – pomocnicze', () => {
   })
 
   it('dokleja stopkę przed cytatem (HTML wizytówki i tekst)', () => {
-    const b = buildMailBodies('Dzień dobry', 'stary mail', { html: '<table><tr><td>Jan Kowalski</td></tr></table>', text: '--\nJan Kowalski' })
+    const b = buildMailBodies('Dzień dobry', 'stary mail', {
+      html: '<table><tr><td>Jan Kowalski</td></tr></table>',
+      text: '--\nJan Kowalski',
+    })
     expect(b.html.indexOf('Jan Kowalski')).toBeGreaterThan(b.html.indexOf('Dzień dobry'))
     expect(b.html.indexOf('Jan Kowalski')).toBeLessThan(b.html.indexOf('<blockquote'))
     expect(b.text).toBe('Dzień dobry\n\n--\nJan Kowalski\n\n> stary mail')
@@ -79,7 +84,8 @@ describe('Poczta – pomocnicze', () => {
 describe('cleanQuote', () => {
   it('usuwa śmieci Outlooka z cytatu', async () => {
     const { cleanQuote } = await import('@/lib/mail/compose')
-    const t = 'Z poważaniem\r\nE: m.c@proneko.pl<mailto:m.c@proneko.pl>  \r\nW: www.proneko.pl<http://www.proneko.pl/>\r\n[cid:image001.jpg@01DD83CF.D28A70A0]\r\n\r\n\r\n\r\nLink: <https://a.pl/x>'
+    const t =
+      'Z poważaniem\r\nE: m.c@proneko.pl<mailto:m.c@proneko.pl>  \r\nW: www.proneko.pl<http://www.proneko.pl/>\r\n[cid:image001.jpg@01DD83CF.D28A70A0]\r\n\r\n\r\n\r\nLink: <https://a.pl/x>'
     expect(cleanQuote(t)).toBe('Z poważaniem\nE: m.c@proneko.pl\nW: www.proneko.pl\n\nLink: https://a.pl/x')
   })
 })

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { errorJson, guardCompanyTires, readBody } from '@/lib/przechowalnia/api'
 import { addCharge, listCharges } from '@/lib/przechowalnia/server'
+import { safeErrorText } from '@/lib/security/safe-error'
 
 export const dynamic = 'force-dynamic'
 

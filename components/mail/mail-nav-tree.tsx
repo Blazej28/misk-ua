@@ -5,7 +5,13 @@ import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { ChevronRight, Plus } from 'lucide-react'
 import {
-  SidebarMenuAction, SidebarMenuButton, SidebarMenuItem, SidebarMenuSub, SidebarMenuSubButton, SidebarMenuSubItem, useSidebarOptional,
+  SidebarMenuAction,
+  SidebarMenuButton,
+  SidebarMenuItem,
+  SidebarMenuSub,
+  SidebarMenuSubButton,
+  SidebarMenuSubItem,
+  useSidebarOptional,
 } from '@/components/ui/sidebar'
 import { useAppOptional } from '@/lib/context'
 import { MT } from '@/lib/mail/texts'
@@ -15,7 +21,17 @@ import { useMailPrefs } from './mail-prefs'
 import { SenderAvatar } from './mail-ui'
 import { requestMailConnect } from './mail-connect'
 import { useMailCompany } from './mail-company'
-import { MISK_INBOX_ID, ensureMailCtx, getMailNav, mailCtx, mailPath, setMailFolders, setMailNav, useMailNav, type MailScope } from './mail-nav-store'
+import {
+  MISK_INBOX_ID,
+  ensureMailCtx,
+  getMailNav,
+  mailCtx,
+  mailPath,
+  setMailFolders,
+  setMailNav,
+  useMailNav,
+  type MailScope,
+} from './mail-nav-store'
 import { MiskAvatar, loadMiskInbox } from './misk-inbox-panel'
 
 const OPEN_KEY = 'misk-mail-nav-open'
@@ -75,7 +91,13 @@ export function MailNavEntry({
             {badge}
           </Link>
         </SidebarMenuSubButton>
-        <button type="button" aria-label={title} aria-expanded={open} onClick={toggle} className="absolute right-1 top-1.5 inline-flex h-5 w-5 items-center justify-center rounded-md text-white/60 hover:bg-white/10 hover:text-white">
+        <button
+          type="button"
+          aria-label={title}
+          aria-expanded={open}
+          onClick={toggle}
+          className="absolute right-1 top-1.5 inline-flex h-5 w-5 items-center justify-center rounded-md text-white/60 hover:bg-white/10 hover:text-white"
+        >
           {chevron}
         </button>
         {open && (
@@ -96,12 +118,20 @@ export function MailNavEntry({
           {badge}
         </Link>
       </SidebarMenuButton>
-      <SidebarMenuAction aria-label={title} aria-expanded={open} onClick={toggle} className="top-2.5 text-white/60 hover:bg-white/10 hover:text-white">
+      <SidebarMenuAction
+        aria-label={title}
+        aria-expanded={open}
+        onClick={toggle}
+        className="top-2.5 text-white/60 hover:bg-white/10 hover:text-white"
+      >
         {chevron}
       </SidebarMenuAction>
       {open && (
         <SidebarMenuSub className="nav-sub mr-0 pr-0 group-data-[collapsible=icon]:hidden">
-          <MailNavTree scope={scope} />
+          {/* lista <ul> może zawierać tylko <li> (axe list) */}
+          <li className="min-w-0 list-none">
+            <MailNavTree scope={scope} />
+          </li>
         </SidebarMenuSub>
       )}
     </SidebarMenuItem>
@@ -156,13 +186,22 @@ export function MailNavTree({ scope }: { scope: MailScope }) {
     busy.current = `a:${ctx}`
     ensureMailCtx(scope, ctx)
     Promise.all([
-      mailApi<{ accounts: MailAccountPublic[] }>(scope === 'private' ? '/api/poczta/accounts?scope=private' : `/api/poczta/accounts${companyId ? `?companyId=${encodeURIComponent(companyId)}` : ''}`),
+      mailApi<{ accounts: MailAccountPublic[] }>(
+        scope === 'private'
+          ? '/api/poczta/accounts?scope=private'
+          : `/api/poczta/accounts${companyId ? `?companyId=${encodeURIComponent(companyId)}` : ''}`,
+      ),
       scope === 'company' ? loadMiskInbox(companyId) : Promise.resolve(null),
     ])
       .then(([r, misk]) => {
         if (getMailNav(scope).ctx !== ctx) return
-        const ok = (id: string | null) => !!id && (r.accounts.some(a => a.id === id) || (id === MISK_INBOX_ID && !!misk))
-        setMailNav(scope, s => ({ accounts: r.accounts, misk, accountId: ok(s.accountId) ? s.accountId : r.accounts[0]?.id ?? (misk ? MISK_INBOX_ID : null) }))
+        const ok = (id: string | null) =>
+          !!id && (r.accounts.some(a => a.id === id) || (id === MISK_INBOX_ID && !!misk))
+        setMailNav(scope, s => ({
+          accounts: r.accounts,
+          misk,
+          accountId: ok(s.accountId) ? s.accountId : (r.accounts[0]?.id ?? (misk ? MISK_INBOX_ID : null)),
+        }))
         setError(false)
       })
       .catch(() => setError(true))
@@ -173,7 +212,15 @@ export function MailNavTree({ scope }: { scope: MailScope }) {
 
   // …i foldery wybranej skrzynki, jeśli ich jeszcze nie ma
   useEffect(() => {
-    if (nav.live || !fresh || !accountId || accountId === MISK_INBOX_ID || nav.folders[accountId] || busy.current === `f:${accountId}`) return
+    if (
+      nav.live ||
+      !fresh ||
+      !accountId ||
+      accountId === MISK_INBOX_ID ||
+      nav.folders[accountId] ||
+      busy.current === `f:${accountId}`
+    )
+      return
     busy.current = `f:${accountId}`
     mailApi<{ folders: MailFolder[] }>(accountUrl(accountId, '/folders'))
       .then(r => {
@@ -212,7 +259,11 @@ export function MailNavTree({ scope }: { scope: MailScope }) {
     >
       <MiskAvatar size={22} />
       <span className="min-w-0 flex-1 truncate text-[12.5px] font-semibold">{MT.miskName}</span>
-      {misk.open > 0 && <span className="shrink-0 rounded-full bg-red-500 px-1.5 text-[10px] font-semibold leading-4 text-white">{misk.open}</span>}
+      {misk.open > 0 && (
+        <span className="shrink-0 rounded-full bg-red-500 px-1.5 text-[10px] font-semibold leading-4 text-white">
+          {misk.open}
+        </span>
+      )}
     </button>
   )
   if (!accounts.length) {
@@ -220,7 +271,17 @@ export function MailNavTree({ scope }: { scope: MailScope }) {
       return (
         <div className="flex flex-col gap-0.5">
           {miskRow}
-          <Link href={`${href}?podlacz=1`} onClick={e => { if (onMail) { e.preventDefault(); requestMailConnect() } sidebar?.setOpenMobile?.(false) }} className="nav-subitem flex h-8 items-center gap-2 rounded-[0.55rem] px-2 text-[12.5px]">
+          <Link
+            href={`${href}?podlacz=1`}
+            onClick={e => {
+              if (onMail) {
+                e.preventDefault()
+                requestMailConnect()
+              }
+              sidebar?.setOpenMobile?.(false)
+            }}
+            className="nav-subitem flex h-8 items-center gap-2 rounded-[0.55rem] px-2 text-[12.5px]"
+          >
             <Plus className="h-4 w-4" />
             {MT.addAccount}
           </Link>
@@ -228,7 +289,17 @@ export function MailNavTree({ scope }: { scope: MailScope }) {
       )
     }
     return (
-      <Link href={`${href}?podlacz=1`} onClick={e => { if (onMail) { e.preventDefault(); requestMailConnect() } sidebar?.setOpenMobile?.(false) }} className="nav-subitem flex h-8 items-center gap-2 rounded-[0.55rem] px-2 text-[12.5px]">
+      <Link
+        href={`${href}?podlacz=1`}
+        onClick={e => {
+          if (onMail) {
+            e.preventDefault()
+            requestMailConnect()
+          }
+          sidebar?.setOpenMobile?.(false)
+        }}
+        className="nav-subitem flex h-8 items-center gap-2 rounded-[0.55rem] px-2 text-[12.5px]"
+      >
         <Plus className="h-4 w-4" />
         {MT.addAccount}
       </Link>

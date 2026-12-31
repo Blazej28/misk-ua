@@ -7,6 +7,9 @@ __v0_jsx-dev-runtime.ts
 node_modules
 .next/
 .env*.local
+.env
+.env.production
+.env.development
 .DS_Store
 .vercel
 
@@ -31,3 +34,13 @@ node_modules/
 # Old documentation
 /*.md
 !README.md
+!SECURITY.md
+
+# testy e2e (Playwright)
+/e2e-raport/
+/test-results/
+/playwright/.cache/
+
+# cache narzędzi w CI (prettier --cache)
+/.cache/
+/.guardian/

@@ -20,17 +20,42 @@ export async function POST(request: NextRequest) {
   if (g.user.previewBy) return jsonError(403, GT.errPreview)
   if (await isDemoRequest()) return jsonError(403, GT.errDemo)
   const body = (await request.json().catch(() => ({}))) as Record<string, unknown>
-  const r = cleanEventInput({ title: body.title, date: body.date, start: body.start, end: body.end, endDate: body.endDate, allDay: body.allDay, location: body.location, description: body.description })
+  const r = cleanEventInput({
+    title: body.title,
+    date: body.date,
+    start: body.start,
+    end: body.end,
+    endDate: body.endDate,
+    allDay: body.allDay,
+    location: body.location,
+    description: body.description,
+  })
   if (!r.ok) return jsonError(400, r.error === 'endBeforeStart' ? GT.errEndBeforeStart : GT.errInput)
   const c = await getConnection(g.user.id)
-  if (!c) return NextResponse.json({ success: false, error: GT.fConnectFirst, code: 'not_connected' }, { status: 409, ...noStore })
+  if (!c)
+    return NextResponse.json(
+      { success: false, error: GT.fConnectFirst, code: 'not_connected' },
+      { status: 409, ...noStore },
+    )
   try {
     if (body.check === true) {
       const conflicts = await conflictsFor(c, r.event)
-      return NextResponse.json({ ok: true, conflicts: conflicts.map(e => `${e.summary || '—'} (${whenLabel(e, TZ, LOCALE, GT.allDay)})`) }, noStore)
+      return NextResponse.json(
+        { ok: true, conflicts: conflicts.map(e => `${e.summary || '—'} (${whenLabel(e, TZ, LOCALE, GT.allDay)})`) },
+        noStore,
+      )
     }
     const ev = await addEvent(c, r.event)
-    return NextResponse.json({ ok: true, id: ev.id ?? null, link: ev.htmlLink ?? null, when: inputWhenLabel(r.event, TZ, LOCALE, GT.allDay), title: r.event.title }, noStore)
+    return NextResponse.json(
+      {
+        ok: true,
+        id: ev.id ?? null,
+        link: ev.htmlLink ?? null,
+        when: inputWhenLabel(r.event, TZ, LOCALE, GT.allDay),
+        title: r.event.title,
+      },
+      noStore,
+    )
   } catch (e) {
     const t = calendarErrorText(e)
     return NextResponse.json({ success: false, error: t.error, code: t.code }, { status: t.status, ...noStore })

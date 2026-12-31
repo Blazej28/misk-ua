@@ -4,7 +4,8 @@ import { commGuard } from '@/lib/client-comm/guard'
 import { db, getChannels, getTemplates, publicChannel } from '@/lib/client-comm/server'
 import { CLIENT_WA_TEMPLATES } from '@/lib/client-comm/wa-templates'
 import { monthStart } from '@/lib/client-comm/core'
-import { safeErrorText } from '@/lib/security/safe-error'
+import { safeErrorStatus, safeErrorText } from '@/lib/security/safe-error'
+import { allRows } from '@/lib/supabase/fetch-all'
 
 export const dynamic = 'force-dynamic'
 
@@ -13,12 +14,13 @@ export async function GET(request: NextRequest) {
   const g = await commGuard(request.nextUrl.searchParams.get('company_id'), 'view')
   if (g.error) return g.error
   const [channels, templates] = await Promise.all([getChannels(g.companyId), getTemplates(g.companyId)])
-  const { data: month } = await db()
-    .from('customer_messages')
-    .select('channel, mode, cost, direction, status')
-    .eq('company_id', g.companyId)
-    .gte('created_at', monthStart())
-    .limit(20000)
+  const { data: month } = await allRows(
+    db()
+      .from('customer_messages')
+      .select('channel, mode, cost, direction, status')
+      .eq('company_id', g.companyId)
+      .gte('created_at', monthStart()),
+  )
   const usage = Object.fromEntries(CHANNELS.map(c => [c, { api: 0, manual: 0, inbound: 0, cost: 0 }]))
   for (const m of month ?? []) {
     const u = usage[m.channel as string]
@@ -35,7 +37,11 @@ export async function GET(request: NextRequest) {
   return NextResponse.json(
     {
       settings: g.settings,
-      channels: { whatsapp: publicChannel(channels.whatsapp), sms: publicChannel(channels.sms), email: publicChannel(channels.email) },
+      channels: {
+        whatsapp: publicChannel(channels.whatsapp),
+        sms: publicChannel(channels.sms),
+        email: publicChannel(channels.email),
+      },
       templates,
       usage,
       canManage: canManage(g.role),
@@ -57,8 +63,13 @@ export async function PUT(request: NextRequest) {
   const b = await request.json().catch(() => ({}))
   const g = await commGuard(b.company_id, 'manage')
   if (g.error) return g.error
-  const roles = Array.isArray(b.allowed_roles) ? b.allowed_roles.filter((r: unknown) => (ROLE_CHOICES as readonly string[]).includes(String(r))) : g.settings.allowed_roles
-  const email = typeof b.reply_to_email === 'string' && /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(b.reply_to_email.trim()) ? b.reply_to_email.trim().toLowerCase() : null
+  const roles = Array.isArray(b.allowed_roles)
+    ? b.allowed_roles.filter((r: unknown) => (ROLE_CHOICES as readonly string[]).includes(String(r)))
+    : g.settings.allowed_roles
+  const email =
+    typeof b.reply_to_email === 'string' && /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(b.reply_to_email.trim())
+      ? b.reply_to_email.trim().toLowerCase()
+      : null
   const row = {
     company_id: g.companyId,
     allowed_roles: ['company_owner', ...roles.filter((r: string) => r !== 'company_owner')],
@@ -72,6 +83,7 @@ export async function PUT(request: NextRequest) {
     updated_at: new Date().toISOString(),
   }
   const { error } = await db().from('customer_comm_settings').upsert(row, { onConflict: 'company_id' })
-  if (error) return NextResponse.json({ error: safeErrorText(error?.message) }, { status: 500 })
+  if (error)
+    return NextResponse.json({ error: safeErrorText(error?.message) }, { status: safeErrorStatus(error?.message) })
   return NextResponse.json({ ok: true })
 }

@@ -102,7 +102,8 @@ export function DepartmentsDialog({
         <DialogHeader>
           <DialogTitle>Działy cennika</DialogTitle>
           <DialogDescription>
-            Działy grupują pozycje cennika (np. sucha zabudowa, glazura). W ofercie wybierasz dział nad listą pozycji. AI przypisuje nowe pozycje tylko do działów z tej listy.
+            Działy grupują pozycje cennika (np. sucha zabudowa, glazura). W ofercie wybierasz dział nad listą pozycji.
+            AI przypisuje nowe pozycje tylko do działów z tej listy.
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-2">
@@ -120,16 +121,39 @@ export function DepartmentsDialog({
                   onKeyDown={e => e.key === 'Enter' && rename(d)}
                 />
                 {d.is_fallback ? (
-                  <span className="w-[7.5rem] shrink-0 text-center text-[11px] text-muted-foreground">dla pozostałych</span>
+                  <span className="w-[7.5rem] shrink-0 text-center text-[11px] text-muted-foreground">
+                    dla pozostałych
+                  </span>
                 ) : (
                   <>
-                    <Button size="icon" variant="ghost" className="h-9 w-9 shrink-0" aria-label="W górę" disabled={busy || idx === 0} onClick={() => move(idx, -1)}>
+                    <Button
+                      size="icon"
+                      variant="ghost"
+                      className="h-9 w-9 shrink-0"
+                      aria-label="W górę"
+                      disabled={busy || idx === 0}
+                      onClick={() => move(idx, -1)}
+                    >
                       <ArrowUp className="h-4 w-4" />
                     </Button>
-                    <Button size="icon" variant="ghost" className="h-9 w-9 shrink-0" aria-label="W dół" disabled={busy || idx === regular.length - 1} onClick={() => move(idx, 1)}>
+                    <Button
+                      size="icon"
+                      variant="ghost"
+                      className="h-9 w-9 shrink-0"
+                      aria-label="W dół"
+                      disabled={busy || idx === regular.length - 1}
+                      onClick={() => move(idx, 1)}
+                    >
                       <ArrowDown className="h-4 w-4" />
                     </Button>
-                    <Button size="icon" variant="ghost" className="h-9 w-9 shrink-0" aria-label="Usuń dział" disabled={busy} onClick={() => remove(d)}>
+                    <Button
+                      size="icon"
+                      variant="ghost"
+                      className="h-9 w-9 shrink-0"
+                      aria-label="Usuń dział"
+                      disabled={busy}
+                      onClick={() => remove(d)}
+                    >
                       <Trash2 className="h-4 w-4" />
                     </Button>
                   </>

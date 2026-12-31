@@ -3,9 +3,10 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import Image from 'next/image'
 import { FileDown, FolderCheck, MessageCircle, ShieldCheck } from 'lucide-react'
+import { miskaImageSrc, useChristmasSeason } from '@/lib/swieta'
 
 /**
- * Ekran ładowania MiSK: MiSKA w całej postaci (ostry obraz WebP), obok logo, hasło, 3 zalety
+ * Ekran ładowania MiSK: MiSKa w całej postaci (ostry obraz WebP), obok logo, hasło, 3 zalety
  * i odznaki – ta sama wizualizacja co panel marki na ekranie logowania.
  *
  * Pokazuje się RAZ i płynnie znika. Podczas wczytywania kilka miejsc po kolei pokazuje ekran
@@ -23,9 +24,21 @@ const TEXTS = {
   headline: ['Бухгалтерія вашої компанії,', 'зібрана в одній панелі.'],
   lead: 'Для бухгалтерських бюро та їхніх клієнтів. Кожен бачить те, що стосується саме його.',
   features: [
-    { icon: FileDown, title: 'Електронні рахунки самі надходять до бюро', text: 'Щодня завантажуємо продажі та покупки без надсилання файлів.' },
-    { icon: FolderCheck, title: 'Документи й розрахунки в одному місці', text: 'Ви бачите, чого бракує в місяці і що вже проведено.' },
-    { icon: MessageCircle, title: 'Зв’язок із бухгалтером без листів', text: 'Фото чеків, поліси, кадрові документи й протоколи, надіслані в WhatsApp, одразу потрапляють у систему.' },
+    {
+      icon: FileDown,
+      title: 'Електронні рахунки самі надходять до бюро',
+      text: 'Щодня завантажуємо продажі та покупки без надсилання файлів.',
+    },
+    {
+      icon: FolderCheck,
+      title: 'Документи й розрахунки в одному місці',
+      text: 'Ви бачите, чого бракує в місяці і що вже проведено.',
+    },
+    {
+      icon: MessageCircle,
+      title: 'Зв’язок із бухгалтером без листів',
+      text: 'Фото чеків, поліси, кадрові документи й протоколи, надіслані в WhatsApp, одразу потрапляють у систему.',
+    },
   ],
   badges: ['Електронні рахунки', 'Асистентка MiSKA', 'Зашифроване з’єднання'],
   loading: 'Завантаження…',
@@ -46,7 +59,7 @@ function changeHolds(delta: number) {
   listeners.forEach(fn => fn())
 }
 
-/** Czy ekran ładowania jest jeszcze widoczny (albo właśnie się wygasza). Np. dymek MiSKI czeka, aż zniknie. */
+/** Czy ekran ładowania jest jeszcze widoczny (albo właśnie się wygasza). Np. dymek MiSKi czeka, aż zniknie. */
 let hostVisible = false
 export function isSplashOnScreen(): boolean {
   return holds > 0 || hostVisible
@@ -76,6 +89,7 @@ function ProgressBar({ label }: { label: string }) {
 
 /** Sama wizualizacja (bez logiki pokazywania). */
 function SplashVisual({ fadeIn = false }: { fadeIn?: boolean }) {
+  const xmas = useChristmasSeason()
   return (
     <div
       role="status"
@@ -88,14 +102,17 @@ function SplashVisual({ fadeIn = false }: { fadeIn?: boolean }) {
       `}</style>
 
       {/* Tło: granat z turkusową poświatą za postacią i w prawym górnym rogu */}
-      <div aria-hidden className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(ellipse_55%_60%_at_22%_55%,rgba(20,140,130,0.32),transparent_70%),radial-gradient(ellipse_45%_35%_at_100%_0%,rgba(30,120,130,0.35),transparent_70%)]" />
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(ellipse_55%_60%_at_22%_55%,rgba(20,140,130,0.32),transparent_70%),radial-gradient(ellipse_45%_35%_at_100%_0%,rgba(30,120,130,0.35),transparent_70%)]"
+      />
 
       <div className="flex w-full max-w-5xl items-center justify-center gap-[clamp(0.25rem,4vw,4rem)]">
         {/* MiSKA w całej postaci */}
         <div className="relative aspect-[626/1529] h-[min(64dvh,112vw,50rem)] shrink-0 sm:h-[min(74dvh,88vw,50rem)]">
           <div aria-hidden className="absolute -bottom-2 left-[8%] right-[8%] h-6 rounded-[50%] bg-black/45 blur-md" />
           <Image
-            src="/images/miska-postac.webp"
+            src={miskaImageSrc('miska-postac.webp', xmas)}
             alt={TEXTS.alt}
             fill
             priority
@@ -105,7 +122,7 @@ function SplashVisual({ fadeIn = false }: { fadeIn?: boolean }) {
         </div>
 
         <div className="flex min-w-0 max-w-xl flex-col gap-[clamp(0.6rem,2.2dvh,1.75rem)]">
-          <div className="relative aspect-[717/272] w-[clamp(9.5rem,30vw,20rem)]">
+          <div className="relative aspect-[697/282] w-[clamp(9.5rem,30vw,20rem)]">
             <Image
               src="/images/misk-napis-kontur.webp"
               alt={TEXTS.logoAlt}
@@ -121,7 +138,9 @@ function SplashVisual({ fadeIn = false }: { fadeIn?: boolean }) {
               {TEXTS.headline[0]} <br className="hidden lg:block" />
               {TEXTS.headline[1]}
             </h1>
-            <p className="hidden text-[clamp(0.78rem,min(2.2vw,2.2dvh),1.2rem)] leading-snug text-white/70 sm:block">{TEXTS.lead}</p>
+            <p className="hidden text-[clamp(0.78rem,min(2.2vw,2.2dvh),1.2rem)] leading-snug text-white/70 sm:block">
+              {TEXTS.lead}
+            </p>
           </div>
 
           <ul className="space-y-[clamp(0.45rem,1.8dvh,1.4rem)]">
@@ -131,8 +150,12 @@ function SplashVisual({ fadeIn = false }: { fadeIn?: boolean }) {
                   <f.icon className="size-[55%]" />
                 </span>
                 <div className="min-w-0">
-                  <p className="text-[clamp(0.78rem,min(2.2vw,2.1dvh),1.15rem)] font-semibold leading-snug">{f.title}</p>
-                  <p className="hidden text-[clamp(0.72rem,min(1.8vw,1.8dvh),1rem)] leading-snug text-white/65 sm:block">{f.text}</p>
+                  <p className="text-[clamp(0.78rem,min(2.2vw,2.1dvh),1.15rem)] font-semibold leading-snug">
+                    {f.title}
+                  </p>
+                  <p className="hidden text-[clamp(0.72rem,min(1.8vw,1.8dvh),1rem)] leading-snug text-white/65 sm:block">
+                    {f.text}
+                  </p>
                 </div>
               </li>
             ))}

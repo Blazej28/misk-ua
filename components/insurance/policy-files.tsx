@@ -33,18 +33,28 @@ async function uploadPolicyFile(companyId: string, kind: 'policy' | 'payment', f
   await appendUploadFile(fd, companyId, file)
   const res = await fetch('/api/insurance-policies/file', { method: 'POST', body: fd })
   const data = await res.json().catch(() => ({}))
-  if (!res.ok) throw new Error(data.error || (res.status === 413 ? 'Plik jest za duży' : 'Nie udało się przesłać pliku'))
+  if (!res.ok)
+    throw new Error(data.error || (res.status === 413 ? 'Plik jest za duży' : 'Nie udało się przesłać pliku'))
   return data as { url: string; name: string; extracted?: ExtractedPolicy | null; message?: string | null }
 }
 
 /** Uzupełnia tylko puste pola formularza danymi z AI. Zwraca nowy stan i liczbę uzupełnionych pól. */
-export function fillEmpty<T extends Record<string, unknown>>(form: T, ex: ExtractedPolicy, defaults: Partial<T> = {}): { form: T; filled: number } {
+export function fillEmpty<T extends Record<string, unknown>>(
+  form: T,
+  ex: ExtractedPolicy,
+  defaults: Partial<T> = {},
+): { form: T; filled: number } {
   const next: Record<string, unknown> = { ...form }
   let filled = 0
   for (const [k, v] of Object.entries(ex)) {
     if (v === null || v === undefined || v === '' || !(k in form)) continue
     const cur = next[k]
-    const isEmpty = cur === '' || cur === null || cur === undefined || cur === 0 || (k in defaults && cur === (defaults as Record<string, unknown>)[k])
+    const isEmpty =
+      cur === '' ||
+      cur === null ||
+      cur === undefined ||
+      cur === 0 ||
+      (k in defaults && cur === (defaults as Record<string, unknown>)[k])
     if (!isEmpty) continue
     next[k] = typeof cur === 'string' && typeof v === 'number' ? String(v) : v
     filled++
@@ -98,17 +108,45 @@ export function PolicyFileField(props: {
       {props.value ? (
         <div className="mt-1.5 flex items-center gap-2 rounded-md border px-3 py-2 text-sm">
           <Icon className="h-4 w-4 shrink-0 text-muted-foreground" />
-          <a href={props.value.url} target="_blank" rel="noreferrer" className="min-w-0 flex-1 truncate hover:underline">
+          <a
+            href={props.value.url}
+            target="_blank"
+            rel="noreferrer"
+            className="min-w-0 flex-1 truncate hover:underline"
+          >
             {props.value.name}
           </a>
-          <Button type="button" size="icon" variant="ghost" className="h-6 w-6" onClick={() => props.onChange(null)} aria-label="Usuń plik">
+          <Button
+            type="button"
+            size="icon"
+            variant="ghost"
+            className="h-6 w-6"
+            onClick={() => props.onChange(null)}
+            aria-label="Usuń plik"
+          >
             <X className="h-3.5 w-3.5" />
           </Button>
         </div>
       ) : (
-        <Button type="button" variant="outline" className="mt-1.5 w-full justify-start" disabled={busy} onClick={() => input.current?.click()}>
-          {busy ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : props.kind === 'policy' ? <Sparkles className="h-4 w-4 mr-2" /> : <Paperclip className="h-4 w-4 mr-2" />}
-          {busy ? (props.kind === 'policy' ? 'Odczytuję dane z pliku…' : 'Przesyłam…') : 'Dodaj plik (PDF lub zdjęcie, do 50 MB)'}
+        <Button
+          type="button"
+          variant="outline"
+          className="mt-1.5 w-full justify-start"
+          disabled={busy}
+          onClick={() => input.current?.click()}
+        >
+          {busy ? (
+            <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+          ) : props.kind === 'policy' ? (
+            <Sparkles className="h-4 w-4 mr-2" />
+          ) : (
+            <Paperclip className="h-4 w-4 mr-2" />
+          )}
+          {busy
+            ? props.kind === 'policy'
+              ? 'Odczytuję dane z pliku…'
+              : 'Przesyłam…'
+            : 'Dodaj plik (PDF lub zdjęcie, do 50 MB)'}
         </Button>
       )}
     </div>
@@ -116,7 +154,12 @@ export function PolicyFileField(props: {
 }
 
 /** Dołączenie potwierdzenia płatności do istniejącej polisy (karta / tabela). */
-export function AttachPaymentButton(props: { companyId: string; policyId: string; onDone: (f: PolicyFile) => void; size?: 'sm' | 'default' }) {
+export function AttachPaymentButton(props: {
+  companyId: string
+  policyId: string
+  onDone: (f: PolicyFile) => void
+  size?: 'sm' | 'default'
+}) {
   const input = useRef<HTMLInputElement>(null)
   const [busy, setBusy] = useState(false)
   const pick = async (file: File | undefined) => {
@@ -127,7 +170,11 @@ export function AttachPaymentButton(props: { companyId: string; policyId: string
       const res = await fetch('/api/insurance-policies', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id: props.policyId, payment_confirmation_url: r.url, payment_confirmation_name: r.name }),
+        body: JSON.stringify({
+          id: props.policyId,
+          payment_confirmation_url: r.url,
+          payment_confirmation_name: r.name,
+        }),
       })
       const data = await res.json().catch(() => ({}))
       if (!res.ok) throw new Error(data.error || 'Nie udało się zapisać potwierdzenia')
@@ -143,7 +190,13 @@ export function AttachPaymentButton(props: { companyId: string; policyId: string
   return (
     <>
       <input ref={input} type="file" accept={ACCEPT} className="hidden" onChange={e => pick(e.target.files?.[0])} />
-      <Button type="button" size={props.size ?? 'sm'} variant="outline" disabled={busy} onClick={() => input.current?.click()}>
+      <Button
+        type="button"
+        size={props.size ?? 'sm'}
+        variant="outline"
+        disabled={busy}
+        onClick={() => input.current?.click()}
+      >
         {busy ? <Loader2 className="h-4 w-4 mr-1.5 animate-spin" /> : <Paperclip className="h-4 w-4 mr-1.5" />}
         Dołącz potwierdzenie płatności
       </Button>

@@ -1,9 +1,16 @@
+import { APP_LOCALE } from '@/lib/country'
 import { calcCosting, type ItemCosting, type OfferCosting } from '@/lib/invoicing/costing'
-import { kitCost, materialUnitPrice, SOURCE_LABEL, type CostingKit, type CostingMaterial } from '@/lib/invoicing/materials'
+import {
+  kitCost,
+  materialUnitPrice,
+  SOURCE_LABEL,
+  type CostingKit,
+  type CostingMaterial,
+} from '@/lib/invoicing/materials'
 import { escapeData } from '@/lib/si-msk/scope'
 
 /**
- * Szczegóły dla MiSKI: pozycje oferty (ceny, kalkulacja z kosztów, zestaw materiałów, dopasowanie z zapytania)
+ * Szczegóły dla MiSKi: pozycje oferty (ceny, kalkulacja z kosztów, zestaw materiałów, dopasowanie z zapytania)
  * oraz zakładka „Zużycie materiałów” (materiały z cenami i zestawy ze zużyciem). Czyste formatowanie – dane podaje wywołujący.
  */
 
@@ -11,12 +18,16 @@ type Row = Record<string, unknown>
 const s = (v: unknown) => escapeData(v ?? '').trim()
 const num = (v: unknown) => {
   if (typeof v === 'number') return Number.isFinite(v) ? v : 0
-  const x = Number(String(v ?? '').replace(/\s/g, '').replace(',', '.'))
+  const x = Number(
+    String(v ?? '')
+      .replace(/\s/g, '')
+      .replace(',', '.'),
+  )
   return Number.isFinite(x) ? x : 0
 }
-const zl = (v: number) => `${v.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} zł`
-const q3 = (v: number) => v.toLocaleString('pl-PL', { maximumFractionDigits: 4 })
-const pct = (v: number) => `${v.toLocaleString('pl-PL', { maximumFractionDigits: 2 })}%`
+const zl = (v: number) => `${v.toLocaleString(APP_LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} грн`
+const q3 = (v: number) => v.toLocaleString(APP_LOCALE, { maximumFractionDigits: 4 })
+const pct = (v: number) => `${v.toLocaleString(APP_LOCALE, { maximumFractionDigits: 2 })}%`
 const filled = (v: unknown) => v !== null && v !== undefined && String(v).trim() !== ''
 
 export interface CatalogCosts {
@@ -52,12 +63,19 @@ export function formatOfferDetail(o: Row, ctx: OfferDetailContext): string {
   return [...head, ...lines].join('\n')
 }
 
-export function formatOfferLine(no: number, it: Row, offerCosting: OfferCosting | null, ctx: OfferDetailContext): string {
+export function formatOfferLine(
+  no: number,
+  it: Row,
+  offerCosting: OfferCosting | null,
+  ctx: OfferDetailContext,
+): string {
   const qty = num(it.quantity)
   const price = num(it.unit_price)
   const disc = num(it.discount_pct)
   const parts: string[] = []
-  parts.push(`${no}. ${s(it.name) || '(bez nazwy)'} – ${q3(qty)} ${s(it.unit)} × ${zl(price)}${disc ? ` (rabat ${pct(disc)})` : ''} = ${zl(qty * price * (1 - disc / 100))} netto`)
+  parts.push(
+    `${no}. ${s(it.name) || '(bez nazwy)'} – ${q3(qty)} ${s(it.unit)} × ${zl(price)}${disc ? ` (rabat ${pct(disc)})` : ''} = ${zl(qty * price * (1 - disc / 100))} netto`,
+  )
   const pid = typeof it.product_id === 'string' && it.product_id ? it.product_id : null
   const cat = pid ? ctx.products.get(pid) : undefined
   const match = (it.match && typeof it.match === 'object' ? it.match : null) as Row | null
@@ -66,7 +84,10 @@ export function formatOfferLine(no: number, it: Row, offerCosting: OfferCosting 
   } else if (cat) {
     parts.push(`z cennika: „${s(cat.name).slice(0, 80)}”`)
   }
-  if (match) parts.push(`dopasowanie AI z zapytania ${Math.round(num(match.pct))}%${match.accepted ? ', zaakceptowane' : ', do przejrzenia'}`)
+  if (match)
+    parts.push(
+      `dopasowanie AI z zapytania ${Math.round(num(match.pct))}%${match.accepted ? ', zaakceptowane' : ', do przejrzenia'}`,
+    )
   const c = (it.costing && typeof it.costing === 'object' ? it.costing : null) as ItemCosting | null
   if (c && offerCosting) {
     const r = calcCosting(c, offerCosting)
@@ -82,10 +103,15 @@ export function formatOfferLine(no: number, it: Row, offerCosting: OfferCosting 
     )
     if (cat) {
       const diff: string[] = []
-      if (cat.cost_aux_material != null && Math.abs(num(cat.cost_aux_material) - r.aux) > 0.005) diff.push(`mat. pom. ${zl(num(cat.cost_aux_material))}`)
-      if (cat.cost_labor != null && Math.abs(num(cat.cost_labor) - r.labor) > 0.005) diff.push(`robocizna ${zl(num(cat.cost_labor))}`)
+      if (cat.cost_aux_material != null && Math.abs(num(cat.cost_aux_material) - r.aux) > 0.005)
+        diff.push(`mat. pom. ${zl(num(cat.cost_aux_material))}`)
+      if (cat.cost_labor != null && Math.abs(num(cat.cost_labor) - r.labor) > 0.005)
+        diff.push(`robocizna ${zl(num(cat.cost_labor))}`)
       if (cat.kit_id && cat.kit_id !== c.kit_id) diff.push(`zestaw „${s(ctx.kits.get(cat.kit_id) ?? '?')}”`)
-      if (diff.length) parts.push(`UWAGA: cennik ma teraz inne wartości (${diff.join(', ')}) – w pozycji można je wstawić przyciskiem „Cennik” albo wybierając zestaw`)
+      if (diff.length)
+        parts.push(
+          `UWAGA: cennik ma teraz inne wartości (${diff.join(', ')}) – w pozycji można je wstawić przyciskiem „Cennik” albo wybierając zestaw`,
+        )
     }
   } else if (offerCosting) {
     parts.push('cena wpisana ręcznie (bez rozbicia na koszty)')
@@ -94,24 +120,38 @@ export function formatOfferLine(no: number, it: Row, offerCosting: OfferCosting 
 }
 
 /** Zakładka „Zużycie materiałów”: zestawy ze zużyciem i materiały z cenami. */
-export function formatConsumption(data: { materials: CostingMaterial[]; kits: CostingKit[] }, q: string | null): string {
+export function formatConsumption(
+  data: { materials: CostingMaterial[]; kits: CostingKit[] },
+  q: string | null,
+): string {
   const t = (q ?? '').trim().toLowerCase()
-  const hit = (...f: unknown[]) => !t || f.some(x => String(x ?? '').toLowerCase().includes(t))
+  const hit = (...f: unknown[]) =>
+    !t ||
+    f.some(x =>
+      String(x ?? '')
+        .toLowerCase()
+        .includes(t),
+    )
   const mats = new Map(data.materials.map(m => [m.id, m]))
-  const kits = data.kits.filter(k => hit(k.name, k.category) || (t && k.items.some(i => hit(mats.get(i.material_id)?.name))))
+  const kits = data.kits.filter(
+    k => hit(k.name, k.category) || (t && k.items.some(i => hit(mats.get(i.material_id)?.name))),
+  )
   const materials = data.materials.filter(m => hit(m.name, m.brand, m.category))
   const pending = data.materials.filter(m => m.pending_price != null).length
   const out = [
-    `Zużycie materiałów (Faktury i sprzedaż → Cennik usług i produktów → zakładka „Zużycie materiałów”): ${data.materials.length} materiałów, ${data.kits.length} zestawów${pending ? `, ${pending} nowych cen z faktur zakupu czeka na „Aktualizuj” / „Pomiń”` : ''}.`,
+    `Zużycie materiałów (Sprzedaż → Cennik usług i produktów → zakładka „Zużycie materiałów”): ${data.materials.length} materiałów, ${data.kits.length} zestawów${pending ? `, ${pending} nowych cen z faktur zakupu czeka na „Aktualizuj” / „Pomiń”` : ''}.`,
     'Koszt składnika zestawu na j.m. pracy = cena opakowania / ilość w opakowaniu × zużycie × (1 + zapas %). Rola „pom.” liczy się do materiału pomocniczego pozycji, „podst.” do materiału podstawowego.',
   ]
-  if (!kits.length && !materials.length) return [...out, t ? `Nic nie pasuje do „${s(q)}”.` : 'Brak materiałów i zestawów.'].join('\n')
+  if (!kits.length && !materials.length)
+    return [...out, t ? `Nic nie pasuje do „${s(q)}”.` : 'Brak materiałów i zestawów.'].join('\n')
   const detail = !!t && kits.length <= 6
   if (kits.length) {
     out.push(`Zestawy${t ? ` pasujące do „${s(q)}”` : ''}: ${kits.length}`)
     for (const k of kits.slice(0, 60)) {
       const kc = kitCost(k, mats)
-      out.push(`- ${s(k.name)} (na 1 ${s(k.unit)}): mat. pom. ${zl(kc.aux)}${kc.base ? `, mat. podst. ${zl(kc.base)}` : ''}${kc.proposals ? `, ${kc.proposals} wartości do sprawdzenia (na czerwono)` : ''}${kc.missing ? `, ${kc.missing} materiałów bez ceny` : ''}`)
+      out.push(
+        `- ${s(k.name)} (na 1 ${s(k.unit)}): mat. pom. ${zl(kc.aux)}${kc.base ? `, mat. podst. ${zl(kc.base)}` : ''}${kc.proposals ? `, ${kc.proposals} wartości do sprawdzenia (na czerwono)` : ''}${kc.missing ? `, ${kc.missing} materiałów bez ceny` : ''}`,
+      )
       if (detail) {
         for (const i of k.items) {
           const m = mats.get(i.material_id)

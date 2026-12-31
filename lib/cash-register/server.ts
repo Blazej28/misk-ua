@@ -1,9 +1,11 @@
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { isMissingTable } from '@/lib/db-missing'
 import { prepareCashReport, rowToCashReport, sameReport, type CashReport, type CashReportInput } from './core'
+import { allRows, rowsIn } from '@/lib/supabase/fetch-all'
 
 /** Komunikat, gdy w bazie nie ma jeszcze tabeli sprzedaży z kasy. */
-export const CASH_TABLE_MISSING = 'Baza nie ma jeszcze tabeli sprzedaży z kasy. Uruchom skrypt SQL 072-sprzedaz-z-kasy.sql.'
+export const CASH_TABLE_MISSING =
+  'Baza nie ma jeszcze tabeli sprzedaży z kasy. Uruchom skrypt SQL 072-sprzedaz-z-kasy.sql.'
 
 /**
  * Raporty kasowe firmy, których miesiąc rozliczenia (period_month) mieści się w zakresie RRRR-MM.
@@ -18,7 +20,7 @@ export async function loadCashReports(
   if (opts.fromMonth) q = q.gte('period_month', opts.fromMonth)
   if (opts.toMonth) q = q.lte('period_month', opts.toMonth)
   if (opts.createdBy) q = q.eq('created_by', opts.createdBy)
-  const { data, error } = await q.order('date_from', { ascending: false }).limit(2000)
+  const { data, error } = await allRows(q.order('date_from', { ascending: false }))
   if (error) {
     if (isMissingTable(error)) return { reports: [], ready: false }
     throw new Error(error.message)
@@ -27,9 +29,12 @@ export async function loadCashReports(
   if (opts.withDocuments) {
     const ids = [...new Set(reports.map(r => r.document_id).filter(Boolean))] as string[]
     if (ids.length) {
-      const { data: docs } = await supabase.from('documents').select('id, file_name, file_url, mime_type').in('id', ids)
+      const { data: docs, error: docErr } = await rowsIn(ids, part =>
+        supabase.from('documents').select('id, file_name, file_url, mime_type').in('id', part),
+      )
+      if (docErr) throw new Error(docErr.message)
       const by = new Map((docs ?? []).map(d => [d.id, d]))
-      for (const r of reports) r.document = r.document_id ? by.get(r.document_id) ?? null : null
+      for (const r of reports) r.document = r.document_id ? (by.get(r.document_id) ?? null) : null
     }
   }
   return { reports, ready: true }
@@ -69,7 +74,10 @@ export async function saveCashReports(opts: {
     if (isMissingTable(exErr)) return { saved: [], duplicates: 0, errors: [CASH_TABLE_MISSING], ready: false }
     throw new Error(exErr.message)
   }
-  const known = (existing ?? []).map(e => ({ ...e, gross_total: Number(e.gross_total) })) as Pick<CashReport, 'report_type' | 'date_from' | 'date_to' | 'gross_total'>[]
+  const known = (existing ?? []).map(e => ({ ...e, gross_total: Number(e.gross_total) })) as Pick<
+    CashReport,
+    'report_type' | 'date_from' | 'date_to' | 'gross_total'
+  >[]
   let duplicates = 0
   const rows: Record<string, unknown>[] = []
   for (const p of prepared) {
@@ -95,5 +103,10 @@ export async function saveCashReports(opts: {
     if (isMissingTable(error)) return { saved: [], duplicates, errors: [CASH_TABLE_MISSING], ready: false }
     throw new Error(error.message)
   }
-  return { saved: (data ?? []).map(r => rowToCashReport(r as Record<string, unknown>)), duplicates, errors, ready: true }
+  return {
+    saved: (data ?? []).map(r => rowToCashReport(r as Record<string, unknown>)),
+    duplicates,
+    errors,
+    ready: true,
+  }
 }

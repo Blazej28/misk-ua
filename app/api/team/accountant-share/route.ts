@@ -1,14 +1,28 @@
+import { unverifiedBlock } from '@/lib/company-verify/server'
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
-import { appUrl, exactILike, getTeamAccess, INVITE_TTL_DAYS, newInviteToken, trySendEmail } from '@/lib/team-server'
-import { effectivePermissions } from '@/lib/team'
+import {
+  appUrl,
+  exactILike,
+  getTeamAccess,
+  INVITE_TAKEN,
+  INVITE_TTL_DAYS,
+  isInviteTaken,
+  newInviteToken,
+  trySendEmail,
+} from '@/lib/team-server'
+import { effectivePermissions, isChiefMember } from '@/lib/team'
 import { accountantRowOf, missingShareColumns, notifyOwnersAboutShare } from '@/lib/accountant-share'
 import { SHARE_TEXTS as T } from '@/lib/accountant-share-texts'
 import { logAccessEvent, personOf } from '@/lib/access-history'
+import { safeErrorText } from '@/lib/security/safe-error'
 
 export const dynamic = 'force-dynamic'
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+/** Udostępniać może księgowa zaproszona przez właściciela albo Główna księgowa (uprawnienie chief_accountant). */
+const isLead = (row: { shared_by: string | null; permissions: string[] | null }) =>
+  !row.shared_by || isChiefMember('accountant', effectivePermissions('accountant', row.permissions))
 const bad = (error: string, status = 400) => NextResponse.json({ success: false, error }, { status })
 
 /**
@@ -19,7 +33,8 @@ export async function GET(request: NextRequest) {
   const { access, error } = await getTeamAccess(request.nextUrl.searchParams.get('companyId'))
   if (error) return error
   const row = await accountantRowOf(access.company.id, access.user.id)
-  if (!row) return NextResponse.json({ success: true, isAccountant: false, canShare: false, shared: [], invitations: [] })
+  if (!row)
+    return NextResponse.json({ success: true, isAccountant: false, canShare: false, shared: [], invitations: [] })
 
   const supabase = createServiceRoleClient()
   let sharedByName: string | null = null
@@ -43,11 +58,16 @@ export async function GET(request: NextRequest) {
     .order('created_at', { ascending: false })
   const ready = !missingShareColumns(mErr) && !missingShareColumns(iErr)
 
-  type M = { id: string; share_status: string | null; created_at: string; users: { name: string; email: string } | null }
+  type M = {
+    id: string
+    share_status: string | null
+    created_at: string
+    users: { name: string; email: string } | null
+  }
   return NextResponse.json({
     success: true,
     isAccountant: true,
-    canShare: !row.shared_by && ready,
+    canShare: (!row.shared_by || isLead(row)) && ready,
     sharedByName,
     shared: ((members ?? []) as unknown as M[]).map(m => ({
       id: m.id,
@@ -78,14 +98,21 @@ export async function POST(request: NextRequest) {
   if (error) return error
   const row = await accountantRowOf(access.company.id, access.user.id)
   if (!row) return bad(T.notAccountant, 403)
-  if (row.shared_by) return bad(T.notLead, 403)
+  if (row.shared_by && !isLead(row)) return bad(T.notLead, 403)
+  // z niepotwierdzonej firmy nie udostępnia się dostępu innym osobom
+  const blocked = await unverifiedBlock(access.company.id, 'invite', { isSuperAdmin: access.isSuperAdmin })
+  if (blocked) return bad(blocked, 403)
 
   const email = (body.email ?? '').trim().toLowerCase()
   if (!EMAIL_RE.test(email)) return bad(T.badEmail)
   if (email === access.user.email.trim().toLowerCase()) return bad(T.ownEmail, 409)
 
   const supabase = createServiceRoleClient()
-  const { data: existingUser } = await supabase.from('users').select('id').ilike('email', exactILike(email)).maybeSingle()
+  const { data: existingUser } = await supabase
+    .from('users')
+    .select('id')
+    .ilike('email', exactILike(email))
+    .maybeSingle()
   if (existingUser) {
     const { data: link } = await supabase
       .from('company_users')
@@ -97,7 +124,15 @@ export async function POST(request: NextRequest) {
   }
 
   // Księgowa dostaje uprawnienia głównej księgowej, bez zarządzania zespołem
-  const permissions = effectivePermissions('accountant', row.permissions).filter(p => p !== 'team')
+  // Poziomy modułów ustawione głównej księgowej (`module:<klucz>:<poziom>`) przechodzą na udostępnienie –
+  // inaczej księgowa z udostępnienia miałaby pełny dostęp do modułu ograniczonego właścicielowi (D-M6)
+  const moduleTokens = ((row.permissions ?? []) as string[]).filter(
+    p => typeof p === 'string' && p.startsWith('module:'),
+  )
+  const permissions = [
+    ...effectivePermissions('accountant', row.permissions).filter(p => p !== 'team' && p !== 'chief_accountant'),
+    ...moduleTokens,
+  ]
 
   await supabase
     .from('company_invitations')
@@ -123,7 +158,8 @@ export async function POST(request: NextRequest) {
     })
     .select('id')
     .single()
-  if (insErr) return bad(insErr.message, 500)
+  if (isInviteTaken(insErr)) return bad(INVITE_TAKEN, 409)
+  if (insErr) return bad(safeErrorText(insErr.message), 500)
   await logAccessEvent({
     companyId: access.company.id,
     action: 'invited',
@@ -173,7 +209,7 @@ export async function DELETE(request: NextRequest) {
     if (!m || m.company_id !== access.company.id) return bad(T.notFound, 404)
     if (m.shared_by !== access.user.id) return bad(T.notYours, 403)
     const { error: delErr } = await supabase.from('company_users').delete().eq('id', m.id)
-    if (delErr) return bad(delErr.message, 500)
+    if (delErr) return bad(safeErrorText(delErr.message), 500)
     await logAccessEvent({
       companyId: access.company.id,
       action: 'removed',

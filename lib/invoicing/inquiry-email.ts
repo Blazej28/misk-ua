@@ -1,12 +1,16 @@
 /**
- * Cały e-mail jako załącznik zapytania ofertowego: Outlook (.msg) albo .eml.
+ * Cały e-mail jako załącznik zapytania ofertowego: Outlook (.msg), .eml albo winmail.dat (TNEF).
  * Wyciąga nagłówki (od kogo, temat, data), treść i załączniki (PDF, Excel, Word, zdjęcia…),
  * które dalej idą do AI tak, jakby użytkownik dodał je osobno. Zagnieżdżone e-maile
  * (np. przekazane „FW:” jako załącznik) są rozpakowywane do głębokości 3.
  */
 
+import { isTnef, parseTnef, tnefFileMime } from '@/lib/files/tnef'
+
 export const MSG_MIME = 'application/vnd.ms-outlook'
 export const EML_MIME = 'message/rfc822'
+/** winmail.dat z Outlooka (TNEF): temat, treść i wszystkie załączniki w jednym pliku */
+export const TNEF_MIME = 'application/ms-tnef'
 
 export interface EmailFile {
   bytes: Uint8Array
@@ -48,9 +52,12 @@ const toBytes = (c: ArrayBuffer | Uint8Array | string): Uint8Array =>
   typeof c === 'string' ? new TextEncoder().encode(c) : c instanceof Uint8Array ? c : new Uint8Array(c)
 
 const header = (h: { from?: string | null; to?: string | null; date?: string | null; subject?: string | null }) =>
-  [h.from && `Od: ${h.from}`, h.to && `Do: ${h.to}`, h.date && `Data: ${h.date}`, h.subject && `Temat: ${h.subject}`].filter(Boolean).join('\n')
+  [h.from && `Od: ${h.from}`, h.to && `Do: ${h.to}`, h.date && `Data: ${h.date}`, h.subject && `Temat: ${h.subject}`]
+    .filter(Boolean)
+    .join('\n')
 
-const isEmail = (mime: string | null, name: string) => mime === MSG_MIME || mime === EML_MIME || /\.(msg|eml)$/i.test(name)
+const isEmail = (mime: string | null, name: string) =>
+  mime === MSG_MIME || mime === EML_MIME || mime === TNEF_MIME || /\.(msg|eml)$/i.test(name)
 
 type Resolve = (mime: string | null | undefined, name: string) => string | null
 
@@ -61,9 +68,25 @@ interface Collector {
   skipped: string[]
 }
 
-function addAttachment(c: Collector, depth: number, name: string, mimeIn: string | null, bytes: Uint8Array, inline: boolean): Promise<void> | void {
+function addAttachment(
+  c: Collector,
+  depth: number,
+  name: string,
+  mimeIn: string | null,
+  bytes: Uint8Array,
+  inline: boolean,
+): Promise<void> | void {
   const mime = c.resolve(mimeIn, name)
-  if (isEmail(mime, name)) return expandInto(c, { bytes, mime: mime ?? (name.toLowerCase().endsWith('.msg') ? MSG_MIME : EML_MIME), name }, depth + 1)
+  if (isEmail(mime, name) || isTnef(bytes))
+    return expandInto(
+      c,
+      {
+        bytes,
+        mime: isTnef(bytes) ? TNEF_MIME : (mime ?? (name.toLowerCase().endsWith('.msg') ? MSG_MIME : EML_MIME)),
+        name,
+      },
+      depth + 1,
+    )
   if (!mime) {
     c.skipped.push(name)
     return
@@ -78,6 +101,17 @@ async function expandInto(c: Collector, f: EmailFile, depth: number): Promise<vo
     return
   }
   const label = f.name ? `„${f.name}”` : 'e-mail'
+  if (f.mime === TNEF_MIME || isTnef(f.bytes)) {
+    const t = parseTnef(f.bytes)
+    if (!t) throw new Error('to nie jest plik winmail.dat z Outlooka')
+    c.parts.push(
+      [`E-MAIL ${label} (Outlook winmail.dat):`, header({ subject: t.subject }), t.body ?? '']
+        .filter(Boolean)
+        .join('\n'),
+    )
+    for (const a of t.files) await addAttachment(c, depth, a.name, tnefFileMime(a), a.bytes, a.inline)
+    return
+  }
   const msg = f.mime === MSG_MIME || /\.msg$/i.test(f.name ?? '')
   if (msg) {
     const { default: MsgReader } = await import('@kenjiuno/msgreader')
@@ -123,7 +157,8 @@ async function expandInto(c: Collector, f: EmailFile, depth: number): Promise<vo
 
   const { default: PostalMime } = await import('postal-mime')
   const email = await PostalMime.parse(f.bytes, { attachmentEncoding: 'arraybuffer', rfc822Attachments: true })
-  const addr = (a?: { name?: string; address?: string } | null) => (a ? [a.name, a.address ? `<${a.address}>` : ''].filter(Boolean).join(' ') : '')
+  const addr = (a?: { name?: string; address?: string } | null) =>
+    a ? [a.name, a.address ? `<${a.address}>` : ''].filter(Boolean).join(' ') : ''
   const body = (email.text ?? '').trim() || (email.html ? htmlToText(email.html) : '')
   c.parts.push(
     [
@@ -145,7 +180,7 @@ async function expandInto(c: Collector, f: EmailFile, depth: number): Promise<vo
   }
 }
 
-/** Rozpakowuje e-mail (.msg / .eml). Rzuca, gdy plik jest uszkodzony. */
+/** Rozpakowuje e-mail (.msg / .eml / winmail.dat). Rzuca, gdy plik jest uszkodzony. */
 export async function expandEmailFile(f: EmailFile, resolve: Resolve): Promise<ExpandedEmail> {
   const c: Collector = { resolve, parts: [], attachments: [], skipped: [] }
   await expandInto(c, f, 0)

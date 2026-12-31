@@ -4,6 +4,7 @@
  */
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { customRoleGrant, sameAccess, type CustomRole } from '@/lib/team-roles'
+import { industryFromPkd, isIndustry, type IndustryKey } from '@/lib/onboarding/rules'
 
 type DbError = { message?: string; code?: string } | null
 
@@ -111,6 +112,44 @@ export async function applyCustomRole(
   return rows
 }
 
+type AppliedRow = { id: string; user_id: string; role: string; permissions: string[] | null }
+
+/**
+ * Dwie równoległe zmiany tej samej roli (np. dwóch administratorów) mogły zostawić osoby z dostępem
+ * z „przegranej” wersji, choć rola w bazie mówi co innego. Dlatego po nadaniu dostępu czytamy rolę
+ * jeszcze raz i nadajemy ponownie, aż odczyt zgadza się z tym, co nadaliśmy. Ostatni zapis zawsze
+ * kończy się sprawdzeniem, więc osoby zostają z dostępem z aktualnej wersji roli.
+ */
+export async function settleCustomRole<R extends Pick<CustomRole, 'base_role' | 'access'>, T>(
+  read: () => Promise<R | null>,
+  apply: (role: R) => Promise<T[]>,
+  maxRounds = 5,
+): Promise<{ role: R | null; rows: T[] }> {
+  let role = await read()
+  let rows: T[] = []
+  for (let i = 0; role && i < maxRounds; i++) {
+    const applied = role
+    rows = await apply(applied)
+    role = await read()
+    if (!role) return { role: applied, rows }
+    const a = customRoleGrant(applied)
+    const b = customRoleGrant(role)
+    if (a.role === b.role && sameAccess(a.permissions, b.permissions)) return { role, rows }
+  }
+  return { role, rows }
+}
+
+/** Nadaje osobom aktualną (odczytaną z bazy) wersję własnej roli – bezpieczne przy równoległych zmianach. */
+export async function applyCustomRoleSettled(
+  companyId: string,
+  roleId: string,
+): Promise<{ role: CustomRole | null; rows: AppliedRow[] }> {
+  return settleCustomRole(
+    () => getCustomRole(companyId, roleId),
+    role => applyCustomRole(companyId, role),
+  )
+}
+
 /** Zaproszenie z własną rolą (zapisane po utworzeniu zaproszenia). */
 export async function setInvitationCustomRole(invitationId: string, roleId: string): Promise<void> {
   const { error } = await createServiceRoleClient()
@@ -160,4 +199,23 @@ async function syncInner(
   if (!cr) return
   const g = customRoleGrant(cr)
   if (g.role !== role || !sameAccess(g.permissions, permissions)) await setMemberCustomRole(memberId, null)
+}
+
+/**
+ * Branża firmy do gotowych szablonów ról: z rozmowy powitalnej (company_onboarding.analysis.industry),
+ * a gdy jej nie ma – z głównego kodu PKD. Błąd odczytu = null (okno pokaże wybór branży).
+ */
+export async function companyIndustry(companyId: string): Promise<IndustryKey | null> {
+  try {
+    const supabase = createServiceRoleClient()
+    const [{ data: onb }, { data: co }] = await Promise.all([
+      supabase.from('company_onboarding').select('analysis').eq('company_id', companyId).maybeSingle(),
+      supabase.from('companies').select('pkd_main').eq('id', companyId).maybeSingle(),
+    ])
+    const fromTalk = (onb?.analysis as { industry?: unknown } | null)?.industry
+    if (isIndustry(fromTalk)) return fromTalk
+    return co?.pkd_main ? industryFromPkd(co.pkd_main as string) : null
+  } catch {
+    return null
+  }
 }

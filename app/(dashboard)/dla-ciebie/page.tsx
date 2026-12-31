@@ -21,7 +21,10 @@ function ForYou() {
 
   return (
     <div className="mx-auto max-w-3xl space-y-6">
-      <Link href="/client" className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground">
+      <Link
+        href="/client"
+        className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
+      >
         <ArrowLeft className="h-4 w-4" /> Panel klienta
       </Link>
       {f ? (
@@ -52,7 +55,9 @@ function ForYou() {
         </Card>
       ) : (
         <Card>
-          <CardContent className="p-6 text-sm text-muted-foreground">Nie znaleźliśmy tej funkcji. Wybierz ją z menu po lewej.</CardContent>
+          <CardContent className="p-6 text-sm text-muted-foreground">
+            Nie znaleźliśmy tej funkcji. Wybierz ją z menu po lewej.
+          </CardContent>
         </Card>
       )}
       {all.length > 1 && (
@@ -73,7 +78,12 @@ function ForYou() {
         </div>
       )}
       {activeCompany?.is_demo && (
-        <PersonalizeDemoDialog open={open} onOpenChange={setOpen} companyId={activeCompany.id} userId={currentUser?.id} />
+        <PersonalizeDemoDialog
+          open={open}
+          onOpenChange={setOpen}
+          companyId={activeCompany.id}
+          userId={currentUser?.id}
+        />
       )}
     </div>
   )

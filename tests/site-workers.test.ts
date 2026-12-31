@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import { formatHistory, historyRequest, laborCost, matchProject, parseWorkMessage, periodRange, photoKindFromCaption, workDescription } from '@/lib/site-workers/core'
+import {
+  formatHistory,
+  historyRequest,
+  laborCost,
+  matchProject,
+  parseWorkMessage,
+  periodRange,
+  photoKindFromCaption,
+  workDescription,
+} from '@/lib/site-workers/core'
 import { moduleFlags, moduleForPath } from '@/lib/modules'
 
 const today = '2026-11-30'

@@ -2,14 +2,16 @@
 
 import { use, useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
-import { ArrowLeft, Copy, Loader2, PackagePlus, Trash2 } from 'lucide-react'
+import { ArrowLeft, Copy, PackagePlus, Trash2 } from 'lucide-react'
+import { RecordLoading } from '@/components/ui/record-loading'
+import { recordCompany, useFollowCompany } from '@/lib/use-follow-company'
 import { toast } from 'sonner'
 import { useApp } from '@/lib/context'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { api } from '@/components/invoicing/api'
+import { api } from '@/lib/http/client'
 import { T } from '@/lib/przechowalnia/texts'
 import { fmtDate, fmtDateTime, money } from '@/lib/przechowalnia/country'
 import type { Season, SetStatus } from '@/lib/przechowalnia/core'
@@ -17,10 +19,34 @@ import { Page, SeasonBadge, StatusBadge, TiresHeader } from '@/components/przech
 import { CustomerForm, type CustomerFormValue } from '@/components/przechowalnia/customer-form'
 
 interface CustomerCard {
-  customer: Record<string, unknown> & { id: string; name: string; phone: string | null; email: string | null; booking_token: string; preferred_channel: 'sms' | 'email' | 'whatsapp' }
+  customer: Record<string, unknown> & {
+    id: string
+    name: string
+    phone: string | null
+    email: string | null
+    booking_token: string
+    preferred_channel: 'sms' | 'email' | 'whatsapp'
+  }
   vehicles: { id: string; plate: string; make: string | null; model: string | null; vin: string | null }[]
-  sets: { id: string; number: string; season: Season; brand: string | null; size: string | null; status: SetStatus; storage_until: string | null; needs_replacement: boolean }[]
-  charges: { id: string; description: string; amount: number; status: 'unpaid' | 'paid' | 'cancelled'; due_date: string | null; paid_at: string | null; invoice_number: string | null }[]
+  sets: {
+    id: string
+    number: string
+    season: Season
+    brand: string | null
+    size: string | null
+    status: SetStatus
+    storage_until: string | null
+    needs_replacement: boolean
+  }[]
+  charges: {
+    id: string
+    description: string
+    amount: number
+    status: 'unpaid' | 'paid' | 'cancelled'
+    due_date: string | null
+    paid_at: string | null
+    invoice_number: string | null
+  }[]
   appointments: { id: string; starts_at: string; kind: 'swap'; status: 'confirmed'; plate: string | null }[]
   events: { id: string; label: string; user_name: string | null; at: string; kind: string }[]
 }
@@ -30,14 +56,20 @@ export default function CustomerPage({ params }: { params: Promise<{ id: string 
   const { id } = use(params)
   const { activeCompany } = useApp()
   const [card, setCard] = useState<CustomerCard | null>(null)
+  const [loadError, setLoadError] = useState<string | null>(null)
   const [editing, setEditing] = useState(false)
   const [plate, setPlate] = useState({ plate: '', make: '', model: '', vin: '' })
   const [origin, setOrigin] = useState('')
+  // Zmiana firmy w nagłówku zamyka kartę poprzedniej firmy
+  const { mismatch } = useFollowCompany(recordCompany(card?.customer), '/przechowalnia/klienci')
 
   const load = useCallback(() => {
     api<CustomerCard>(`/api/przechowalnia/customers/${id}`)
       .then(setCard)
-      .catch(e => toast.error((e as Error).message))
+      .catch(e => {
+        toast.error((e as Error).message)
+        setLoadError((e as Error).message)
+      })
   }, [id])
   useEffect(() => {
     setOrigin(window.location.origin)
@@ -59,7 +91,8 @@ export default function CustomerPage({ params }: { params: Promise<{ id: string 
     load()
   }
 
-  if (!activeCompany || !card) return <Loader2 className="mx-auto mt-10 h-6 w-6 animate-spin text-muted-foreground" />
+  if (mismatch) return <p className="p-6 text-sm text-muted-foreground">Przełączam firmę…</p>
+  if (!activeCompany || !card) return <RecordLoading error={loadError} backHref="/przechowalnia/klienci" />
   const c = card.customer
   const link = `${origin}/o/${c.booking_token}`
   const due = card.charges.filter(x => x.status === 'unpaid').reduce((a, x) => a + Number(x.amount), 0)
@@ -82,7 +115,10 @@ export default function CustomerPage({ params }: { params: Promise<{ id: string 
           </>
         }
       />
-      <Link href="/przechowalnia/klienci" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:underline">
+      <Link
+        href="/przechowalnia/klienci"
+        className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:underline"
+      >
         <ArrowLeft className="h-4 w-4" /> {T.tabs.customers}
       </Link>
 
@@ -148,7 +184,7 @@ export default function CustomerPage({ params }: { params: Promise<{ id: string 
               <CardTitle className="text-base">{T.customers.bookingLink}</CardTitle>
             </CardHeader>
             <CardContent className="space-y-2">
-              <Input readOnly value={link} onFocus={e => e.target.select()} />
+              <Input readOnly aria-label={T.customers.bookingLink} value={link} onFocus={e => e.target.select()} />
               <Button
                 variant="outline"
                 size="sm"
@@ -172,16 +208,37 @@ export default function CustomerPage({ params }: { params: Promise<{ id: string 
                 <span className="font-mono font-semibold">{v.plate}</span>
                 <span>{[v.make, v.model].filter(Boolean).join(' ')}</span>
                 <span className="text-xs text-muted-foreground">{v.vin}</span>
-                <button type="button" className="ml-auto text-red-600" onClick={() => removeVehicle(v.id)} aria-label={T.delete}>
+                <button
+                  type="button"
+                  className="ml-auto text-red-600"
+                  onClick={() => removeVehicle(v.id)}
+                  aria-label={T.delete}
+                >
                   <Trash2 className="h-4 w-4" />
                 </button>
               </div>
             ))}
             <div className="grid grid-cols-2 gap-2 pt-2 sm:grid-cols-5">
-              <Input placeholder={T.customers.plate} value={plate.plate} onChange={e => setPlate(p => ({ ...p, plate: e.target.value.toUpperCase() }))} />
-              <Input placeholder={T.customers.make} value={plate.make} onChange={e => setPlate(p => ({ ...p, make: e.target.value }))} />
-              <Input placeholder={T.customers.model} value={plate.model} onChange={e => setPlate(p => ({ ...p, model: e.target.value }))} />
-              <Input placeholder={T.customers.vin} value={plate.vin} onChange={e => setPlate(p => ({ ...p, vin: e.target.value }))} />
+              <Input
+                placeholder={T.customers.plate}
+                value={plate.plate}
+                onChange={e => setPlate(p => ({ ...p, plate: e.target.value.toUpperCase() }))}
+              />
+              <Input
+                placeholder={T.customers.make}
+                value={plate.make}
+                onChange={e => setPlate(p => ({ ...p, make: e.target.value }))}
+              />
+              <Input
+                placeholder={T.customers.model}
+                value={plate.model}
+                onChange={e => setPlate(p => ({ ...p, model: e.target.value }))}
+              />
+              <Input
+                placeholder={T.customers.vin}
+                value={plate.vin}
+                onChange={e => setPlate(p => ({ ...p, vin: e.target.value }))}
+              />
               <Button variant="outline" onClick={addVehicle} disabled={!plate.plate}>
                 {T.customers.addVehicle}
               </Button>
@@ -196,7 +253,11 @@ export default function CustomerPage({ params }: { params: Promise<{ id: string 
           <CardContent className="space-y-1 text-sm">
             {card.sets.length === 0 && <p className="text-muted-foreground">{T.none}</p>}
             {card.sets.map(s => (
-              <Link key={s.id} href={`/przechowalnia/komplety/${s.id}`} className="flex flex-wrap items-center gap-2 rounded p-1 hover:bg-muted">
+              <Link
+                key={s.id}
+                href={`/przechowalnia/komplety/${s.id}`}
+                className="flex flex-wrap items-center gap-2 rounded p-1 hover:bg-muted"
+              >
                 <span className="font-mono font-medium">{s.number}</span>
                 <SeasonBadge season={s.season} />
                 <span>{[s.brand, s.size].filter(Boolean).join(' · ')}</span>

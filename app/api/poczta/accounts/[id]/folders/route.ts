@@ -11,7 +11,10 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
   const g = await requireMailAccount(id)
   if (g.error) return g.error
   try {
-    return NextResponse.json({ folders: await withMailSession(g.account, s => s.folders(), 'foldery-folders') }, noStore)
+    return NextResponse.json(
+      { folders: await withMailSession(g.account, s => s.folders(), 'foldery-folders') },
+      noStore,
+    )
   } catch (e) {
     return mailErrorResponse(e)
   }

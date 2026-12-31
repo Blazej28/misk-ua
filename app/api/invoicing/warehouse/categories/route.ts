@@ -1,3 +1,4 @@
+import { apiError } from '@/lib/http/api-errors'
 import { NextRequest, NextResponse } from 'next/server'
 import { requireCompanyAccess } from '@/lib/auth/company-access'
 import { isTeamAdminRole } from '@/lib/team'
@@ -10,6 +11,7 @@ import {
   renameWarehouseCategory,
   reorderWarehouseCategories,
 } from '@/lib/warehouse/categories'
+import { safeErrorStatus, safeErrorText } from '@/lib/security/safe-error'
 
 export const dynamic = 'force-dynamic'
 
@@ -34,7 +36,10 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   const body = (await request.json().catch(() => ({}))) as Record<string, unknown>
   const companyId = typeof body.company_id === 'string' ? body.company_id : null
-  const g = body.action === 'add' ? await guardCompany(companyId, 'invoices', undefined, 'warehouse') : await guardCompanyAdmin(companyId, 'warehouse')
+  const g =
+    body.action === 'add'
+      ? await guardCompany(companyId, 'invoices', undefined, 'warehouse', true)
+      : await guardCompanyAdmin(companyId, 'warehouse')
   if (g.error) return g.error
   try {
     let moved: number | undefined
@@ -52,13 +57,14 @@ export async function POST(request: NextRequest) {
         await reorderWarehouseCategories(companyId!, g.user.id, body.names)
         break
       default:
-        return NextResponse.json({ error: 'Nieznana operacja' }, { status: 400 })
+        return apiError(400, 'unknown_operation')
     }
     return NextResponse.json({ ...(await loadWarehouseCategories(companyId!)), moved })
   } catch (e) {
     const m = (e as Error).message
-    if (m === WAREHOUSE_CATEGORIES_HINT) return NextResponse.json({ error: m }, { status: 500 })
-    if (/^(Podaj|Nie znaleziono)/.test(m)) return NextResponse.json({ error: m }, { status: 400 })
+    if (m === WAREHOUSE_CATEGORIES_HINT)
+      return NextResponse.json({ error: safeErrorText(m) }, { status: safeErrorStatus(m) })
+    if (/^(Podaj|Nie znaleziono)/.test(m)) return NextResponse.json({ error: safeErrorText(m) }, { status: 400 })
     return dbError(m)
   }
 }

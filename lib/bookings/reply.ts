@@ -18,7 +18,10 @@ export type ReplyIntent =
   | { kind: 'unclear'; candidates?: number[] }
 
 const norm = (s: string) => normalizeSearchText(s.replace(/['’ʼ`]/g, ''))
-const tokens = (s: string) => norm(s).split(/[^\p{L}\p{N}]+/u).filter(Boolean)
+const tokens = (s: string) =>
+  norm(s)
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter(Boolean)
 
 /** Słowo pasuje do wzorca: krótkie (≤3 znaki) dokładnie, dłuższe jako początek słowa. */
 function hit(tok: string, pattern: string): boolean {
@@ -134,7 +137,10 @@ export function interpretReply(text: string, slots: Slot[], now = new Date()): R
   if (c.any) {
     const matching = slots.map((s, i) => (matchesPreference(s, c.preference) ? i : -1)).filter(i => i >= 0)
     // „nie środa, może czwartek?” – przeczenie z kryterium: nie zgadujemy
-    if (c.no) return matching.length === slots.length || !matching.length ? { kind: 'prefer', preference: c.preference } : { kind: 'unclear', candidates: matching }
+    if (c.no)
+      return matching.length === slots.length || !matching.length
+        ? { kind: 'prefer', preference: c.preference }
+        : { kind: 'unclear', candidates: matching }
     if (c.ordinal !== null) {
       const i = c.ordinal - 1
       return matching.includes(i) ? { kind: 'pick', index: i } : { kind: 'unclear', candidates: matching }
@@ -150,7 +156,10 @@ export function interpretReply(text: string, slots: Slot[], now = new Date()): R
 }
 
 /** Odpowiedź na wiadomość o umówionej wizycie (przypomnienie): potwierdzenie, odwołanie, zmiana terminu. */
-export function interpretAppointmentReply(text: string, now = new Date()): { kind: 'confirm' } | { kind: 'cancel' } | { kind: 'prefer'; preference: Preference } | { kind: 'unclear' } {
+export function interpretAppointmentReply(
+  text: string,
+  now = new Date(),
+): { kind: 'confirm' } | { kind: 'cancel' } | { kind: 'prefer'; preference: Preference } | { kind: 'unclear' } {
   const c = readCriteria(text, 0, now)
   if (c.cancel) return { kind: 'cancel' }
   if (c.reschedule || (c.any && !c.yes)) return { kind: 'prefer', preference: c.preference }

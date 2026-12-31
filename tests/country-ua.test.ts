@@ -18,11 +18,21 @@ describe('moduły tylko-PL w proxy', () => {
   it('matcher w proxy.ts wymienia każdą stronę z pl-only.ts i nic ponad to', () => {
     const src = readFileSync('proxy.ts', 'utf8')
     const matcher = [...src.slice(src.indexOf('matcher:')).matchAll(/'(\/[^']*)'/g)].map(m => m[1])
-    expect(matcher.sort()).toEqual(['/', '/api/:path*', ...PL_ONLY_EXACT_PATHS, ...PL_ONLY_PATHS.map(p => `${p}/:path*`)].sort())
+    expect(matcher.sort()).toEqual(
+      [
+        '/',
+        '/program-polecajacy',
+        '/api/:path*',
+        ...PL_ONLY_EXACT_PATHS,
+        ...PL_ONLY_PATHS.map(p => `${p}/:path*`),
+      ].sort(),
+    )
   })
   it('API tylko-PL zablokowane, lista zakupów działa', () => {
-    for (const p of ['/api/ksef/sync', '/api/pit-roczne/x', '/api/hr/payroll', '/api/hr/vacations', '/api/whitelist']) expect(isPlOnlyApi(p)).toBe(true)
-    for (const p of ['/api/ksef/invoices', '/api/hr/employees', '/api/hr/absences', '/api/kalendarz']) expect(isPlOnlyApi(p)).toBe(false)
+    for (const p of ['/api/ksef/sync', '/api/pit-roczne/x', '/api/hr/payroll', '/api/hr/vacations', '/api/whitelist'])
+      expect(isPlOnlyApi(p)).toBe(true)
+    for (const p of ['/api/ksef/invoices', '/api/hr/employees', '/api/hr/absences', '/api/kalendarz'])
+      expect(isPlOnlyApi(p)).toBe(false)
   })
 })
 

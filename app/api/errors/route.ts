@@ -12,7 +12,7 @@ const recent = new Map<string, number[]>()
 /**
  * POST /api/errors  { errors: [{ message, path, company_id, source, detail? }] }
  * Zapisuje błędy, które zobaczył użytkownik (czerwony komunikat, błąd strony) w user_error_events
- * – podgląd w /nimda/bledy. Bez tabeli (migracja UA 220) nic nie zapisuje i nie zgłasza błędu.
+ * – podgląd w /nimda/bledy. Bez tabeli (migracja PL 239) nic nie zapisuje i nie zgłasza błędu.
  */
 export async function POST(request: NextRequest) {
   const u = await requireUser()
@@ -35,7 +35,10 @@ export async function POST(request: NextRequest) {
       // Pełna ścieżka ekranu (z id faktury), bez parametrów adresu
       const raw = typeof e?.path === 'string' ? e.path.split(/[?#]/)[0] : ''
       const path = raw.startsWith('/') ? raw.slice(0, 300) : null
-      const company = typeof e?.company_id === 'string' && (allowed.has(e.company_id) || u.user.role === 'super_admin') ? e.company_id : null
+      const company =
+        typeof e?.company_id === 'string' && (allowed.has(e.company_id) || u.user.role === 'super_admin')
+          ? e.company_id
+          : null
       const detail = cleanErrorDetail(e?.detail)
       return {
         user_id: u.user.previewBy?.id ?? u.user.id,
@@ -47,10 +50,16 @@ export async function POST(request: NextRequest) {
         detail,
       }
     })
-    .filter(<T,>(r: T | null): r is T => r !== null)
+    .filter(<T>(r: T | null): r is T => r !== null)
     .slice(0, room)
   if (!rows.length) return new NextResponse(null, { status: 204 })
   recent.set(u.user.id, [...times, ...rows.map(() => now)])
-  await createServiceRoleClient().from('user_error_events').insert(rows).then(() => null, () => null)
+  await createServiceRoleClient()
+    .from('user_error_events')
+    .insert(rows)
+    .then(
+      () => null,
+      () => null,
+    )
   return new NextResponse(null, { status: 204 })
 }

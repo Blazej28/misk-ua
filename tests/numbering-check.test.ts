@@ -47,7 +47,12 @@ describe('kontrola ciągłości numeracji', () => {
   })
 
   it('luka na początku roku tylko wtedy, gdy znamy poprzedni rok', () => {
-    const rows = [row('FV/5/2025', '2025-03-01'), row('FV/6/2025', '2025-03-02'), row('FV/7/2025', '2025-03-03'), row('FV/3/2026', '2026-01-10')]
+    const rows = [
+      row('FV/5/2025', '2025-03-01'),
+      row('FV/6/2025', '2025-03-02'),
+      row('FV/7/2025', '2025-03-03'),
+      row('FV/3/2026', '2026-01-10'),
+    ]
     const r = analyzeNumbering(rows, { windowFrom: '2025-01-01' })
     expect(r.gaps.map(g => `${g.from}-${g.to}`)).toEqual(['FV/1/2026-FV/2/2026'])
   })
@@ -92,5 +97,23 @@ describe('kontrola ciągłości numeracji', () => {
   it('stare okresy poza oknem kontroli są pomijane', () => {
     const rows = [row('FV/1/2024', '2024-01-02'), row('FV/2/2024', '2024-01-03'), row('FV/9/2024', '2024-05-04')]
     expect(analyzeNumbering(rows, { windowFrom: '2025-01-01' }).gaps).toHaveLength(0)
+  })
+})
+
+describe('numer kolejny równy rokowi', () => {
+  const rows = (nr: (n: number) => string) =>
+    [2024, 2025, 2026, 2027, 2028].map(n => ({
+      source: 'app' as const,
+      id: String(n),
+      number: nr(n),
+      issue_date: '2026-11-10',
+      gross: n,
+    }))
+
+  it('FV/2026/2026 należy do serii FV/{NR}/{RRRR} i nie jest brakująca', () => {
+    for (const nr of [(n: number) => `FV/${n}/2026`, (n: number) => `FV/2026/${n}`]) {
+      const { gaps } = analyzeNumbering(rows(nr), { windowFrom: '2026-01-01' })
+      expect(gaps.flatMap(g => g.numbers)).not.toContain('FV/2026/2026')
+    }
   })
 })

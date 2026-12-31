@@ -1,7 +1,7 @@
 /**
  * Pełne wyniki zapytań ponad limit wierszy bazy.
  *
- * Supabase (PostgREST „Max rows”) oddaje najwyżej 1000 wierszy na zapytanie i nic o tym nie mówi: `.limit(20000)`
+ * Supabase (PostgREST „Max rows”) oddaje najwyżej 1000 wierszy na zapytanie i nic o tym nie mówi: `limit` = 20000
  * albo brak `.limit()` dawały po cichu ucięty wynik, więc sumy ksiąg i podatków dużej firmy były za małe.
  * Ta warstwa jest w fetch klienta serwerowego (lib/supabase/server.ts), dlatego działa we wszystkich zapytaniach,
  * także nowych: gdy pierwsza strona jest pełna, a kod prosił o więcej (albo nie podał limitu), dociąga kolejne.
@@ -42,12 +42,21 @@ function tooMany(): Response {
   return Response.json({ message, code: 'MISK_TOO_MANY_ROWS', details: null, hint: null }, { status: 416 })
 }
 
-export async function pagedFetch(input: RequestInfo | URL, init: RequestInit | undefined, next: typeof fetch = fetch): Promise<Response> {
+export async function pagedFetch(
+  input: RequestInfo | URL,
+  init: RequestInit | undefined,
+  next: typeof fetch = fetch,
+): Promise<Response> {
   const method = (init?.method ?? (input instanceof Request ? input.method : 'GET')).toUpperCase()
   if (method !== 'GET' || input instanceof Request) return next(input, init)
   const url = new URL(String(input))
   const headers = new Headers(init?.headers)
-  if (!REST_TABLE.test(url.pathname) || headers.has('range') || /vnd\.pgrst\.object|text\/csv/.test(headers.get('accept') ?? '')) return next(input, init)
+  if (
+    !REST_TABLE.test(url.pathname) ||
+    headers.has('range') ||
+    /vnd\.pgrst\.object|text\/csv/.test(headers.get('accept') ?? '')
+  )
+    return next(input, init)
   const parts = splitLongIn(url)
   if (parts) return fetchParts(url, parts, init, next)
   return fetchPages(url, init, next)
@@ -96,7 +105,10 @@ async function fetchPages(url: URL, init: RequestInit | undefined, next: typeof 
   headersOut.set('content-range', `${start}-${start + rows.length - 1}/${total}`)
   headersOut.delete('content-length')
   headersOut.delete('content-encoding')
-  return new Response(JSON.stringify(rows), { status: total === '*' || Number(total) <= rows.length ? 200 : 206, headers: headersOut })
+  return new Response(JSON.stringify(rows), {
+    status: total === '*' || Number(total) <= rows.length ? 200 : 206,
+    headers: headersOut,
+  })
 }
 
 /** Wartości filtra `in.(a,"b,c")` – z zachowaniem cudzysłowów. */
@@ -120,7 +132,12 @@ function splitLongIn(url: URL): URL[] | null {
   return out
 }
 
-async function fetchParts(url: URL, parts: URL[], init: RequestInit | undefined, next: typeof fetch): Promise<Response> {
+async function fetchParts(
+  url: URL,
+  parts: URL[],
+  init: RequestInit | undefined,
+  next: typeof fetch,
+): Promise<Response> {
   const rows: Record<string, unknown>[] = []
   let last: Response | null = null
   for (const part of parts) {

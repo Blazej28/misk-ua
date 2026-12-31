@@ -10,11 +10,13 @@ export const dynamic = 'force-dynamic'
 /** GET ?company_id – noty obciążeniowe i uznaniowe firmy (najnowsze najpierw). */
 export async function GET(request: NextRequest) {
   const companyId = request.nextUrl.searchParams.get('company_id')
-  const g = await guardCompany(companyId)
+  const g = await guardCompany(companyId, undefined, 'invoices')
   if (g.error) return g.error
   const { data, error } = await createServiceRoleClient()
     .from('accounting_notes')
-    .select('id, kind, number, issue_date, due_date, counterparty_name, counterparty_nip, reason, title, total, currency, status, paid_at')
+    .select(
+      'id, kind, number, issue_date, due_date, counterparty_name, counterparty_nip, reason, title, total, currency, status, paid_at',
+    )
     .eq('company_id', companyId!)
     .order('issue_date', { ascending: false })
     .order('created_at', { ascending: false })
@@ -27,7 +29,7 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   const body = (await request.json().catch(() => ({}))) as Record<string, unknown>
   const companyId = String(body.company_id ?? '')
-  const g = await guardCompany(companyId, 'invoices')
+  const g = await guardCompany(companyId, 'invoices', undefined, undefined, true)
   if (g.error) return g.error
   const c = cleanNote(body)
   if ('errors' in c) return NextResponse.json({ error: c.errors[0], errors: c.errors }, { status: 400 })
@@ -41,7 +43,8 @@ export async function POST(request: NextRequest) {
       .order('is_default', { ascending: false })
       .order('created_at')
       .limit(3)
-    const a = (acc ?? []).find((x: { status?: string }) => x.status !== 'rejected') as { account_number?: string } | undefined
+    const a = (acc ?? []).find((x: { status?: string }) => x.status !== 'rejected') as
+      { account_number?: string } | undefined
     if (a?.account_number) c.note.bank_account = formatAccount(a.account_number)
   }
   const year = Number(c.note.issue_date.slice(0, 4))
@@ -53,7 +56,11 @@ export async function POST(request: NextRequest) {
       .eq('kind', c.note.kind)
       .like('number', `%/${year}`)
     if (e1) return migration160Error(e1)!
-    const number = nextNoteNumber((existing ?? []).map(r => r.number as string), c.note.kind, year)
+    const number = nextNoteNumber(
+      (existing ?? []).map(r => r.number as string),
+      c.note.kind,
+      year,
+    )
     const { data, error } = await supabase
       .from('accounting_notes')
       .insert({ ...c.note, company_id: companyId, number, created_by: g.user.id })

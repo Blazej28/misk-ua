@@ -1,0 +1,23 @@
+/** Zbiór kontrolny (spisany przed pomiarem, nie służył do strojenia synonimów). */
+export const GUIDE_HOLDOUT: { q: string; expect: string[] }[] = [
+  { q: 'korekta faktury sprzedaży w dolarach', expect: ['Faktura w walucie obcej', 'Faktury (/invoices)'] },
+  { q: 'chcę dać księgowej dostęp do kadr', expect: ['Uprawnienia osoby', 'Nowy użytkownik w firmie'] },
+  { q: 'gdzie wpisać numer konta bankowego na fakturze', expect: ['Numer rachunku bankowego firmy', 'Rachunki firmy'] },
+  { q: 'jak dodać osobę która będzie wystawiać faktury', expect: ['Nowy użytkownik w firmie', 'Uprawnienia osoby'] },
+  { q: 'podłączyć skrzynkę gmail', expect: ['Poczta (/poczta'] },
+  { q: 'ile zostało mi pytań do AI dzisiaj', expect: ['Dzienny limit AI firmy'] },
+  { q: 'nowy pracownik umowa o pracę jak przygotować', expect: ['Umowy pracowników', 'Kadry i płace', 'Kadry'] },
+  { q: 'gdzie widzę faktury kosztowe', expect: ['Lista zakupów', 'Faktury (/invoices)'] },
+  { q: 'mail z fakturą pdf z hasłem', expect: ['Poczta (/poczta', 'Dokumenty z maila'] },
+  { q: 'zaliczka na PIT dla jednoosobowej', expect: ['Zaliczka PIT JDG'] },
+  { q: 'deklaracja PIT-11 dla pracowników', expect: ['PIT-11 / PIT-4R'] },
+  { q: 'karta auta przegląd techniczny', expect: ['Badania i dozór sprzętu', 'Firma (tylko Tryb użytkownika'] },
+  { q: 'zgłoszenie że brakuje faktury od klienta', expect: ['Lista braków', 'Brakujące faktury'] },
+  { q: 'wyciąg mt940 import', expect: ['Wyciągi bankowe'] },
+  { q: 'jak zrobić ofertę dla klienta z zapytania', expect: ['Oferta z zapytania', 'Oferta dla klienta'] },
+  { q: 'protokół przekazania dokumentów do biura', expect: ['Protokoły przekazania dokumentów'] },
+  { q: 'zmiana języka programu na angielski', expect: ['Język programu'] },
+  { q: 'ciemny motyw', expect: ['Kolory panelu'] },
+  { q: 'wyszukiwarka w programie', expect: ['Wyszukiwarka Ctrl+K'] },
+  { q: 'historia kto co zmienił w firmie', expect: ['Historia działań', 'Przycisk „Cofnij”'] },
+]

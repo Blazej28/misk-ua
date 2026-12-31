@@ -1,5 +1,7 @@
 'use client'
 
+import { APP_LOCALE } from '@/lib/country'
+import { SETTINGS_V2 } from '@/components/nav/settings-version'
 import { useEffect, useMemo, useState } from 'react'
 import { History, Loader2, Search } from 'lucide-react'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -11,9 +13,13 @@ import { HistoryExportButton } from '@/components/audit/history-export-dialog'
 import { useApp } from '@/lib/context'
 import type { HistoryEvent } from '@/lib/audit/history'
 
-const fmt = (d: string) => (d.length > 10 ? new Date(d).toLocaleString('pl-PL', { dateStyle: 'short', timeStyle: 'short' }) : new Date(d).toLocaleDateString('pl-PL'))
+const fmt = (d: string) =>
+  d.length > 10
+    ? new Date(d).toLocaleString(APP_LOCALE, { dateStyle: 'short', timeStyle: 'short' })
+    : new Date(d).toLocaleDateString(APP_LOCALE)
 const kindOf = (a: string) => (a.startsWith('Zaksięgowana') ? 'Zaksięgowana' : a.split(':')[0])
-const money = (n: number, c: string) => `${n.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${c}`
+const money = (n: number, c: string) =>
+  `${n.toLocaleString(APP_LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${c}`
 
 /** Historia działań: kto i kiedy dodał, sprawdził, zaksięgował, wystawił, wysłał do KSeF i oznaczył jako zapłaconą fakturę. */
 export default function ActivityPage() {
@@ -53,35 +59,62 @@ export default function ActivityPage() {
     return (events ?? []).filter(
       e =>
         (kind === 'all' || e.action.startsWith(kind)) &&
-        (!t || [e.action, e.who, e.doc_number, e.counterparty, e.ksef_number ?? ''].some(v => v.toLowerCase().includes(t))),
+        (!t ||
+          [e.action, e.who, e.doc_number, e.counterparty, e.ksef_number ?? ''].some(v => v.toLowerCase().includes(t))),
     )
   }, [events, kind, q])
 
-  if (!cid) return <p className="p-6 text-sm text-muted-foreground">Wybierz firmę u góry, żeby zobaczyć historię działań.</p>
+  if (!cid)
+    return <p className="p-6 text-sm text-muted-foreground">Wybierz firmę u góry, żeby zobaczyć historię działań.</p>
 
   return (
     <div className="space-y-4 p-4 md:p-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="flex items-center gap-2 text-2xl font-semibold"><History className="h-6 w-6" /> Historia działań</h1>
-          <p className="text-sm text-muted-foreground">Kto i kiedy dodał, sprawdził, zaksięgował, wystawił, wysłał do KSeF i oznaczył jako zapłaconą fakturę firmy {activeCompany?.name}.</p>
+          <h1 className="flex items-center gap-2 text-2xl font-semibold">
+            <History className="h-6 w-6" /> {SETTINGS_V2 ? 'Historia faktur' : 'Historia działań'}
+          </h1>
+          <p className="text-sm text-muted-foreground">
+            Kto i kiedy dodał, sprawdził, zaksięgował, wystawił, wysłał do KSeF i oznaczył jako zapłaconą fakturę firmy{' '}
+            {activeCompany?.name}.
+          </p>
         </div>
         <HistoryExportButton companyId={cid} />
       </div>
       <Card>
         <CardHeader className="pb-2">
           <CardTitle className="text-base">Zdarzenia faktur z okresu</CardTitle>
-          <CardDescription>Okres dotyczy daty wystawienia faktury. Plik CSV do kontroli pobierzesz przyciskiem „Historia do kontroli”.</CardDescription>
+          <CardDescription>
+            Okres dotyczy daty wystawienia faktury. Plik CSV do kontroli pobierzesz przyciskiem „Historia do kontroli”.
+          </CardDescription>
           <div className="flex flex-wrap items-end gap-3 pt-2">
-            <div><Label className="text-xs">Od</Label><Input type="date" value={from} onChange={e => setFrom(e.target.value)} className="w-40" /></div>
-            <div><Label className="text-xs">Do</Label><Input type="date" value={to} onChange={e => setTo(e.target.value)} className="w-40" /></div>
+            <div>
+              <Label className="text-xs">Od</Label>
+              <Input
+                aria-label="Od"
+                type="date"
+                value={from}
+                onChange={e => setFrom(e.target.value)}
+                className="w-40"
+              />
+            </div>
+            <div>
+              <Label className="text-xs">Do</Label>
+              <Input aria-label="Do" type="date" value={to} onChange={e => setTo(e.target.value)} className="w-40" />
+            </div>
             <div>
               <Label className="text-xs">Typ działania</Label>
               <Select value={kind} onValueChange={setKind}>
-                <SelectTrigger className="w-52"><SelectValue /></SelectTrigger>
+                <SelectTrigger aria-label="Typ działania" className="w-52">
+                  <SelectValue />
+                </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="all">Wszystkie</SelectItem>
-                  {actions.map(a => <SelectItem key={a} value={a}>{a}</SelectItem>)}
+                  {actions.map(a => (
+                    <SelectItem key={a} value={a}>
+                      {a}
+                    </SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
             </div>
@@ -93,7 +126,10 @@ export default function ActivityPage() {
         </CardHeader>
         <CardContent>
           {events === null ? (
-            <p className="py-6 text-sm text-muted-foreground"><Loader2 className="mr-2 inline h-4 w-4 animate-spin" />Wczytywanie…</p>
+            <p className="py-6 text-sm text-muted-foreground">
+              <Loader2 className="mr-2 inline h-4 w-4 animate-spin" />
+              Wczytywanie…
+            </p>
           ) : error ? (
             <p className="py-6 text-sm text-destructive">{error}</p>
           ) : shown.length === 0 ? (
@@ -107,7 +143,9 @@ export default function ActivityPage() {
                       <span className="font-medium">{e.action}</span>
                       {e.who && <span className="text-muted-foreground"> · {e.who}</span>}
                       <div className="text-xs text-muted-foreground">
-                        <Badge variant="outline" className="mr-1 font-normal">{e.doc_kind}</Badge>
+                        <Badge variant="outline" className="mr-1 font-normal">
+                          {e.doc_kind}
+                        </Badge>
                         {e.doc_number} · {e.counterparty} · {money(e.gross, e.currency)}
                       </div>
                     </div>
@@ -115,7 +153,11 @@ export default function ActivityPage() {
                   </li>
                 ))}
               </ul>
-              {(shown.length > 500 || total > (events?.length ?? 0)) && <p className="pt-2 text-xs text-muted-foreground">Pokazujemy najnowsze zdarzenia. Pełną listę pobierzesz w pliku „Historia do kontroli”.</p>}
+              {(shown.length > 500 || total > (events?.length ?? 0)) && (
+                <p className="pt-2 text-xs text-muted-foreground">
+                  Pokazujemy najnowsze zdarzenia. Pełną listę pobierzesz w pliku „Historia do kontroli”.
+                </p>
+              )}
             </>
           )}
         </CardContent>

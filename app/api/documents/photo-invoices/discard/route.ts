@@ -8,18 +8,20 @@ export const maxDuration = 60
 
 /**
  * POST /api/documents/photo-invoices/discard { companyId, ids: string[], keepFile: boolean }
- * Karta „З фото – рахунки продажу, виставлені поза MiSK” → „Видалити” / „Видалити позначені”:
+ * Karta „Ze zdjęć – faktury sprzedaży spoza KSeF” → „Usuń” / „Usuń zaznaczone”:
  * usuwa szkic faktury sprzedaży odczytany ze zdjęcia (tylko szkic – wystawionej faktury tu nie ruszamy).
- * - keepFile = true: plik zostaje w „Мої документи” jako nieksięgowy (AI nie zrobi z niego znów szkicu),
+ * - keepFile = true: plik zostaje w „Moje dokumenty” jako nieksięgowy (AI nie zrobi z niego znów szkicu),
  * - keepFile = false: plik też jest usuwany (tylko gdy osoba może usuwać dokumenty; inaczej plik zostaje).
  * „Cofnij” działa po stronie przeglądarki: zapytanie idzie dopiero po 10 s okna cofania.
  */
 export async function POST(request: NextRequest) {
   const body = (await request.json().catch(() => ({}))) as { companyId?: string; ids?: unknown; keepFile?: unknown }
-  const g = await requireCompanyAccess(body.companyId, { permission: 'invoices' })
+  const g = await requireCompanyAccess(body.companyId, { permission: 'invoices', write: true })
   if (g.error) return g.error
   const companyId = body.companyId!
-  const ids = Array.isArray(body.ids) ? [...new Set(body.ids.filter((x): x is string => typeof x === 'string'))].slice(0, 100) : []
+  const ids = Array.isArray(body.ids)
+    ? [...new Set(body.ids.filter((x): x is string => typeof x === 'string'))].slice(0, 100)
+    : []
   if (!ids.length) return jsonError(400, 'Позначте чернетки для видалення')
   const keepFile = body.keepFile !== false
   const canDeleteFiles = g.access.permissions.includes('documents')
@@ -57,8 +59,8 @@ export async function POST(request: NextRequest) {
       if (!docErr) {
         if (d.file_path) {
           try {
-            const { del } = await import('@vercel/blob')
-            await del(d.file_path as string)
+            const { deletePrivateFiles } = await import('@/lib/storage/private-blob')
+            await deletePrivateFiles([d.file_path as string])
           } catch {
             // plik mógł już nie istnieć; wpis jest usunięty
           }

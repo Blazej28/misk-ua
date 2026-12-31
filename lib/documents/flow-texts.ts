@@ -1,9 +1,9 @@
 /**
- * Тексти потоку документів клієнт → бухгалтер (статуси, джерела, сповіщення) – MiSK Україна, українською.
- * Ті самі ключі, що у версіях PL / SK; решта коду (lib/documents/flow*.ts, «Усі документи», «Мої документи») спільна.
- * KSeF в Україні немає: рахунки постачальників (таблиця ksef_imported_invoices) – це закупівлі з фото / вручну.
- * Переклади en/de/ru – lib/i18n/source/06-potik-dokumentiv.tsv.
+ * Teksty przepływu dokumentów klient → księgowa (statusy, źródła, powiadomienia) w języku tej wersji aplikacji.
+ * W wersjach SK / UA ten plik ma te same klucze w języku kraju – reszta kodu (lib/documents/flow*.ts,
+ * „Wszystkie dokumenty”, „Moje dokumenty”) jest wspólna.
  */
+import { APP_LOCALE } from '@/lib/country'
 import type { FlowStatus, FlowSource } from './flow'
 
 export const FLOW_LOCALE = 'uk-UA'
@@ -35,13 +35,13 @@ export const FLOW_SOURCE_LABELS: Record<FlowSource, string> = {
   other: 'Інше',
 }
 
-/** Назва джерела рахунків постачальників у фільтрі (KSeF в Україні немає). */
+/** Nazwa systemu e-faktur, z którego pobierane są faktury zakupu (PL: KSeF). Pusty = brak takiego źródła. */
 export const E_INVOICE_SYSTEM = 'Закупівлі'
 
-/** В Україні рахунки не проводяться на картці рахунку – «Проведено» бухгалтер ставить вручну. */
-export const MANUAL_E_INVOICE_BOOKING = true
+/** Fakturę z KSeF księguje się na jej karcie (KPiR) – „Zaksięgowany” ustawia się sam. W SK / UA: ręcznie (true). */
+export const MANUAL_E_INVOICE_BOOKING = false
 
-/** Рахунок постачальника – список закупівель (картка /ksef/… в Україні вимкнена). */
+/** Karta faktury zakupu (tabela ksef_imported_invoices). */
 export const purchaseInvoiceHref = (_id: string) => `/invoices?tab=purchases`
 
 export const FLOW_TEXTS = {
@@ -65,11 +65,12 @@ export const FLOW_TEXTS = {
   open: 'Відкрити',
   openFile: 'Показати файл',
   openInvoice: 'Закупівлі',
-  reanalyze: "Проаналізувати ще раз (AI)",
-  reanalyzeBusy: "AI читає документ ще раз…",
-  reanalyzeDone: "Документ проаналізовано ще раз",
-  reanalyzeStillFailed: "AI і цього разу не прочитав файл. Відкрийте документ і виберіть вид вручну: ⋯ → «Змінити тип».",
-  reanalyzeError: "Не вдалося проаналізувати документ",
+  reanalyze: 'Проаналізувати ще раз (AI)',
+  reanalyzeBusy: 'AI читає документ ще раз…',
+  reanalyzeDone: 'Документ проаналізовано ще раз',
+  reanalyzeStillFailed:
+    'AI і цього разу не прочитав файл. Відкрийте документ і виберіть вид вручну: ⋯ → «Змінити тип».',
+  reanalyzeError: 'Не вдалося проаналізувати документ',
   setStatus: 'Змінити статус',
   selected: (n: number) => `Вибрано: ${n}`,
   clarifyTitle: 'Потребує пояснення',
@@ -83,7 +84,7 @@ export const FLOW_TEXTS = {
   noteFromAccountant: 'Запитання бухгалтера',
   answerFromClient: 'Відповідь клієнта',
   answerTitle: 'Відповісти бухгалтеру',
-  answerPlaceholder: 'Пояснення для бухгалтера (напр. це закупівля матеріалів для об\'єкта X)',
+  answerPlaceholder: "Пояснення для бухгалтера (напр. це закупівля матеріалів для об'єкта X)",
   answerSend: 'Надіслати пояснення',
   answerSent: 'Пояснення надіслано – документ повернувся бухгалтеру на перевірку',
   bookedOnlyInBooks: 'Статус «Проведено» ставить бухгалтер.',
@@ -99,12 +100,16 @@ export const FLOW_TEXTS = {
   myDocuments: 'Мої документи',
 } as const
 
-/** Сповіщення в дзвіночку та push. */
+/** Powiadomienia w dzwonku i push. */
 export const FLOW_NOTIFY = {
-  newTitle: (n: number, company: string) => (n === 1 ? `Новий документ від клієнта: ${company}` : `Нові документи від клієнта (${n}): ${company}`),
+  newTitle: (n: number, company: string) =>
+    n === 1 ? `Новий документ від клієнта: ${company}` : `Нові документи від клієнта (${n}): ${company}`,
   newBody: (source: FlowSource, name: string | null, n: number) =>
     `${FLOW_SOURCE_LABELS[source]}${name ? ` · ${name}` : ''}${n > 1 ? ` (та інші, разом ${n})` : ''}\nВідкрийте «Усі документи» і змініть статус після перегляду.`,
   ksefTitle: (n: number, company: string) => `Нові рахунки постачальників (${n}): ${company}`,
+  /** Treść dymka push: bez nazw plików i banków (Chrome ocenia treść dymków pod kątem spamu). */
+  newPushBody: (source: FlowSource) => `Джерело: ${FLOW_SOURCE_LABELS[source]}. Перевірте в «Усі документи».`,
+  ksefPushBody: 'Перевірте в «Усі документи».',
   ksefBody: 'Рахунки постачальників чекають на перегляд в «Усі документи» (статус Отримано).',
   clarifyTitle: (name: string) => `Бухгалтер просить пояснення: ${name}`,
   clarifyBody: (note: string) => `«${note}»\nВідповідайте в «Мої документи» (Відповісти бухгалтеру).`,

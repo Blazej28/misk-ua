@@ -16,14 +16,19 @@ describe('przekazanie pliku: firma w poleceniu i kopia w Kadrach', () => {
   it('rozdziela osobę, firmę, dopisek i prośbę o Kadry', () => {
     const c = parseForwardCommand(MSG)!
     expect(c.hrCopy).toBe(true)
-    expect(c.note).toBe('Podpisane tak jak prosiłeś, kopia jest załączona do twojej kartoteki w kadrach, pozdrawiam Piotr.')
+    expect(c.note).toBe(
+      'Podpisane tak jak prosiłeś, kopia jest załączona do twojej kartoteki w kadrach, pozdrawiam Piotr.',
+    )
     const r = splitRecipientCompany(c.recipient, isCompanyWord)
     expect(r.person).toBe('Andrii demchuk')
     expect(matchCompanyInText(r.companyWords.join(' '), companies)?.id).toBe('f')
     expect(personMatches(r.person, 'ANDRII DEMCHUK')).toBe(true)
   })
   it('„w firmie fachowcy” i „z Fachowców”', () => {
-    expect(splitRecipientCompany('Andrii demchuk w firmie fachowcy', isCompanyWord)).toEqual({ person: 'Andrii demchuk', companyWords: ['fachowcy'] })
+    expect(splitRecipientCompany('Andrii demchuk w firmie fachowcy', isCompanyWord)).toEqual({
+      person: 'Andrii demchuk',
+      companyWords: ['fachowcy'],
+    })
     expect(splitRecipientCompany('Andrii z Fachowców', isCompanyWord).person).toBe('Andrii')
     expect(splitRecipientCompany('Jan Kowalski', isCompanyWord)).toEqual({ person: 'Jan Kowalski', companyWords: [] })
   })

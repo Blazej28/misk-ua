@@ -1,0 +1,62 @@
+Do decyzji	For your decision	Zu entscheiden	Требует решения	Потребує рішення
+Pokaż najważniejsze	Show the most important	Wichtigste anzeigen	Показать самое важное	Показати найважливіше
+Pilne	Urgent	Dringend	Срочно	Терміново
+Pilne:	Urgent:	Dringend:	Срочно:	Терміново:
+termin minął	was due	war fällig	срок истёк	термін минув
+Zobacz i zapłać	View and pay	Ansehen und bezahlen	Посмотреть и оплатить	Переглянути й сплатити
+Otwórz faktury	Open invoices	Rechnungen öffnen	Открыть фактуры	Відкрити фактури
+Dodaj dokumenty	Add documents	Dokumente hinzufügen	Добавить документы	Додати документи
+Wgraj wyciągi	Upload statements	Kontoauszüge hochladen	Загрузить выписки	Завантажити виписки
+Odpowiedz	Reply	Antworten	Ответить	Відповісти
+Przypomnij o zapłacie	Send a payment reminder	An Zahlung erinnern	Напомнить об оплате	Нагадати про оплату
+Sprawdzamy, co wymaga decyzji…	Checking what needs your decision…	Wir prüfen, was zu entscheiden ist…	Проверяем, что требует решения…	Перевіряємо, що потребує рішення…
+sprawdzamy dane…	checking data…	Daten werden geprüft…	проверяем данные…	перевіряємо дані…
+nie udało się sprawdzić	could not be checked	konnte nicht geprüft werden	не удалось проверить	не вдалося перевірити
+nie sprawdzono	not checked	nicht geprüft	не проверено	не перевірено
+Nie udało się potwierdzić	Could not be confirmed	Konnte nicht bestätigt werden	Не удалось подтвердить	Не вдалося підтвердити
+Nie udało się potwierdzić:	Could not be confirmed:	Konnte nicht bestätigt werden:	Не удалось подтвердить:	Не вдалося підтвердити:
+. Może tu brakować spraw.	. Some matters may be missing here.	. Hier können Vorgänge fehlen.	. Здесь может не хватать дел.	. Тут може бракувати справ.
+. Lista może być niepełna.	. The list may be incomplete.	. Die Liste kann unvollständig sein.	. Список может быть неполным.	. Список може бути неповним.
+Nic nie czeka na Twoją decyzję. Sprawdziliśmy wszystkie źródła.	Nothing is waiting for your decision. We checked all sources.	Nichts wartet auf Ihre Entscheidung. Wir haben alle Quellen geprüft.	Ничто не ждёт вашего решения. Мы проверили все источники.	Ніщо не чекає на ваше рішення. Ми перевірили всі джерела.
+Brak salda	No balance	Kein Saldo	Нет остатка	Немає залишку
+Połącz bank albo wgraj wyciąg	Connect a bank or upload a statement	Bank verbinden oder Auszug hochladen	Подключите банк или загрузите выписку	Підключіть банк або завантажте виписку
+Klienci po terminie	Overdue customers	Überfällige Kunden	Просроченные клиенты	Прострочені клієнти
+nikt nie zalega	no one is overdue	niemand ist im Verzug	просрочек нет	прострочень немає
+Wszystkie należności	All receivables	Alle Forderungen	Вся дебиторская задолженность	Уся дебіторська заборгованість
+sprzedaż minus koszty netto, przed podatkami. To nie jest stan konta	net sales minus net costs, before taxes. This is not your account balance	Nettoumsatz minus Nettokosten, vor Steuern. Das ist nicht der Kontostand	продажи минус расходы нетто, до налогов. Это не остаток на счёте	продажі мінус витрати нетто, до податків. Це не залишок на рахунку
+Podatki i ZUS do zapłaty	Taxes and ZUS to pay	Zu zahlende Steuern und ZUS	Налоги и ZUS к оплате	Податки й ZUS до сплати
+Brak kwot od księgowej	No amounts from the accountant	Keine Beträge von der Buchhaltung	Нет сумм от бухгалтера	Немає сум від бухгалтера
+potwierdzone przez księgową	confirmed by the accountant	von der Buchhaltung bestätigt	подтверждено бухгалтером	підтверджено бухгалтером
+Szacunek programu za	Program estimate for	Schätzung des Programms für	Оценка программы за	Оцінка програми за
+Wróć do:	Back to:	Zurück zu:	Вернуться к:	Повернутися до:
+Wszyscy klienci	All clients	Alle Mandanten	Все клиенты	Усі клієнти
+Zadanie lub zastępstwo	Task or stand-in	Aufgabe oder Vertretung	Задача или замещение	Завдання або заміна
+Kolejka spraw	Task queue	Aufgabenliste	Очередь дел	Черга справ
+Firma: wszystko	Company: all	Firma: alle	Фирма: все	Фірма: усі
+Osoba: wszystko	Person: all	Person: alle	Сотрудник: все	Особа: усі
+Termin: wszystko	Due date: all	Termin: alle	Срок: все	Термін: усі
+Stan: wszystko	Status: all	Status: alle	Состояние: все	Стан: усі
+Rodzaj: wszystko	Type: all	Art: alle	Вид: все	Вид: усі
+Dziś i po terminie	Today and overdue	Heute und überfällig	Сегодня и просрочено	Сьогодні й прострочено
+Najbliższe 7 dni	Next 7 days	Nächste 7 Tage	Ближайшие 7 дней	Найближчі 7 днів
+Bez terminu	No due date	Ohne Termin	Без срока	Без терміну
+Do zrobienia w biurze	To do in the office	Im Büro zu erledigen	Сделать в бюро	Зробити в бюро
+Czeka na klienta	Waiting for the client	Wartet auf den Mandanten	Ждём клиента	Чекає на клієнта
+Moje	Mine	Meine	Мои	Мої
+Bez opiekuna	No owner assigned	Ohne Betreuer	Без ответственного	Без відповідального
+Wyślij kwoty	Send amounts	Beträge senden	Отправить суммы	Надіслати суми
+Sprawdź zapłatę	Check payment	Zahlung prüfen	Проверить оплату	Перевірити оплату
+Przejrzyj faktury	Review invoices	Rechnungen prüfen	Просмотреть фактуры	Переглянути фактури
+Otwórz braki	Open missing items	Fehlendes öffnen	Открыть недостающее	Відкрити відсутнє
+Sprawdź miesiąc	Check the month	Monat prüfen	Проверить месяц	Перевірити місяць
+Zobacz zmiany	View changes	Änderungen ansehen	Посмотреть изменения	Переглянути зміни
+Sprawdź dokument	Check the document	Dokument prüfen	Проверить документ	Перевірити документ
+Sprawa biura	Office matter	Büroangelegenheit	Дело бюро	Справа бюро
+Twoje biuro	Your office	Ihr Büro	Ваше бюро	Ваше бюро
+Poprzednie	Previous	Zurück	Предыдущие	Попередні
+Następne	Next	Weiter	Следующие	Наступні
+Wczytujemy sprawy wszystkich klientów…	Loading matters of all clients…	Vorgänge aller Mandanten werden geladen…	Загружаем дела всех клиентов…	Завантажуємо справи всіх клієнтів…
+Nie udało się potwierdzić, czy są sprawy do zrobienia.	Could not confirm whether there is anything to do.	Es konnte nicht bestätigt werden, ob etwas zu erledigen ist.	Не удалось подтвердить, есть ли дела.	Не вдалося підтвердити, чи є справи.
+Żadna sprawa nie pasuje do filtrów.	Nothing matches the filters.	Kein Vorgang passt zu den Filtern.	Нет дел, подходящих под фильтры.	Немає справ, що відповідають фільтрам.
+Nic nie czeka. Sprawdziliśmy wszystkie źródła.	Nothing is waiting. We checked all sources.	Nichts steht an. Wir haben alle Quellen geprüft.	Дел нет. Мы проверили все источники.	Справ немає. Ми перевірили всі джерела.
+Wszystkie sprawy ({n})	All matters ({n})	Alle Vorgänge ({n})	Все дела ({n})	Усі справи ({n})

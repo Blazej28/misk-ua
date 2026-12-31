@@ -8,7 +8,7 @@ import { AccountingProfileEditor } from '@/components/jdg/accounting-profile-edi
 
 export default function AccountingProfilePage() {
   const { activeCompany } = useApp()
-  
+
   if (!activeCompany) {
     return (
       <div className="flex items-center justify-center h-[50vh]">
@@ -16,7 +16,7 @@ export default function AccountingProfilePage() {
       </div>
     )
   }
-  
+
   return (
     <div className="space-y-6">
       {/* Header */}
@@ -28,12 +28,9 @@ export default function AccountingProfilePage() {
           </Link>
         </Button>
       </div>
-      
+
       {/* Accounting Profile Editor */}
-      <AccountingProfileEditor
-        companyId={activeCompany.id}
-        companyName={activeCompany.name}
-      />
+      <AccountingProfileEditor companyId={activeCompany.id} companyName={activeCompany.name} />
     </div>
   )
 }

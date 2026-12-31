@@ -1,0 +1,53 @@
+Karnety i pakiety usług	Passes and service packages	Mehrfachkarten und Leistungspakete	Абонементы и пакеты услуг	Абонементи та пакети послуг
+Karnety klientów	Customer passes	Karten der Kunden	Абонементы клиентов	Абонементи клієнтів
+Rodzaje karnetów	Pass types	Kartenarten	Виды абонементов	Види абонементів
+Rodzaj karnetu	Pass type	Kartenart	Вид абонемента	Вид абонемента
+Nowy rodzaj	New type	Neue Art	Новый вид	Новий вид
+Sprzedaj karnet	Sell a pass	Karte verkaufen	Продать абонемент	Продати абонемент
+Sprzedaż karnetu	Pass sale	Kartenverkauf	Продажа абонемента	Продаж абонемента
+Zmiana karnetu	Edit pass	Karte ändern	Изменение абонемента	Зміна абонемента
+Nazwa karnetu	Pass name	Name der Karte	Название абонемента	Назва абонемента
+np. 10 wejść na zajęcia	e.g. 10 class entries	z. B. 10 Kursbesuche	напр. 10 посещений занятий	напр. 10 відвідувань занять
+Liczba wejść lub zabiegów	Number of entries or treatments	Anzahl Eintritte oder Behandlungen	Количество посещений или процедур	Кількість відвідувань або процедур
+puste = bez limitu	empty = unlimited	leer = unbegrenzt	пусто = без ограничений	порожньо = без обмежень
+Ważność w dniach	Validity in days	Gültigkeit in Tagen	Срок действия в днях	Термін дії в днях
+puste = bezterminowo	empty = no expiry	leer = unbefristet	пусто = бессрочно	порожньо = безстроково
+Zmiana ceny lub liczby wejść dotyczy tylko nowych karnetów. Sprzedane zostają bez zmian	A change of price or number of entries applies only to new passes. Passes already sold stay as they are	Änderungen von Preis oder Eintritten gelten nur für neue Karten. Verkaufte bleiben unverändert	Изменение цены или числа посещений касается только новых абонементов. Проданные остаются без изменений	Зміна ціни або кількості відвідувань стосується лише нових абонементів. Продані залишаються без змін
+Zapisz rodzaj	Save type	Art speichern	Сохранить вид	Зберегти вид
+Zapisano rodzaj karnetu	Pass type saved	Kartenart gespeichert	Вид абонемента сохранён	Вид абонемента збережено
+Usunięto rodzaj karnetu	Pass type deleted	Kartenart gelöscht	Вид абонемента удалён	Вид абонемента видалено
+Nie ma jeszcze rodzajów karnetów	No pass types yet	Noch keine Kartenarten	Видов абонементов пока нет	Видів абонементів ще немає
+Kliknij „Nowy rodzaj”, np. 10 wejść ważnych 60 dni albo miesiąc bez limitu	Click “New type”, e.g. 10 entries valid for 60 days or an unlimited month	Klicken Sie auf „Neue Art“, z. B. 10 Eintritte für 60 Tage oder ein Monat unbegrenzt	Нажмите «Новый вид», напр. 10 посещений на 60 дней или месяц без ограничений	Натисніть «Новий вид», напр. 10 відвідувань на 60 днів або місяць без обмежень
+Nie ma jeszcze karnetów	No passes yet	Noch keine Karten	Абонементов пока нет	Абонементів ще немає
+Kliknij „Sprzedaj karnet”	Click “Sell a pass”	Klicken Sie auf „Karte verkaufen“	Нажмите «Продать абонемент»	Натисніть «Продати абонемент»
+Najpierw dodaj rodzaj w zakładce „Rodzaje karnetów”, np. 10 wejść ważnych 60 dni	First add a type in the “Pass types” tab, e.g. 10 entries valid for 60 days	Legen Sie zuerst unter „Kartenarten“ eine Art an, z. B. 10 Eintritte für 60 Tage	Сначала добавьте вид на вкладке «Виды абонементов», напр. 10 посещений на 60 дней	Спочатку додайте вид на вкладці «Види абонементів», напр. 10 відвідувань на 60 днів
+Ważny od	Valid from	Gültig ab	Действует с	Діє з
+Ważny do (puste = bezterminowo)	Valid until (empty = no expiry)	Gültig bis (leer = unbefristet)	Действует до (пусто = бессрочно)	Діє до (порожньо = безстроково)
+Zapłacono dnia (puste = nie zapłacono)	Paid on (empty = not paid)	Bezahlt am (leer = nicht bezahlt)	Оплачено (пусто = не оплачено)	Сплачено (порожньо = не сплачено)
+Zapisz sprzedaż karnetu	Save pass sale	Kartenverkauf speichern	Сохранить продажу абонемента	Зберегти продаж абонемента
+Sprzedano karnet	Pass sold	Karte verkauft	Абонемент продан	Абонемент продано
+Aktywne karnety	Active passes	Aktive Karten	Активные абонементы	Активні абонементи
+Sprzedaż w tym miesiącu	Sales this month	Verkauf in diesem Monat	Продажи в этом месяце	Продажі цього місяця
+Nazwisko, telefon albo numer karnetu	Name, phone or pass number	Name, Telefon oder Kartennummer	Фамилия, телефон или номер абонемента	Прізвище, телефон або номер абонемента
+Szukaj karnetu	Search pass	Karte suchen	Найти абонемент	Знайти абонемент
+Nie ma takich karnetów	No such passes	Keine solchen Karten	Таких абонементов нет	Таких абонементів немає
+Od późniejszego dnia	Starts later	Ab späterem Tag	С более поздней даты	З пізнішої дати
+Wykorzystany	Used up	Aufgebraucht	Использован	Використаний
+Zostało wejść	Entries left	Eintritte übrig	Осталось посещений	Залишилось відвідувань
+Wykorzystano wejść	Entries used	Eintritte genutzt	Использовано посещений	Використано відвідувань
+Zapisz wejście	Record entry	Eintritt erfassen	Записать посещение	Записати відвідування
+Zapisano wejście	Entry recorded	Eintritt erfasst	Посещение записано	Відвідування записано
+Dodaj wejście	Add entry	Eintritt hinzufügen	Добавить посещение	Додати відвідування
+Usunięto wejście	Entry deleted	Eintritt gelöscht	Посещение удалено	Відвідування видалено
+Dzień wejścia	Entry date	Tag des Eintritts	День посещения	День відвідування
+Ile wejść	Number of entries	Anzahl Eintritte	Сколько посещений	Скільки відвідувань
+Opis (np. zabieg)	Description (e.g. treatment)	Beschreibung (z. B. Behandlung)	Описание (напр. процедура)	Опис (напр. процедура)
+Zapłacono dziś	Paid today	Heute bezahlt	Оплачено сегодня	Сплачено сьогодні
+Kolejny karnet	Next pass	Nächste Karte	Следующий абонемент	Наступний абонемент
+Zmień dane lub ważność	Edit details or validity	Daten oder Gültigkeit ändern	Изменить данные или срок	Змінити дані або термін
+Anuluj karnet	Cancel pass	Karte stornieren	Аннулировать абонемент	Анулювати абонемент
+Anulowano karnet	Pass cancelled	Karte storniert	Абонемент аннулирован	Абонемент анульовано
+Przywrócono karnet	Pass restored	Karte wiederhergestellt	Абонемент восстановлен	Абонемент відновлено
+Usunięto karnet	Pass deleted	Karte gelöscht	Абонемент удалён	Абонемент видалено
+Klient już zapłacił	The customer has already paid	Der Kunde hat bereits bezahlt	Клиент уже заплатил	Клієнт уже заплатив
+Wybierz sposób zapłaty, np. gotówka albo karta. Przy przelewie oznacz wystawioną fakturę jako zapłaconą.	Choose the payment method, e.g. cash or card. For a bank transfer, mark the issued invoice as paid.	Wählen Sie die Zahlungsart, z. B. bar oder Karte. Bei Überweisung markieren Sie die ausgestellte Rechnung als bezahlt.	Выберите способ оплаты, например наличные или карта. При переводе отметьте выставленный счёт как оплаченный.	Виберіть спосіб оплати, наприклад готівка або картка. При переказі позначте виставлений рахунок як оплачений.

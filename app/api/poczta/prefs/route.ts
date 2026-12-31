@@ -10,7 +10,11 @@ export const dynamic = 'force-dynamic'
 export async function GET() {
   const g = await requireMailUser()
   if (g.error) return g.error
-  const { data, error } = await createServiceRoleClient().from('mail_user_prefs').select('prefs').eq('user_id', g.user.id).maybeSingle()
+  const { data, error } = await createServiceRoleClient()
+    .from('mail_user_prefs')
+    .select('prefs')
+    .eq('user_id', g.user.id)
+    .maybeSingle()
   if (error && !isMissingTable(error)) return mailErrorResponse(error)
   return NextResponse.json({ prefs: data?.prefs ? normalizeMailPrefs(data.prefs) : null }, noStore)
 }

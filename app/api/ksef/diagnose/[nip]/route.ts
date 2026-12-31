@@ -1,15 +1,17 @@
+import { ksefApiBase } from '@/lib/ksef/environment'
 import { NextRequest, NextResponse } from 'next/server'
-import axios from 'axios'
+import { ksefHttp } from '@/lib/ksef/http'
 import { createSign, createHash } from 'crypto'
 import { ExclusiveCanonicalization } from 'xml-crypto'
 import { DOMParser } from '@xmldom/xmldom'
 import { getCertPem, getCertKey, getCertPassword } from '@/lib/ksef-env'
 import { requireSuperAdminUser } from '@/lib/auth/company-access'
 import { safeErrorText } from '@/lib/security/safe-error'
+import { sleep } from '@/lib/utils'
 
 export const maxDuration = 60
 
-const BASE = 'https://api.ksef.mf.gov.pl/v2'
+const BASE = ksefApiBase()
 
 function sha256Base64(data: Buffer) {
   return createHash('sha256').update(data).digest('base64')
@@ -25,7 +27,6 @@ function signEcdsa(data: Buffer, key: string, pass: string) {
   s.end()
   return s.sign({ key, passphrase: pass, dsaEncoding: 'ieee-p1363' }).toString('base64')
 }
-function sleep(ms: number) { return new Promise(r => setTimeout(r, ms)) }
 
 function buildXml(challenge: string, nip: string): string {
   const certPem = getCertPem()
@@ -34,7 +35,7 @@ function buildXml(challenge: string, nip: string): string {
 
   const certBody = certPem
     .split('\n')
-    .filter((l) => !l.startsWith('-----') && l.trim() !== '')
+    .filter(l => !l.startsWith('-----') && l.trim() !== '')
     .join('')
 
   const certDigest = sha256Base64(Buffer.from(certBody, 'base64'))
@@ -122,10 +123,7 @@ function buildXml(challenge: string, nip: string): string {
   return docXml.replace('</AuthTokenRequest>', `${signatureBlock}</AuthTokenRequest>`)
 }
 
-export async function GET(
-  request: NextRequest,
-  { params }: { params: Promise<{ nip: string }> }
-) {
+export async function GET(request: NextRequest, { params }: { params: Promise<{ nip: string }> }) {
   const __u = await requireSuperAdminUser()
   if (__u.error) return __u.error
   const { nip } = await params
@@ -133,12 +131,12 @@ export async function GET(
 
   // Step 1: Challenge
   try {
-    const { data } = await axios.post(`${BASE}/auth/challenge`)
+    const { data } = await ksefHttp.post(`${BASE}/auth/challenge`)
     steps.push({ step: 1, name: 'challenge', ok: true, challenge: data.challenge })
 
     // Step 2: Build + submit XAdES
     const signedXml = buildXml(data.challenge, nip)
-    
+
     // Decode the actual certificate from env to show subject/issuer
     let certInfo: Record<string, any> = {}
     try {
@@ -168,17 +166,27 @@ export async function GET(
           certDerLength: certDer.length,
           certDerHexStart: certDer.slice(0, 32).toString('hex'),
           // Try to find NIP/PESEL in raw DER as UTF8 strings
-          nipMatch: certDer.toString('latin1').match(/\d{10}/g)?.slice(0, 5) ?? null,
-          utf8Snippets: certDer.toString('utf8').replace(/[^ -~]/g, '.').match(/.{4,}/g)?.filter((s: string) => s.length > 6).slice(0, 20) ?? null,
+          nipMatch:
+            certDer
+              .toString('latin1')
+              .match(/\d{10}/g)
+              ?.slice(0, 5) ?? null,
+          utf8Snippets:
+            certDer
+              .toString('utf8')
+              .replace(/[^ -~]/g, '.')
+              .match(/.{4,}/g)
+              ?.filter((s: string) => s.length > 6)
+              .slice(0, 20) ?? null,
         }
       } catch (fallbackErr: any) {
         certInfo = { error: safeErrorText(certDecodeErr?.message), fallbackError: fallbackErr.message }
       }
     }
 
-    steps.push({ 
-      step: '1b', 
-      name: 'xml_preview', 
+    steps.push({
+      step: '1b',
+      name: 'xml_preview',
       xmlLength: signedXml.length,
       xmlStart: signedXml.substring(0, 300),
       certPemLength: getCertPem().length,
@@ -186,10 +194,10 @@ export async function GET(
       passwordSet: !!getCertPassword(),
       certInfo,
     })
-    
+
     try {
-      const { data: authData } = await axios.post(`${BASE}/auth/xades-signature`, signedXml, {
-        headers: { 'Content-Type': 'application/xml', Accept: 'application/json' }
+      const { data: authData } = await ksefHttp.post(`${BASE}/auth/xades-signature`, signedXml, {
+        headers: { 'Content-Type': 'application/xml', Accept: 'application/json' },
       })
       steps.push({ step: 2, name: 'xades_submit', ok: true, referenceNumber: authData.referenceNumber })
 
@@ -202,11 +210,15 @@ export async function GET(
       while (Date.now() < deadline) {
         await sleep(5000)
         try {
-          const { data: st } = await axios.get(`${BASE}/auth/${referenceNumber}`, {
-            headers: { Authorization: `Bearer ${authenticationToken.token}` }
+          const { data: st } = await ksefHttp.get(`${BASE}/auth/${referenceNumber}`, {
+            headers: { Authorization: `Bearer ${authenticationToken.token}` },
           })
           finalCode = st?.status?.code
-          pollResults.push({ code: finalCode, description: st?.status?.description, timestamp: new Date().toISOString() })
+          pollResults.push({
+            code: finalCode,
+            description: st?.status?.description,
+            timestamp: new Date().toISOString(),
+          })
           if (finalCode !== 100) break
         } catch (pollErr: any) {
           pollResults.push({ error: safeErrorText(pollErr?.message), status: pollErr.response?.status })
@@ -219,9 +231,13 @@ export async function GET(
       if (finalCode === 200) {
         // Step 4: Redeem tokens
         try {
-          const { data: tokens } = await axios.post(`${BASE}/auth/token/redeem`, {}, {
-            headers: { Authorization: `Bearer ${authenticationToken.token}` }
-          })
+          const { data: tokens } = await ksefHttp.post(
+            `${BASE}/auth/token/redeem`,
+            {},
+            {
+              headers: { Authorization: `Bearer ${authenticationToken.token}` },
+            },
+          )
 
           // Decode JWT
           const jwtPayload = tokens.accessToken.token.split('.')[1]
@@ -237,14 +253,17 @@ export async function GET(
 
           // Step 5: Probe Subject1 and Subject2
           const now = new Date()
-          const ago = new Date(now); ago.setDate(ago.getDate() - 30)
+          const ago = new Date(now)
+          ago.setDate(ago.getDate() - 30)
           const dateRange = { dateType: 'PermanentStorage', from: ago.toISOString(), to: now.toISOString() }
           const headers = { Authorization: `Bearer ${tokens.accessToken.token}`, 'Content-Type': 'application/json' }
 
           for (const subjectType of ['Subject1', 'Subject2']) {
             try {
-              const { data: invData } = await axios.post(`${BASE}/invoices/query/metadata`,
-                { subjectType, dateRange }, { headers }
+              const { data: invData } = await ksefHttp.post(
+                `${BASE}/invoices/query/metadata`,
+                { subjectType, dateRange },
+                { headers },
               )
               steps.push({
                 step: 5,
@@ -269,10 +288,10 @@ export async function GET(
           // Step 6a: Permissions received by this context from other entities
           // POST /permissions/query/entities/grants — InvoiceRead/InvoiceWrite nadane przez kogoś nam
           try {
-            const { data: receivedData } = await axios.post(
+            const { data: receivedData } = await ksefHttp.post(
               `${BASE}/permissions/query/entities/grants`,
               { pageSize: 100 },
-              { headers }
+              { headers },
             )
             // KSeF returns { permissions: [...], hasMore: bool }
             // each item: { grantingEntity: { type, value }, permissionType, grantedAt }
@@ -301,16 +320,21 @@ export async function GET(
               raw: grantsErr.response?.data,
             })
           }
-
-
         } catch (redeemErr: any) {
-          steps.push({ step: 4, name: 'redeem_tokens', ok: false, error: safeErrorText(redeemErr?.message), status: redeemErr.response?.status })
+          steps.push({
+            step: 4,
+            name: 'redeem_tokens',
+            ok: false,
+            error: safeErrorText(redeemErr?.message),
+            status: redeemErr.response?.status,
+          })
         }
       }
-
     } catch (xadesErr: any) {
       steps.push({
-        step: 2, name: 'xades_submit', ok: false,
+        step: 2,
+        name: 'xades_submit',
+        ok: false,
         error: safeErrorText(xadesErr?.message),
         httpStatus: xadesErr.response?.status,
         ksefCode: xadesErr.response?.data?.exception?.exceptionDetailList?.[0]?.exceptionCode,

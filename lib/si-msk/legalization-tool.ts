@@ -126,7 +126,7 @@ export function legalizationAnswer(input: {
   if (/oplat|koszt|ile kosztuje/.test(t))
     out.push(
       '',
-      `Opłaty za legalizację pracy: oświadczenie ${FEES.statement} zł; zezwolenie ${FEES.permitUpTo3m} zł do 3 mies., ${FEES.permitOver3m} zł powyżej; delegowanie ${FEES.posting} zł; sezonowe ${FEES.seasonal} zł; CUKR ${FEES.cukrPermit} + ${FEES.cukrCard} zł. Opłaty pobytowe są osobne.`,
+      `Opłaty za legalizację pracy: oświadczenie ${FEES.statement} грн; zezwolenie ${FEES.permitUpTo3m} грн do 3 mies., ${FEES.permitOver3m} грн powyżej; delegowanie ${FEES.posting} грн; sezonowe ${FEES.seasonal} грн; CUKR ${FEES.cukrPermit} + ${FEES.cukrCard} грн. Opłaty pobytowe są osobne.`,
     )
   for (const s of cheatSlides(topic)) {
     out.push('', `Ściąga, slajd ${s.slide}: ${s.title}${s.subtitle ? ` – ${s.subtitle}` : ''}`)

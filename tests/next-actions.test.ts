@@ -1,9 +1,28 @@
 import { describe, expect, it } from 'vitest'
-import { availableActions, detectKind, insurerIn, numberIn, personIn, projectIn, rankActions } from '@/lib/documents/next-actions-core'
+import {
+  availableActions,
+  detectKind,
+  insurerIn,
+  numberIn,
+  personIn,
+  projectIn,
+  rankActions,
+} from '@/lib/documents/next-actions-core'
 import { mailCommandFor } from '@/lib/si-msk/commands-core'
 import { normalizeText as n } from '@/lib/whatsapp/router'
 
-const all = { canInvoice: true, canProtocols: true, canHr: true, canPolicies: true, canFolders: true, canProjects: true, inMail: true, allPdf: true, allReadable: true, many: false }
+const all = {
+  canInvoice: true,
+  canProtocols: true,
+  canHr: true,
+  canPolicies: true,
+  canFolders: true,
+  canProjects: true,
+  inMail: true,
+  allPdf: true,
+  allReadable: true,
+  many: false,
+}
 
 describe('„Co z tym zrobić?” – rozpoznanie rodzaju (UA)', () => {
   it('страхові документи з листа', () => {
@@ -40,7 +59,11 @@ describe('kolejność akcji', () => {
     expect(r.rest).not.toContain('policy')
   })
   it('protokół: protokół, faktura, podpis', () => {
-    expect(rankActions([{ kind: 'protocol', confident: true }], availableActions(all)).top).toEqual(['protocol', 'invoice', 'sign'])
+    expect(rankActions([{ kind: 'protocol', confident: true }], availableActions(all)).top).toEqual([
+      'protocol',
+      'invoice',
+      'sign',
+    ])
   })
   it('nierozpoznany: bez propozycji, pełna lista', () => {
     const r = rankActions([{ kind: 'other', confident: false }], availableActions(all))

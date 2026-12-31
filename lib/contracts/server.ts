@@ -1,3 +1,4 @@
+import { hasTaxIdLength } from '@/lib/country/ua/ids'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { canView } from '@/lib/team'
 import { getCompanyModules } from '@/lib/modules/server'
@@ -14,6 +15,8 @@ import {
   type Utility,
 } from './categories'
 import { isContractsFolder, type CustomFolder } from './folders'
+import { splitBills } from './bills-core'
+import { allRows, rowsIn } from '@/lib/supabase/fetch-all'
 
 export const COMPANY_CONTRACTS_BUCKET = 'invoice-attachments'
 export const MISSING_TABLE = 'Umowy czekają na uruchomienie skryptu SQL 138-umowy-firmy.sql w bazie.'
@@ -23,7 +26,8 @@ const num = (v: unknown) => (v === null || v === undefined || v === '' ? null : 
 const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v : null)
 
 /** Czy osoba widzi dany obszar (superadmin: wszystko). */
-const sees = (a: CompanyAccess, area: Parameters<typeof canView>[2]) => a.isSuperAdmin || canView(a.role, a.permissions, area)
+const sees = (a: CompanyAccess, area: Parameters<typeof canView>[2]) =>
+  a.isSuperAdmin || canView(a.role, a.permissions, area)
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function toOwnRow(r: any, projectName: string | null = null): ContractRow {
@@ -55,7 +59,10 @@ export function toOwnRow(r: any, projectName: string | null = null): ContractRow
  * Wszystkie umowy firmy w jednym miejscu: wpisy z „Umowy” + umowy z projektów, z Kadr i leasingi,
  * każde tylko gdy osoba ma dostęp do tego obszaru i moduł jest włączony.
  */
-export async function loadContractRows(companyId: string, access: CompanyAccess): Promise<{ rows: ContractRow[]; ready: boolean }> {
+export async function loadContractRows(
+  companyId: string,
+  access: CompanyAccess,
+): Promise<{ rows: ContractRow[]; ready: boolean }> {
   const supabase = createServiceRoleClient()
   const modules = await getCompanyModules(companyId)
   const rows: ContractRow[] = []
@@ -75,13 +82,15 @@ export async function loadContractRows(companyId: string, access: CompanyAccess)
 
   const tasks: Promise<void>[] = []
 
-  // Umowy z projektów (Faktury i sprzedaż → Projekty → karta projektu)
+  // Umowy z projektów (Sprzedaż → Projekty → karta projektu)
   if (modules.projects && sees(access, 'invoices')) {
     tasks.push(
       (async () => {
         const { data } = await supabase
           .from('project_contracts')
-          .select('id, project_id, counterparty_name, counterparty_nip, contract_number, contract_date, subject, contract_value, file_name, storage_path, created_at, projects(name, end_date)')
+          .select(
+            'id, project_id, counterparty_name, counterparty_nip, contract_number, contract_date, subject, contract_value, file_name, storage_path, created_at, projects(name, end_date)',
+          )
           .eq('company_id', companyId)
           .order('created_at', { ascending: false })
         for (const r of (data ?? []) as unknown as {
@@ -103,7 +112,9 @@ export async function loadContractRows(companyId: string, access: CompanyAccess)
             source: 'project',
             category: 'client',
             utility: null,
-            title: r.subject || (r.contract_number ? `Umowa ${r.contract_number}` : `Umowa – ${r.projects?.name ?? 'projekt'}`),
+            title:
+              r.subject ||
+              (r.contract_number ? `Umowa ${r.contract_number}` : `Umowa – ${r.projects?.name ?? 'projekt'}`),
             counterparty_name: r.counterparty_name,
             counterparty_nip: r.counterparty_nip,
             contract_number: r.contract_number,
@@ -132,12 +143,20 @@ export async function loadContractRows(companyId: string, access: CompanyAccess)
         const [ws, files, emp] = await Promise.all([
           supabase
             .from('attendance_workers')
-            .select('id, first_name, last_name, contract_type, contract_number, contract_date, contract_start, contract_end, created_at')
+            .select(
+              'id, first_name, last_name, contract_type, contract_number, contract_date, contract_start, contract_end, created_at',
+            )
             .eq('company_id', companyId),
-          supabase.from('attendance_worker_documents').select('worker_id, name').eq('company_id', companyId).eq('kind', 'contract'),
+          supabase
+            .from('attendance_worker_documents')
+            .select('worker_id, name')
+            .eq('company_id', companyId)
+            .eq('kind', 'contract'),
           supabase
             .from('employment_contracts')
-            .select('id, contract_number, contract_type, start_date, end_date, salary_gross, created_at, employee:employees(first_name, last_name)')
+            .select(
+              'id, contract_number, contract_type, start_date, end_date, salary_gross, created_at, employee:employees(first_name, last_name)',
+            )
             .eq('company_id', companyId),
         ])
         const fileBy = new Map<string, string>()
@@ -153,7 +172,8 @@ export async function loadContractRows(companyId: string, access: CompanyAccess)
           contract_end: string | null
           created_at: string | null
         }[]) {
-          if (!(w.contract_number || w.contract_start || w.contract_date || w.contract_end || fileBy.has(w.id))) continue
+          if (!(w.contract_number || w.contract_start || w.contract_date || w.contract_end || fileBy.has(w.id)))
+            continue
           rows.push({
             id: w.id,
             source: 'hr',
@@ -221,7 +241,9 @@ export async function loadContractRows(companyId: string, access: CompanyAccess)
       (async () => {
         const { data } = await supabase
           .from('leases')
-          .select('id, subject_name, lessor_name, lessor_nip, contract_number, start_date, end_date, installment_net, document_id, notes, created_at')
+          .select(
+            'id, subject_name, lessor_name, lessor_nip, contract_number, start_date, end_date, installment_net, document_id, notes, created_at',
+          )
           .eq('company_id', companyId)
         for (const l of (data ?? []) as {
           id: string
@@ -269,7 +291,9 @@ export async function loadContractRows(companyId: string, access: CompanyAccess)
       (async () => {
         const { data } = await supabase
           .from('insurance_policies')
-          .select('id, policy_number, policy_type, insurer_name, insured_object, start_date, end_date, premium_amount, premium_frequency, document_url, document_name, notes, created_at')
+          .select(
+            'id, policy_number, policy_type, insurer_name, insured_object, start_date, end_date, premium_amount, premium_frequency, document_url, document_name, notes, created_at',
+          )
           .eq('company_id', companyId)
         for (const p of (data ?? []) as {
           id: string
@@ -286,7 +310,16 @@ export async function loadContractRows(companyId: string, access: CompanyAccess)
           notes: string | null
           created_at: string | null
         }[]) {
-          const freq = p.premium_frequency === 'monthly' ? 'month' : p.premium_frequency === 'quarterly' ? 'quarter' : p.premium_frequency === 'annual' || p.premium_frequency === 'yearly' ? 'year' : p.premium_amount ? 'once' : null
+          const freq =
+            p.premium_frequency === 'monthly'
+              ? 'month'
+              : p.premium_frequency === 'quarterly'
+                ? 'quarter'
+                : p.premium_frequency === 'annual' || p.premium_frequency === 'yearly'
+                  ? 'year'
+                  : p.premium_amount
+                    ? 'once'
+                    : null
           rows.push({
             id: p.id,
             source: 'policy',
@@ -318,12 +351,15 @@ export async function loadContractRows(companyId: string, access: CompanyAccess)
   // Dokumenty z „Moje dokumenty” w teczkach umów (bez przypięcia do konkretnej umowy) i przypięte do umów
   tasks.push(
     (async () => {
-      const { data, error } = await supabase
-        .from('documents')
-        .select('id, file_name, file_url, description, counterparty, amount, doc_date, folder_key, company_contract_id, created_at')
-        .eq('company_id', companyId)
-        .or('folder_key.not.is.null,company_contract_id.not.is.null')
-        .limit(2000)
+      const { data, error } = await allRows(
+        supabase
+          .from('documents')
+          .select(
+            'id, file_name, file_url, description, counterparty, amount, doc_date, folder_key, company_contract_id, created_at',
+          )
+          .eq('company_id', companyId)
+          .or('folder_key.not.is.null,company_contract_id.not.is.null'),
+      )
       if (error) return
       const byContract = new Map<string, { id: string; file_name: string; file_url: string | null }[]>()
       for (const d of (data ?? []) as {
@@ -339,7 +375,10 @@ export async function loadContractRows(companyId: string, access: CompanyAccess)
         created_at: string | null
       }[]) {
         if (d.company_contract_id) {
-          byContract.set(d.company_contract_id, [...(byContract.get(d.company_contract_id) ?? []), { id: d.id, file_name: d.file_name, file_url: d.file_url }])
+          byContract.set(d.company_contract_id, [
+            ...(byContract.get(d.company_contract_id) ?? []),
+            { id: d.id, file_name: d.file_name, file_url: d.file_url },
+          ])
           continue
         }
         if (!isContractsFolder(d.folder_key)) continue
@@ -379,7 +418,11 @@ export async function loadContractRows(companyId: string, access: CompanyAccess)
 
 /** Własne teczki firmy (pusta lista przed migracją 139). */
 export async function loadCustomFolders(companyId: string): Promise<CustomFolder[]> {
-  const { data, error } = await createServiceRoleClient().from('company_doc_folders').select('id, name').eq('company_id', companyId).order('name')
+  const { data, error } = await createServiceRoleClient()
+    .from('company_doc_folders')
+    .select('id, name')
+    .eq('company_id', companyId)
+    .order('name')
   return error ? [] : ((data ?? []) as CustomFolder[])
 }
 
@@ -387,11 +430,15 @@ const date = (v: unknown) => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.tes
 const text = (v: unknown, max = 300) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null)
 
 /** Pola umowy z formularza (POST/PATCH). Zwraca błąd, gdy brakuje nazwy albo kategoria jest zła. */
-export function cleanContractInput(b: Record<string, unknown>, partial: boolean): { fields: Record<string, unknown>; error?: string } {
+export function cleanContractInput(
+  b: Record<string, unknown>,
+  partial: boolean,
+): { fields: Record<string, unknown>; error?: string } {
   const f: Record<string, unknown> = {}
   const has = (k: string) => Object.prototype.hasOwnProperty.call(b, k)
   if (!partial || has('category')) {
-    if (!OWN_CATEGORY_KEYS.includes(b.category as OwnContractCategory)) return { fields: f, error: 'Wybierz kategorię umowy' }
+    if (!OWN_CATEGORY_KEYS.includes(b.category as OwnContractCategory))
+      return { fields: f, error: 'Wybierz kategorię umowy' }
     f.category = b.category
   }
   if (!partial || has('title')) {
@@ -408,24 +455,77 @@ export function cleanContractInput(b: Record<string, unknown>, partial: boolean)
     const n = num(typeof b.amount === 'string' ? b.amount.replace(',', '.').replace(/\s/g, '') : b.amount)
     f.amount = n === null || !Number.isFinite(n) ? null : Math.round(n * 100) / 100
   }
-  if (has('amount_period')) f.amount_period = PERIODS.some(p => p.key === b.amount_period) ? (b.amount_period as AmountPeriod) : null
-  if (has('project_id')) f.project_id = typeof b.project_id === 'string' && /^[0-9a-f-]{36}$/i.test(b.project_id) ? b.project_id : null
+  if (has('amount_period'))
+    f.amount_period = PERIODS.some(p => p.key === b.amount_period) ? (b.amount_period as AmountPeriod) : null
+  if (has('project_id'))
+    f.project_id = typeof b.project_id === 'string' && /^[0-9a-f-]{36}$/i.test(b.project_id) ? b.project_id : null
   if (has('notes')) f.notes = text(b.notes, 2000)
   if (f.utility && f.category && f.category !== 'supplier') f.utility = null
   return { fields: f }
 }
 
-/** Rachunki (faktury zakupowe z KSeF, ze zdjęć i z maila) od kontrahenta umowy – po NIP. */
-export async function billsForNip(companyId: string, nip: string) {
+const BILL_COLS =
+  'id, invoice_number, issue_date, due_date, gross_amount, paid_amount, currency, payment_status, seller_name'
+
+/**
+ * Rachunki umowy: faktury zakupowe, których dokument jest przypięty do tej umowy, i osobno faktury kontrahenta (po NIP)
+ * nieprzypisane do żadnej umowy. null = nie ma takiej umowy w tej firmie. Błąd zapytania rzuca wyjątek (nie pusta lista).
+ */
+export async function billsForContract(companyId: string, contractId: string) {
   const supabase = createServiceRoleClient()
-  const { data } = await supabase
-    .from('ksef_imported_invoices')
-    .select('id, invoice_number, issue_date, due_date, gross_amount, paid_amount, currency, payment_status, seller_name')
+  const contract = await supabase
+    .from('company_contracts')
+    .select('id, counterparty_nip')
+    .eq('id', contractId)
     .eq('company_id', companyId)
-    .eq('subject_type', 'Subject2')
-    .eq('seller_nip', nip)
-    .neq('review_status', 'hidden')
-    .order('issue_date', { ascending: false })
+    .maybeSingle()
+  if (contract.error) throw contract.error
+  if (!contract.data) return null
+  const purchases = () =>
+    supabase
+      .from('ksef_imported_invoices')
+      .select(BILL_COLS)
+      .eq('company_id', companyId)
+      .eq('subject_type', 'Subject2')
+      .neq('review_status', 'hidden')
+      .order('issue_date', { ascending: false })
+      .limit(60)
+  const attached = await supabase
+    .from('documents')
+    .select('ksef_invoice_id')
+    .eq('company_id', companyId)
+    .eq('company_contract_id', contractId)
+    .not('ksef_invoice_id', 'is', null)
+    .order('created_at', { ascending: false })
     .limit(60)
-  return (data ?? []).map(r => ({ ...r, gross_amount: num(r.gross_amount), paid_amount: num(r.paid_amount) }))
+  if (attached.error) throw attached.error
+  const attachedIds = (attached.data ?? []).map(d => String(d.ksef_invoice_id))
+  const nip = cleanNip(contract.data.counterparty_nip ?? '')
+  const [own, byNip] = await Promise.all([
+    attachedIds.length ? purchases().in('id', attachedIds) : null,
+    hasTaxIdLength(nip) ? purchases().eq('seller_nip', nip) : null,
+  ])
+  if (own?.error) throw own.error
+  if (byNip?.error) throw byNip.error
+  const rows = [...new Map([...(own?.data ?? []), ...(byNip?.data ?? [])].map(r => [r.id as string, r])).values()]
+  const ids = rows.map(r => r.id as string)
+  const links = await rowsIn(ids, part =>
+    supabase
+      .from('documents')
+      .select('ksef_invoice_id, company_contract_id')
+      .eq('company_id', companyId)
+      .in('ksef_invoice_id', part)
+      .not('company_contract_id', 'is', null),
+  )
+  if (links.error) throw links.error
+  return splitBills(
+    rows
+      .map(r => ({ ...r, id: r.id as string, gross_amount: num(r.gross_amount), paid_amount: num(r.paid_amount) }))
+      .sort((a, b) => String(b.issue_date ?? '').localeCompare(String(a.issue_date ?? ''))),
+    (links.data ?? []).map(l => ({
+      invoice_id: String(l.ksef_invoice_id),
+      contract_id: String(l.company_contract_id),
+    })),
+    contractId,
+  )
 }

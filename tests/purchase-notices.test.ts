@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import { normalizeText } from '@/lib/whatsapp/router'
-import { evaluatePair, itemMatches, parseNoticeAnswer, planMatches, planSplit, sanitizeDraft, sellerMatches } from '@/lib/purchases/notice-core'
+import {
+  evaluatePair,
+  itemMatches,
+  parseNoticeAnswer,
+  planMatches,
+  planSplit,
+  sanitizeDraft,
+  sellerMatches,
+} from '@/lib/purchases/notice-core'
 import { isPurchaseNoticeText, spokenAmounts } from '@/lib/whatsapp/actions/purchase-notice'
 import { detectVoiceIntent, isWriteIntent } from '@/lib/voice/voice-core'
 import { VOICE_LOCALE } from '@/lib/voice/voice-locale'
@@ -23,7 +31,12 @@ describe('розпізнавання повідомлення про закуп�
   })
   it('голосове із сумою потребує підтвердження', () => {
     const t = n('Був в Епіцентрі, покупки на 3 684,90 грн')
-    const intent = detectVoiceIntent(t, VOICE_LOCALE, { accountant: false, invoice: false, tax: false, purchaseNotice: isPurchaseNoticeText(t) })
+    const intent = detectVoiceIntent(t, VOICE_LOCALE, {
+      accountant: false,
+      invoice: false,
+      tax: false,
+      purchaseNotice: isPurchaseNoticeText(t),
+    })
     expect(intent).toBe('purchase_notice')
     expect(isWriteIntent(intent)).toBe(true)
   })
@@ -63,7 +76,9 @@ const invoice = (o: Partial<{ id: string; seller: string; gross: number; date: s
 
 describe('dopasowanie zapowiedzi do faktury', () => {
   it('sprzedawca + kwota co do grosza + data → pewne', () => {
-    expect(planMatches([notice()], [invoice()], 'PLN')).toEqual([{ noticeId: 'n1', invoiceId: 'i1', kind: 'sure', doubts: [] }])
+    expect(planMatches([notice()], [invoice()], 'PLN')).toEqual([
+      { noticeId: 'n1', invoiceId: 'i1', kind: 'sure', doubts: [] },
+    ])
   })
   it('faktura z KSeF kilka dni później nadal pewna, po tygodniu już podpowiedź', () => {
     expect(evaluatePair(notice(), invoice({ date: '2026-12-14' }), 'PLN').sure).toBe(true)
@@ -98,7 +113,11 @@ describe('podział pozycji na inny projekt', () => {
     { line_no: 3, name: 'Fuga szara', gross_amount: 93 },
   ]
   it('kołki ok. 95 zł na budowę Nowaka, reszta na Kowalskiego', () => {
-    const p = planSplit(lines, [{ item: 'kołki', amount: 95, project_id: 'nowak', project_text: 'budowa Nowaka' }], 'kowalski')
+    const p = planSplit(
+      lines,
+      [{ item: 'kołki', amount: 95, project_id: 'nowak', project_text: 'budowa Nowaka' }],
+      'kowalski',
+    )
     expect(p.sure).toBe(true)
     expect(p.split).toBe(true)
     expect(p.projects.get(2)).toBe('nowak')
@@ -128,6 +147,8 @@ describe('odpowiedź AI', () => {
     expect(sanitizeDraft({ ...d, gross: 999 }, [368.49, 95]).gross).toBe(368.49)
   })
   it('data z przyszłości → dzisiaj', () => {
-    expect(parseNoticeAnswer('{"seller":"X","gross":10,"date":"2027-01-01","splits":[]}', new Set(), '2026-12-11')!.date).toBe('2026-12-11')
+    expect(
+      parseNoticeAnswer('{"seller":"X","gross":10,"date":"2027-01-01","splits":[]}', new Set(), '2026-12-11')!.date,
+    ).toBe('2026-12-11')
   })
 })

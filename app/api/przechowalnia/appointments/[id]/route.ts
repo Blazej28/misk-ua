@@ -26,14 +26,27 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     if (await overlaps(companyId, s, a.duration_min, id)) return errorJson(T.err.slotTaken, 409)
     patch.starts_at = s
   }
-  const { error } = await d.from('tire_appointments').update(patch).eq('id', id)
+  const { error } = await d.from('tire_appointments').update(patch).eq('id', id).eq('company_id', companyId)
   if (error) return errorJson(error.message)
   let message: unknown = null
   if (body.notify === true && a.customer_id && (patch.status ?? a.status) === 'confirmed') {
-    const { data: c } = await d.from('tire_customers').select('*').eq('id', a.customer_id).maybeSingle()
+    const { data: c } = await d
+      .from('tire_customers')
+      .select('*')
+      .eq('company_id', companyId)
+      .eq('id', a.customer_id)
+      .maybeSingle()
     if (c) {
       const channel = CHANNELS.includes(body.channel as Channel) ? (body.channel as Channel) : null
-      message = await sendCustomerMessage(companyId, { customer: c, setId: a.set_id, kind: 'booking', body: await bookingConfirmedText(companyId, String(patch.starts_at ?? a.starts_at)), channel, actor: g.actor, withLink: false })
+      message = await sendCustomerMessage(companyId, {
+        customer: c,
+        setId: a.set_id,
+        kind: 'booking',
+        body: await bookingConfirmedText(companyId, String(patch.starts_at ?? a.starts_at)),
+        channel,
+        actor: g.actor,
+        withLink: false,
+      })
     }
   }
   return NextResponse.json({ ok: true, message })

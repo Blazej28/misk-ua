@@ -1,12 +1,13 @@
 /**
- * Teksty indywidualnego terminu płatności kontrahenta – wersja UA (po ukraińsku).
+ * Teksty indywidualnego terminu płatności kontrahenta – wersja PL.
  * Logika (identyczna w PL/SK/UA) jest w payment-terms.ts.
  */
 import type { PaymentRule } from './payment-terms'
 
 const dmy = (iso: string) => `${iso.slice(8, 10)}.${iso.slice(5, 7)}.${iso.slice(0, 4)}`
 const day = (d: number | undefined) => (d && d >= 31 ? 'останній день' : `${d}-й день`)
-const months = (n: number | undefined) => (!n ? 'того ж місяця' : n === 1 ? 'наступного місяця' : `${n}-го місяця після виставлення`)
+const months = (n: number | undefined) =>
+  !n ? 'того ж місяця' : n === 1 ? 'наступного місяця' : `${n}-го місяця після виставлення`
 
 export const PT_T = {
   sectionTitle: 'Додаткові параметри',
@@ -39,18 +40,17 @@ export const PT_T = {
   noAccess: 'Немає доступу до компанії',
   presets: 'Типові умови з договорів (натисніть, потім можна змінити)',
   longest: (n: number) => `Найдовше: ${n} днів від виставлення (рахунок з початку місяця).`,
-  /** В Україні немає загального обмеження 60 днів між компаніями – попередження не показуємо */
   over60: null as ((n: number) => string) | null,
   editorOver60: null as ((n: number) => string) | null,
-  /** Короткий опис правила (картка контрагента, редактор рахунку, MiSKA) */
+  /** Krótki opis reguły (karta kontrahenta, edytor faktury, MiSKa) */
   describe(r: PaymentRule): string {
     const wk = r.weekend_to_monday ? ' (сб/нд → понеділок)' : ''
     if (r.kind === 'days') return `${r.days} днів від виставлення${wk}`
     return `виставлено до ${r.cutoff_day}-го → ${day(r.pay_day)} ${months(r.months_before)}; після ${r.cutoff_day}-го → ${day(r.pay_day)} ${months(r.months_after)}${wk}`
   },
-  /** Під полем «Термін оплати» в редакторі рахунку */
+  /** Podpowiedź pod polem „Termin płatności” w edytorze faktury */
   editorHint: (desc: string) => `Термін за договором з контрагентом: ${desc}`,
-  /** Попередження в чернетці рахунку (WhatsApp / MiSKA) */
+  /** Ostrzeżenie w szkicu faktury (WhatsApp / MiSKa) */
   draftNote: (desc: string, due: string) => `Термін оплати за договором з контрагентом (${desc}): ${dmy(due)}.`,
   date: dmy,
 }

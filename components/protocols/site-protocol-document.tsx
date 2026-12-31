@@ -65,8 +65,10 @@ export function SiteProtocolDocument({ p, className }: { p: SiteProtocolDoc; cla
         <div>w imieniu której działa – {dots(p.contractor_representative)}</div>
       </div>
       <p className="mt-4">
-        Komisja w w/w składzie stwierdza, że w okresie od <span className="font-semibold">{dots(plDateShort(p.period_from))}</span> r. do{' '}
-        <span className="font-semibold">{dots(plDateShort(p.period_to))}</span> r. zostały wykonane niżej wymienione prace:
+        Komisja w w/w składzie stwierdza, że w okresie od{' '}
+        <span className="font-semibold">{dots(plDateShort(p.period_from))}</span> r. do{' '}
+        <span className="font-semibold">{dots(plDateShort(p.period_to))}</span> r. zostały wykonane niżej wymienione
+        prace:
       </p>
       <div className="mt-3 overflow-x-auto">
         <table className="w-full min-w-[520px] border-collapse text-[12px]">

@@ -1,11 +1,22 @@
 {
-  "regions": [
-    "fra1"
-  ],
+  "ignoreCommand": "bash .github/scripts/vercel-pomin.sh",
+  "regions": ["fra1"],
   "crons": [
+    {
+      "path": "/api/cron/infrastruktura",
+      "schedule": "*/15 * * * *"
+    },
+    {
+      "path": "/api/cron/domykanie",
+      "schedule": "*/15 * * * *"
+    },
     {
       "path": "/api/cron/daily",
       "schedule": "0 7 * * *"
+    },
+    {
+      "path": "/api/cron/polisy",
+      "schedule": "5 7,10,13 * * *"
     },
     {
       "path": "/api/cron/whatsapp-queue",
@@ -14,6 +25,10 @@
     {
       "path": "/api/cron/client-notify",
       "schedule": "5 * * * *"
+    },
+    {
+      "path": "/api/cron/bank-rematch",
+      "schedule": "25 * * * *"
     },
     {
       "path": "/api/cron/wizyty",
@@ -34,6 +49,18 @@
     {
       "path": "/api/cron/miska-przypomnienia",
       "schedule": "5 * * * *"
+    },
+    {
+      "path": "/api/cron/glos-samouczkow",
+      "schedule": "*/10 * * * *"
+    },
+    {
+      "path": "/api/cron/zdarzenia",
+      "schedule": "12 * * * *"
+    },
+    {
+      "path": "/api/cron/mailing",
+      "schedule": "*/15 * * * *"
     }
   ]
 }

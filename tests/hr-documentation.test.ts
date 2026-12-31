@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import { dueTier, tierStamp, MEDICAL_COLS } from '@/lib/hr/documents/tiers'
-import { requiredFor, workerCompliance, matchesFilter, problemKey, digestDue, type ComplianceWorker, type ComplianceDoc } from '@/lib/hr/documents/compliance'
+import {
+  requiredFor,
+  workerCompliance,
+  matchesFilter,
+  problemKey,
+  digestDue,
+  type ComplianceWorker,
+  type ComplianceDoc,
+} from '@/lib/hr/documents/compliance'
 import { sanitizeReading, stripDiagnosis, proposalOf } from '@/lib/hr/documents/privacy'
 import { pickWorker, workerFromText, nameFromCaption } from '@/lib/hr/documents/intake-core'
 import { dueExpiryReminder } from '@/lib/hr/documents/kinds'
@@ -23,13 +31,23 @@ describe('przypomnienia 30, 14 i 7 dni', () => {
   it('przeskoczony próg oznacza wcześniejsze jako wysłane', () => {
     expect(dueTier(5, {})).toBe('week')
     const s = tierStamp('week', {}, MEDICAL_COLS, 'T')
-    expect(s).toEqual({ medical_reminder_week_sent_at: 'T', medical_reminder_month_sent_at: 'T', medical_reminder_2w_sent_at: 'T' })
+    expect(s).toEqual({
+      medical_reminder_week_sent_at: 'T',
+      medical_reminder_month_sent_at: 'T',
+      medical_reminder_2w_sent_at: 'T',
+    })
     expect(tierStamp('two_weeks', { month: 'old' }, MEDICAL_COLS, 'T')).toEqual({ medical_reminder_2w_sent_at: 'T' })
   })
   it('dokumenty i badania używają progu 14 dni', () => {
-    expect(dueExpiryReminder({ kind: 'training', valid_until: '2026-12-20', expiry_reminder_month_sent_at: 'x' }, today)).toBe('two_weeks')
-    expect(dueExpiryReminder({ kind: 'training', valid_until: '2026-12-20', review_status: 'rejected' }, today)).toBeNull()
-    expect(dueMedicalReminder({ medical_exam_valid_until: '2026-12-21', medical_reminder_month_sent_at: 'x' }, today)).toBe('two_weeks')
+    expect(
+      dueExpiryReminder({ kind: 'training', valid_until: '2026-12-20', expiry_reminder_month_sent_at: 'x' }, today),
+    ).toBe('two_weeks')
+    expect(
+      dueExpiryReminder({ kind: 'training', valid_until: '2026-12-20', review_status: 'rejected' }, today),
+    ).toBeNull()
+    expect(
+      dueMedicalReminder({ medical_exam_valid_until: '2026-12-21', medical_reminder_month_sent_at: 'x' }, today),
+    ).toBe('two_weeks')
   })
 })
 
@@ -42,7 +60,14 @@ const worker = (o: Partial<ComplianceWorker> = {}): ComplianceWorker => ({
   active: true,
   ...o,
 })
-const doc = (o: Partial<ComplianceDoc>): ComplianceDoc => ({ id: 'd' + Math.random(), worker_id: 'w1', kind: 'medical', title: null, valid_until: null, ...o })
+const doc = (o: Partial<ComplianceDoc>): ComplianceDoc => ({
+  id: 'd' + Math.random(),
+  worker_id: 'w1',
+  kind: 'medical',
+  title: null,
+  valid_until: null,
+  ...o,
+})
 const reqs = [
   { id: 'r1', position: 'spawacz', kind: 'license', title: 'Uprawnienia spawalnicze' },
   { id: 'r2', position: '*', kind: 'training', title: 'Szkolenie BHP' },
@@ -52,7 +77,10 @@ const reqs = [
 describe('wymagane dokumenty na stanowisku', () => {
   it('stanowisko bez względu na wielkość liter, wszyscy i badania przy umowie o pracę', () => {
     expect(requiredFor(worker(), reqs).map(r => r.kind)).toEqual(['license', 'training'])
-    expect(requiredFor(worker({ position: 'Kierowca', contract_type: 'civil_law' }), reqs).map(r => r.kind)).toEqual(['psychotech', 'training'])
+    expect(requiredFor(worker({ position: 'Kierowca', contract_type: 'civil_law' }), reqs).map(r => r.kind)).toEqual([
+      'psychotech',
+      'training',
+    ])
   })
   it('liczy brakujące, wygasające, przeterminowane i do zatwierdzenia', () => {
     const docs = [
@@ -80,13 +108,26 @@ describe('wymagane dokumenty na stanowisku', () => {
     expect(c.items.find(i => i.kind === 'license')?.status).toBe('missing')
   })
   it('медогляд, вписаний лише в картці особи, враховується', () => {
-    const c = workerCompliance(worker({ medical_exam_valid_until: '2028-01-01' }), [], [{ id: 'm', position: '*', kind: 'medical', title: null }], today)
+    const c = workerCompliance(
+      worker({ medical_exam_valid_until: '2028-01-01' }),
+      [],
+      [{ id: 'm', position: '*', kind: 'medical', title: null }],
+      today,
+    )
     expect(c.items).toEqual([expect.objectContaining({ kind: 'medical', status: 'ok' })])
   })
 })
 
 describe('powiadomienia o brakach', () => {
-  const rows = [{ worker: { id: 'w1' }, items: [{ kind: 'medical', status: 'missing' }, { kind: 'training', status: 'expiring' }] }] as never
+  const rows = [
+    {
+      worker: { id: 'w1' },
+      items: [
+        { kind: 'medical', status: 'missing' },
+        { kind: 'training', status: 'expiring' },
+      ],
+    },
+  ] as never
   it('klucz tylko z braków i przeterminowanych', () => {
     expect(problemKey(rows)).toBe('w1:medical:missing')
   })
@@ -107,16 +148,33 @@ describe('powiadomienia o brakach', () => {
 
 describe('bez danych medycznych', () => {
   it('badania bez streszczenia i kroków', () => {
-    expect(sanitizeReading('medical', { summary: 'Zdolny, rozpoznanie: nadciśnienie I10', actions: ['x'] })).toEqual({ summary: null, actions: [] })
+    expect(sanitizeReading('medical', { summary: 'Zdolny, rozpoznanie: nadciśnienie I10', actions: ['x'] })).toEqual({
+      summary: null,
+      actions: [],
+    })
   })
   it('L4 bez kodu choroby i rozpoznania', () => {
-    const r = sanitizeReading('sick_leave', { summary: 'Zwolnienie 1–14.12.2026, kod J06.9, rozpoznanie: infekcja górnych dróg oddechowych.', actions: [] })
+    const r = sanitizeReading('sick_leave', {
+      summary: 'Zwolnienie 1–14.12.2026, kod J06.9, rozpoznanie: infekcja górnych dróg oddechowych.',
+      actions: [],
+    })
     expect(r.summary).not.toMatch(/J06|infekcja/)
     expect(r.summary).toContain('1–14.12.2026')
     expect(stripDiagnosis('Діагноз: грип. Період 1–5.12')).not.toMatch(/грип/)
   })
   it('propozycja AI ma tylko rodzaj, nazwę, numer i daty', () => {
-    expect(Object.keys(proposalOf({ doc_kind: 'medical', title: 't', doc_number: '1', issued_on: null, valid_until: null, summary: 'x' } as never)).sort()).toEqual(['doc_number', 'issued_on', 'kind', 'title', 'valid_until'])
+    expect(
+      Object.keys(
+        proposalOf({
+          doc_kind: 'medical',
+          title: 't',
+          doc_number: '1',
+          issued_on: null,
+          valid_until: null,
+          summary: 'x',
+        } as never),
+      ).sort(),
+    ).toEqual(['doc_number', 'issued_on', 'kind', 'title', 'valid_until'])
   })
 })
 
@@ -136,7 +194,11 @@ describe('WhatsApp: osoba i podpis', () => {
     expect(pickWorker('uprawnienia SEP', { first_name: 'Anna', last_name: 'NOWAK' }, ws)?.worker.id).toBe('b')
   })
   it('розпізнає підписи документів працівника, але не рахунок за медогляд', () => {
-    const n = (t: string) => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    const n = (t: string) =>
+      t
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
     expect(DT.wa.hint.test(n('медогляд Олег Шевченко'))).toBe(true)
     expect(DT.wa.hint.test(n('охорона праці Петренко'))).toBe(true)
     expect(DT.wa.hint.test(n('посвідчення електробезпека Іваненко'))).toBe(true)

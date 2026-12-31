@@ -1,3 +1,4 @@
+import { readChecked } from '@/lib/supabase/checked'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { clientFor, extractDueDate } from '@/lib/invoicing/purchase-due'
 import { applyPaidOnSpotToInvoice } from '@/lib/invoicing/paid-on-spot'
@@ -58,7 +59,7 @@ function errorText(e: unknown): string {
 /**
  * Uzupełnia treść (XML) faktur zakupowych z KSeF, których jeszcze nie pobrano.
  * Synchronizacja z KSeF zapisuje tylko nagłówki (kwoty, dostawca), a pozycje faktury są w XML –
- * bez niego MiSKA nie przeszuka pozycji (np. „ile pozycji z rigipsem”). Najnowsze faktury najpierw.
+ * bez niego MiSKa nie przeszuka pozycji (np. „ile pozycji z rigipsem”). Najnowsze faktury najpierw.
  * Działa do `deadline` (limit czasu funkcji Vercela), dalsze partie uruchamia kolejne wywołanie.
  * Przy błędzie 429 (limit KSeF) pomija firmę w tym przebiegu; gdy wszystkie mają limit, zwraca `limited`.
  * Błąd pobrania zapisuje przy fakturze (xml_error, xml_attempts).
@@ -66,10 +67,12 @@ function errorText(e: unknown): string {
 export async function runXmlBackfill(deadline: number, opts: BackfillOptions = {}) {
   const batch = opts.batch ?? 100
   const supabase = createServiceRoleClient()
-  const { data: integrations } = await supabase
-    .from('ksef_integrations')
-    .select('company_id')
-    .in('connection_status', ['connected', 'permissions_granted'])
+  const { data: integrations } = await readChecked(
+    supabase
+      .from('ksef_integrations')
+      .select('company_id')
+      .in('connection_status', ['connected', 'permissions_granted']),
+  )
   const allIds = (integrations ?? []).map(i => i.company_id as string)
   const companyIds = allIds.filter(id => !opts.skip?.includes(id))
   const out = { downloaded: 0, failed: 0, remaining: 0, limited: false, stopped: false }
@@ -94,7 +97,10 @@ export async function runXmlBackfill(deadline: number, opts: BackfillOptions = {
     const { data, error } = await supabase
       .from('ksef_imported_invoices')
       .select('id, company_id, ksef_number, due_date, xml_attempts')
-      .in('company_id', companyIds.filter(id => !deadCompanies.has(id)))
+      .in(
+        'company_id',
+        companyIds.filter(id => !deadCompanies.has(id)),
+      )
       .in('subject_type', XML_SUBJECTS)
       .is('xml_content', null)
       .filter('ksef_number', 'match', KSEF_NUMBER_PATTERN)
@@ -136,7 +142,9 @@ export async function runXmlBackfill(deadline: number, opts: BackfillOptions = {
           .eq('id', inv.id)
           .is('xml_content', null)
         // Zapłacono gotówką / kartą (dane z faktury): od razu oznacz jako zapłaconą
-        await applyPaidOnSpotToInvoice(inv.id as string).catch(e => console.error('[xml-backfill] paid-on-spot:', (e as Error).message))
+        await applyPaidOnSpotToInvoice(inv.id as string).catch(e =>
+          console.error('[xml-backfill] paid-on-spot:', (e as Error).message),
+        )
         out.downloaded++
         comp(companyId).downloaded++
       } catch (e) {
@@ -157,7 +165,11 @@ export async function runXmlBackfill(deadline: number, opts: BackfillOptions = {
         console.error('[xml-backfill] download failed:', reason)
         await supabase
           .from('ksef_imported_invoices')
-          .update({ xml_error: reason, xml_error_at: new Date().toISOString(), xml_attempts: Number(inv.xml_attempts ?? 0) + 1 })
+          .update({
+            xml_error: reason,
+            xml_error_at: new Date().toISOString(),
+            xml_attempts: Number(inv.xml_attempts ?? 0) + 1,
+          })
           .eq('id', inv.id)
         failedIds.add(inv.id as string)
         out.failed++
@@ -168,7 +180,7 @@ export async function runXmlBackfill(deadline: number, opts: BackfillOptions = {
   }
   progress.current_company_id = null
   await report(true)
-  console.log('[xml-backfill]', JSON.stringify({ ...out, skippedCompanies: [...deadCompanies] }))
+  console.info('[xml-backfill]', JSON.stringify({ ...out, skippedCompanies: [...deadCompanies] }))
   const { count } = await supabase
     .from('ksef_imported_invoices')
     .select('id', { count: 'exact', head: true })

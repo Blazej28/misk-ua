@@ -4,7 +4,14 @@ import { useEffect, useState } from 'react'
 import { ShieldAlert } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
 import { PHONE_T } from '@/lib/auth/auth-texts'
 
 interface PhoneClaimView {
@@ -87,7 +94,7 @@ export function PhoneClaimsDialog() {
       <DialogContent>
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <ShieldAlert className="h-5 w-5 text-amber-600" />
+            <ShieldAlert className="h-5 w-5 text-amber-700 dark:text-amber-400" />
             {PHONE_T.claimDialogTitle}
           </DialogTitle>
           <DialogDescription>{PHONE_T.claimDialogText(claim.phone, claim.claimantName, when)}</DialogDescription>

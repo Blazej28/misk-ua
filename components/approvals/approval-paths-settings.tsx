@@ -1,5 +1,6 @@
 'use client'
 
+import { APP_LOCALE } from '@/lib/country'
 import { useCallback, useEffect, useState } from 'react'
 import { GitBranch, Loader2, Pencil, Plus, Trash2, X } from 'lucide-react'
 import { toast } from 'sonner'
@@ -11,7 +12,14 @@ import { Badge } from '@/components/ui/badge'
 import { Switch } from '@/components/ui/switch'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
 import { APPROVAL_KIND_LABELS, type ApprovalKind, type ApprovalPath, type ApprovalStep } from '@/lib/approvals/core'
 
 interface Person {
@@ -29,9 +37,18 @@ interface Form {
   active: boolean
   steps: ApprovalStep[]
 }
-const EMPTY: Form = { kind: 'purchase', name: '', min_amount: '', max_amount: '', category_id: '', active: true, steps: [{ name: 'Etap 1', approver_ids: [] }] }
+const EMPTY: Form = {
+  kind: 'purchase',
+  name: '',
+  min_amount: '',
+  max_amount: '',
+  category_id: '',
+  active: true,
+  steps: [{ name: 'Etap 1', approver_ids: [] }],
+}
 
-const money = (v: number | null) => (v === null ? null : v.toLocaleString('pl-PL', { maximumFractionDigits: 2 }) + ' грн')
+const money = (v: number | null) =>
+  v === null ? null : v.toLocaleString('uk-UA', { maximumFractionDigits: 2 }) + ' грн'
 
 /** Ustawienia faktur → „Akceptacja”: ścieżki akceptacji kosztów i sprzedaży (przed KSeF). */
 export function ApprovalPathsSettings({ companyId }: { companyId: string }) {
@@ -118,13 +135,16 @@ export function ApprovalPathsSettings({ companyId }: { companyId: string }) {
             <GitBranch className="h-4 w-4" /> Ścieżki akceptacji
           </CardTitle>
           <CardDescription>
-            Koszty: nowa faktura zakupu pasująca do ścieżki (kwota brutto, kategoria) czeka na akceptację kolejnych osób, a po ostatnim etapie ma
-            status „Zaakceptowana”. Sprzedaż: faktura pasująca do ścieżki trafia do KSeF dopiero po akceptacji. W etapie wystarczy jedna z
-            zaznaczonych osób. Gdy pasuje kilka ścieżek, wygrywa ta z kategorią, potem z wyższą kwotą „od”.
+            Koszty: nowa faktura zakupu pasująca do ścieżki (kwota brutto, kategoria) czeka na akceptację kolejnych
+            osób, a po ostatnim etapie ma status „Zaakceptowana”. Sprzedaż: faktura pasująca do ścieżki trafia do KSeF
+            dopiero po akceptacji. W etapie wystarczy jedna z zaznaczonych osób. Gdy pasuje kilka ścieżek, wygrywa ta z
+            kategorią, potem z wyższą kwotą „od”.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
-          {paths.length === 0 && <p className="text-sm text-muted-foreground">Brak ścieżek – faktury nie wymagają akceptacji.</p>}
+          {paths.length === 0 && (
+            <p className="text-sm text-muted-foreground">Brak ścieżek – faktury nie wymagają akceptacji.</p>
+          )}
           {paths.map(p => (
             <div key={p.id} className="rounded-lg border p-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -137,6 +157,7 @@ export function ApprovalPathsSettings({ companyId }: { companyId: string }) {
                   <div className="flex items-center gap-2">
                     <Switch checked={p.active} onCheckedChange={v => toggle(p, v)} title="Aktywna" />
                     <Button
+                      aria-label="Edytuj"
                       size="sm"
                       variant="ghost"
                       onClick={() =>
@@ -154,7 +175,7 @@ export function ApprovalPathsSettings({ companyId }: { companyId: string }) {
                     >
                       <Pencil className="h-4 w-4" />
                     </Button>
-                    <Button size="sm" variant="ghost" onClick={() => remove(p)}>
+                    <Button aria-label="Usuń" size="sm" variant="ghost" onClick={() => remove(p)}>
                       <Trash2 className="h-4 w-4" />
                     </Button>
                   </div>
@@ -169,7 +190,8 @@ export function ApprovalPathsSettings({ companyId }: { companyId: string }) {
               <ol className="mt-1 text-sm">
                 {p.steps.map((s, i) => (
                   <li key={i}>
-                    {i + 1}. {s.name}: <span className="text-muted-foreground">{s.approver_ids.map(name).join(', ')}</span>
+                    {i + 1}. {s.name}:{' '}
+                    <span className="text-muted-foreground">{s.approver_ids.map(name).join(', ')}</span>
                   </li>
                 ))}
               </ol>
@@ -189,15 +211,21 @@ export function ApprovalPathsSettings({ companyId }: { companyId: string }) {
         <DialogContent className="max-h-[90vh] max-w-xl overflow-y-auto">
           <DialogHeader>
             <DialogTitle>{form?.id ? 'Zmień ścieżkę akceptacji' : 'Nowa ścieżka akceptacji'}</DialogTitle>
-            <DialogDescription>Etapy idą po kolei. W etapie wystarczy akceptacja jednej z zaznaczonych osób.</DialogDescription>
+            <DialogDescription>
+              Etapy idą po kolei. W etapie wystarczy akceptacja jednej z zaznaczonych osób.
+            </DialogDescription>
           </DialogHeader>
           {form && (
             <div className="space-y-3">
               <div className="grid gap-3 sm:grid-cols-2">
                 <div className="space-y-1">
                   <Label>Rodzaj</Label>
-                  <Select value={form.kind} onValueChange={v => setForm({ ...form, kind: v as ApprovalKind })} disabled={!!form.id}>
-                    <SelectTrigger>
+                  <Select
+                    value={form.kind}
+                    onValueChange={v => setForm({ ...form, kind: v as ApprovalKind })}
+                    disabled={!!form.id}
+                  >
+                    <SelectTrigger aria-label="Rodzaj">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -208,21 +236,41 @@ export function ApprovalPathsSettings({ companyId }: { companyId: string }) {
                 </div>
                 <div className="space-y-1">
                   <Label>Nazwa</Label>
-                  <Input value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} placeholder="np. Koszty powyżej 5 000 zł" />
+                  <Input
+                    aria-label="Nazwa"
+                    value={form.name}
+                    onChange={e => setForm({ ...form, name: e.target.value })}
+                    placeholder="np. Koszty powyżej 5 000 грн"
+                  />
                 </div>
                 <div className="space-y-1">
                   <Label>Kwota brutto od (грн)</Label>
-                  <Input inputMode="decimal" value={form.min_amount} onChange={e => setForm({ ...form, min_amount: e.target.value })} placeholder="puste = każda" />
+                  <Input
+                    aria-label="Kwota brutto od (грн)"
+                    inputMode="decimal"
+                    value={form.min_amount}
+                    onChange={e => setForm({ ...form, min_amount: e.target.value })}
+                    placeholder="puste = każda"
+                  />
                 </div>
                 <div className="space-y-1">
                   <Label>Kwota brutto do (грн)</Label>
-                  <Input inputMode="decimal" value={form.max_amount} onChange={e => setForm({ ...form, max_amount: e.target.value })} placeholder="puste = bez limitu" />
+                  <Input
+                    aria-label="Kwota brutto do (грн)"
+                    inputMode="decimal"
+                    value={form.max_amount}
+                    onChange={e => setForm({ ...form, max_amount: e.target.value })}
+                    placeholder="puste = bez limitu"
+                  />
                 </div>
                 {form.kind === 'purchase' && (
                   <div className="space-y-1 sm:col-span-2">
                     <Label>Kategoria kosztu</Label>
-                    <Select value={form.category_id || 'all'} onValueChange={v => setForm({ ...form, category_id: v === 'all' ? '' : v })}>
-                      <SelectTrigger>
+                    <Select
+                      value={form.category_id || 'all'}
+                      onValueChange={v => setForm({ ...form, category_id: v === 'all' ? '' : v })}
+                    >
+                      <SelectTrigger aria-label="Kategoria kosztu">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
@@ -245,7 +293,12 @@ export function ApprovalPathsSettings({ companyId }: { companyId: string }) {
                       <span className="text-sm text-muted-foreground">{i + 1}.</span>
                       <Input value={s.name} onChange={e => setStep(i, { name: e.target.value })} className="h-8" />
                       {form.steps.length > 1 && (
-                        <Button size="sm" variant="ghost" onClick={() => setForm({ ...form, steps: form.steps.filter((_, j) => j !== i) })}>
+                        <Button
+                          aria-label="Zamknij"
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => setForm({ ...form, steps: form.steps.filter((_, j) => j !== i) })}
+                        >
                           <X className="h-4 w-4" />
                         </Button>
                       )}
@@ -256,7 +309,9 @@ export function ApprovalPathsSettings({ companyId }: { companyId: string }) {
                           <Checkbox
                             checked={s.approver_ids.includes(p.id)}
                             onCheckedChange={v =>
-                              setStep(i, { approver_ids: v ? [...s.approver_ids, p.id] : s.approver_ids.filter(x => x !== p.id) })
+                              setStep(i, {
+                                approver_ids: v ? [...s.approver_ids, p.id] : s.approver_ids.filter(x => x !== p.id),
+                              })
                             }
                           />
                           {p.name} <span className="text-xs text-muted-foreground">({p.role})</span>
@@ -265,7 +320,16 @@ export function ApprovalPathsSettings({ companyId }: { companyId: string }) {
                     </div>
                   </div>
                 ))}
-                <Button size="sm" variant="outline" onClick={() => setForm({ ...form, steps: [...form.steps, { name: `Etap ${form.steps.length + 1}`, approver_ids: [] }] })}>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() =>
+                    setForm({
+                      ...form,
+                      steps: [...form.steps, { name: `Etap ${form.steps.length + 1}`, approver_ids: [] }],
+                    })
+                  }
+                >
                   <Plus className="mr-1.5 h-4 w-4" /> Dodaj etap
                 </Button>
               </div>

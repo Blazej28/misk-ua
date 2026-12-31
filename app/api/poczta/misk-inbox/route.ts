@@ -4,6 +4,7 @@ import { noStore } from '@/lib/mail/api'
 import { miskInboxPeople, requireMiskInbox, setMiskInboxAccess } from '@/lib/mail/misk-inbox'
 import { MT } from '@/lib/mail/texts'
 import { createServiceRoleClient } from '@/lib/supabase/server'
+import { safeErrorStatus, safeErrorText } from '@/lib/security/safe-error'
 
 export const dynamic = 'force-dynamic'
 
@@ -25,7 +26,10 @@ export async function GET(request: NextRequest) {
       .eq('company_id', companyId!)
       .is('handled_at', null)
       .neq('status', 'processing')
-      .then(r => r.count ?? 0, () => 0),
+      .then(
+        r => r.count ?? 0,
+        () => 0,
+      ),
   ])
   if (!address) return NextResponse.json({ available: false }, noStore)
   const people = g.canManage && sp.get('people') === '1' ? await miskInboxPeople(companyId!) : undefined
@@ -36,15 +40,17 @@ export async function GET(request: NextRequest) {
 export async function PUT(request: NextRequest) {
   const b = (await request.json().catch(() => ({}))) as { companyId?: unknown; changes?: unknown }
   const companyId = typeof b.companyId === 'string' ? b.companyId : null
-  const g = await requireMiskInbox(companyId)
+  const g = await requireMiskInbox(companyId, { write: true })
   if (g.error) return g.error
   if (!g.canManage) return NextResponse.json({ error: MT.miskManageOwner }, { status: 403 })
-  const changes = (Array.isArray(b.changes) ? b.changes : [])
-    .filter((c): c is { userId: string; allowed: boolean | null } => !!c && typeof c.userId === 'string' && (typeof c.allowed === 'boolean' || c.allowed === null))
+  const changes = (Array.isArray(b.changes) ? b.changes : []).filter(
+    (c): c is { userId: string; allowed: boolean | null } =>
+      !!c && typeof c.userId === 'string' && (typeof c.allowed === 'boolean' || c.allowed === null),
+  )
   try {
     await setMiskInboxAccess(companyId!, g.access.user.id, changes)
     return NextResponse.json({ ok: true, people: await miskInboxPeople(companyId!) }, noStore)
   } catch (e) {
-    return NextResponse.json({ error: (e as Error).message }, { status: 500 })
+    return NextResponse.json({ error: safeErrorText(e) }, { status: safeErrorStatus(e) })
   }
 }

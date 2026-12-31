@@ -13,7 +13,13 @@ describe('formy opodatkowania', () => {
     expect(taxFormsFor('jdg')).toEqual(['skala', 'liniowy', 'ryczalt', 'karta_podatkowa'])
   })
   it('spółki kapitałowe i komandytowe tylko CIT', () => {
-    for (const f of ['spolka_zoo', 'spolka_akcyjna', 'prosta_spolka_akcyjna', 'spolka_komandytowa', 'spolka_komandytowo_akcyjna'] as const) {
+    for (const f of [
+      'spolka_zoo',
+      'spolka_akcyjna',
+      'prosta_spolka_akcyjna',
+      'spolka_komandytowa',
+      'spolka_komandytowo_akcyjna',
+    ] as const) {
       expect(taxFormsFor(f)).toEqual(['cit_19', 'cit_9', 'estonski_cit'])
     }
   })
@@ -49,9 +55,19 @@ describe('formy opodatkowania', () => {
 
 describe('parseTaxFields', () => {
   it('przyjmuje єдиний податок 5%, a polską stawkę 8,5% odrzuca', () => {
-    const r = parseTaxFields({ legalForm: 'jdg', taxForm: 'ryczalt', ryczaltRate: 5, accountingRecords: 'ewidencja_przychodow' })
+    const r = parseTaxFields({
+      legalForm: 'jdg',
+      taxForm: 'ryczalt',
+      ryczaltRate: 5,
+      accountingRecords: 'ewidencja_przychodow',
+    })
     expect(r.error).toBeUndefined()
-    expect(r.fields).toEqual({ legal_form: 'jdg', tax_form: 'ryczalt', ryczalt_rate: 5, accounting_records: 'ewidencja_przychodow' })
+    expect(r.fields).toEqual({
+      legal_form: 'jdg',
+      tax_form: 'ryczalt',
+      ryczalt_rate: 5,
+      accounting_records: 'ewidencja_przychodow',
+    })
     expect(parseTaxFields({ legalForm: 'jdg', taxForm: 'ryczalt', ryczaltRate: 8.5 }).error).toBeTruthy()
   })
   it('odrzuca CIT dla JDG i nieznane wartości', () => {
@@ -61,7 +77,11 @@ describe('parseTaxFields', () => {
     expect(parseTaxFields({ taxForm: 'ryczalt', ryczaltRate: 7 }).error).toBeTruthy()
   })
   it('stara wartość kpir trafia do ewidencji, stawka ryczałtu czyszczona poza ryczałtem', () => {
-    expect(parseTaxFields({ taxForm: 'kpir' }).fields).toEqual({ tax_form: 'not_set', ryczalt_rate: null, accounting_records: 'kpir' })
+    expect(parseTaxFields({ taxForm: 'kpir' }).fields).toEqual({
+      tax_form: 'not_set',
+      ryczalt_rate: null,
+      accounting_records: 'kpir',
+    })
     expect(parseTaxFields({ taxForm: 'liniowy', ryczaltRate: 8.5 }).fields.ryczalt_rate).toBeNull()
   })
   it('pomija pola, których nie podano', () => {

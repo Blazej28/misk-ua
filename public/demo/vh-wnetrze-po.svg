@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600" role="img" aria-label="Wnętrze po praniu">
+<rect width="800" height="600" fill="#f0fdfa"/>
+<rect x="160" y="200" width="200" height="260" rx="40" fill="#44403c"/>
+<rect x="150" y="430" width="230" height="90" rx="30" fill="#44403c"/>
+<rect x="440" y="200" width="200" height="260" rx="40" fill="#44403c"/>
+<rect x="430" y="430" width="230" height="90" rx="30" fill="#44403c"/>
+<rect x="0" y="540" width="800" height="60" fill="#374151"/>
+<path d="M200 230 L240 200" stroke="#fff" stroke-width="8" opacity=".5"/><path d="M480 230 L520 200" stroke="#fff" stroke-width="8" opacity=".5"/>
+<text x="40" y="70" font-family="Arial, sans-serif" font-size="34" font-weight="700" fill="#111827">Wnętrze po praniu</text>
+<text x="40" y="105" font-family="Arial, sans-serif" font-size="20" fill="#4b5563">Zdjęcie przykładowe (demo)</text>
+</svg>

@@ -18,9 +18,10 @@ import {
   type SubjectKind,
 } from './core'
 import { EQUIPMENT_COUNTRY, EQUIPMENT_WORDS, ET } from './texts'
+import { allRows } from '@/lib/supabase/fetch-all'
 
 /**
- * Badania i dozór sprzętu – zapis i odczyt (tabela equipment_inspections, migracja PL 319 / SK 125 / UA 281).
+ * Badania i dozór sprzętu – zapis i odczyt (tabela equipment_inspections, migracja PL 319).
  * Przypomnienia 30/14/7 dni przed terminem to przypomnienia MiSKI (miska_reminders, jak przy Licencjach).
  * Plik identyczny w PL, SK i UA (narzędzia z kodami QR są tylko w PL – brak tabeli tools jest pomijany).
  */
@@ -98,21 +99,15 @@ async function getRow(db: SupabaseClient, companyId: string, id: string): Promis
   return (data as unknown as Row | null) ?? null
 }
 
-/** Sprzęt firmy do wyboru: auta (Pojazdy), narzędzia i maszyny (Narzędzia, gdy są), przedmioty leasingu (nie auta). */
+/** Sprzęt firmy do wyboru: auta (Pojazdy), przedmioty leasingu (nie auta). */
 export async function listSubjects(db: SupabaseClient, companyId: string): Promise<EquipmentSubject[]> {
-  const [veh, tools, leases] = await Promise.all([
+  const [veh, leases] = await Promise.all([
     db
       .from('vehicles')
       .select('id, registration, make, model')
       .eq('company_id', companyId)
       .is('archived_at', null)
       .limit(500),
-    db
-      .from('tools')
-      .select('id, code, name, manufacturer, model, status')
-      .eq('company_id', companyId)
-      .not('status', 'in', '(unassigned,retired)')
-      .limit(3000),
     db
       .from('leases')
       .select('id, subject_name, subject_kind, lessor_name, contract_number')
@@ -123,18 +118,6 @@ export async function listSubjects(db: SupabaseClient, companyId: string): Promi
   const out: EquipmentSubject[] = []
   for (const v of (veh.data ?? []) as { id: string; registration: string; make: string | null; model: string | null }[])
     out.push({ kind: 'vehicle', id: v.id, name: [v.registration, v.make, v.model].filter(Boolean).join(' ') })
-  for (const t of (tools.error ? [] : (tools.data ?? [])) as {
-    id: string
-    code: string
-    name: string | null
-    manufacturer: string | null
-    model: string | null
-  }[])
-    out.push({
-      kind: 'tool',
-      id: t.id,
-      name: [t.code, t.name || [t.manufacturer, t.model].filter(Boolean).join(' ')].filter(Boolean).join(' – '),
-    })
   for (const l of (leases.data ?? []) as {
     id: string
     subject_name: string | null
@@ -302,14 +285,15 @@ type OperatorDoc = {
 /** Ważne dziś uprawnienia operatorów w firmie (zaświadczenia UDT, upoważnienia pracodawcy) – zatwierdzone. */
 async function operatorDocs(db: SupabaseClient, companyId: string): Promise<OperatorDoc[]> {
   const today = todayLocal()
-  const { data } = await db
-    .from('attendance_worker_documents')
-    .select(
-      'worker_id, kind, title, notes, valid_until, review_status, replaced_by, attendance_workers:worker_id (first_name, last_name, archived_at)',
-    )
-    .eq('company_id', companyId)
-    .in('kind', [...OPERATOR_DOC_KINDS])
-    .limit(2000)
+  const { data } = await allRows(
+    db
+      .from('attendance_worker_documents')
+      .select(
+        'worker_id, kind, title, notes, valid_until, review_status, replaced_by, attendance_workers:worker_id (first_name, last_name, archived_at)',
+      )
+      .eq('company_id', companyId)
+      .in('kind', [...OPERATOR_DOC_KINDS]),
+  )
   return ((data ?? []) as unknown as (OperatorDoc & { review_status: string | null; replaced_by: string | null })[])
     .filter(d => d.review_status !== 'pending' && d.review_status !== 'rejected' && !d.replaced_by)
     .filter(d => !d.valid_until || String(d.valid_until).slice(0, 10) >= today)

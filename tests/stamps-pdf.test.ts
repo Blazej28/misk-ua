@@ -6,7 +6,10 @@ import { stampedName } from '@/lib/stamps/server'
 
 // 2×1 px PNG (czerwony + przezroczysty)
 const PNG = Uint8Array.from(
-  Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAYAAAD0In+KAAAAEUlEQVR4nGP4z8DwH4QZGBgAJ/kE/E3QoQ4AAAAASUVORK5CYII=', 'base64'),
+  Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAYAAAD0In+KAAAAEUlEQVR4nGP4z8DwH4QZGBgAJ/kE/E3QoQ4AAAAASUVORK5CYII=',
+    'base64',
+  ),
 )
 const ID = '11111111-1111-4111-8111-111111111111'
 const box = { x: 0, y: 0, width: 600, height: 800 }
@@ -41,10 +44,14 @@ describe('pieczątki – położenie na stronie', () => {
     doc.addPage([600, 800])
     doc.addPage([600, 800]).setRotation(degrees(90))
     const src = await doc.save()
-    const out = await stampPdf(src, [
-      { stampId: ID, page: 0, x: 0.6, y: 0.8, w: 0.3, h: 0.1 },
-      { stampId: ID, page: 1, x: 0.1, y: 0.1, w: 0.2, h: 0.1 },
-    ], new Map([[ID, PNG]]))
+    const out = await stampPdf(
+      src,
+      [
+        { stampId: ID, page: 0, x: 0.6, y: 0.8, w: 0.3, h: 0.1 },
+        { stampId: ID, page: 1, x: 0.1, y: 0.1, w: 0.2, h: 0.1 },
+      ],
+      new Map([[ID, PNG]]),
+    )
     const again = await PDFDocument.load(out)
     expect(again.getPageCount()).toBe(2)
     expect(out.length).toBeGreaterThan(src.length)

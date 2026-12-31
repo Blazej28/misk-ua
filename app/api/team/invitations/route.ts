@@ -1,27 +1,56 @@
+import { apiError } from '@/lib/http/api-errors'
+import { unverifiedBlock } from '@/lib/company-verify/server'
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
-import { addSelfAsAccountant, appUrl, exactILike, forbidden, getTeamAccess, INVITE_TTL_DAYS, newInviteToken, trySendEmail } from '@/lib/team-server'
+import {
+  addSelfAsAccountant,
+  appUrl,
+  exactILike,
+  forbidden,
+  getTeamAccess,
+  INVITE_TTL_DAYS,
+  newInviteToken,
+  trySendEmail,
+  INVITE_TAKEN,
+  isInviteTaken,
+} from '@/lib/team-server'
 import { grantError } from '@/lib/team-guard'
-import { accessToSave, isAssignableRole, roleLabel, type Permission } from '@/lib/team'
+import { accessLabel, accessToSave, isAssignableRole, type Permission } from '@/lib/team'
+import { notifyOwnersAboutShare } from '@/lib/accountant-share'
+import { SHARE_TEXTS } from '@/lib/accountant-share-texts'
 import { logAccessEvent } from '@/lib/access-history'
-import { safeErrorText } from '@/lib/security/safe-error'
+import { safeErrorStatus, safeErrorText } from '@/lib/security/safe-error'
 import { customRoleGrant } from '@/lib/team-roles'
 import { getCustomRole, setInvitationCustomRole } from '@/lib/team-roles-server'
 import { RT } from '@/lib/team-roles-texts'
+import { mailErrorResponse } from '@/lib/mail/api'
+import { MT as MAIL_TEXTS } from '@/lib/mail/texts'
+import { checkMailGrants, saveInvitationMailboxes } from '@/lib/mail/team-access'
+import { parseMailGrants } from '@/lib/mail/team-access-core'
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
-/** POST /api/team/invitations { companyId, email, role, permissions } → zaproszenie z linkiem. */
+/** POST /api/team/invitations { companyId, email, role, permissions, mailboxes?: [{ id, level }] } → zaproszenie z linkiem. */
 export async function POST(request: NextRequest) {
-  let body: { companyId?: string; email?: string; role?: string; permissions?: unknown; custom_role_id?: unknown }
+  let body: {
+    companyId?: string
+    email?: string
+    role?: string
+    permissions?: unknown
+    custom_role_id?: unknown
+    mailboxes?: unknown
+  }
   try {
     body = await request.json()
   } catch {
-    return NextResponse.json({ success: false, error: 'Nieprawidłowe żądanie' }, { status: 400 })
+    return apiError(400, 'invalid_request')
   }
   const { access, error } = await getTeamAccess(body.companyId)
   if (error) return error
   if (!access.canManage) return forbidden()
+  // niepotwierdzona firma nie zaprasza osób
+  const blocked = await unverifiedBlock(access.company.id, 'invite', { isSuperAdmin: access.isSuperAdmin })
+  if (blocked) return forbidden(blocked)
 
   const email = (body.email ?? '').trim().toLowerCase()
   if (!EMAIL_RE.test(email)) {
@@ -41,7 +70,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ success: false, error: 'Wybierz rolę' }, { status: 400 })
   }
   const role = body.role
-  const permissions = role === 'company_owner' ? [] : accessToSave(role, body.permissions) as Permission[]
+  const permissions = role === 'company_owner' ? [] : (accessToSave(role, body.permissions) as Permission[])
   const ge = grantError(access, role, permissions)
   if (ge) return forbidden(ge)
 
@@ -50,7 +79,11 @@ export async function POST(request: NextRequest) {
   if (email === access.user.email.trim().toLowerCase()) {
     if (role !== 'accountant') {
       return NextResponse.json(
-        { success: false, error: 'To Twój adres – masz już dostęp do tej firmy. Żeby być też jej księgową, użyj „Zostań księgową tej firmy”.' },
+        {
+          success: false,
+          error:
+            'To Twój adres – masz już dostęp do tej firmy. Żeby być też jej księgową, użyj „Zostań księgową tej firmy”.',
+        },
         { status: 409 },
       )
     }
@@ -62,7 +95,11 @@ export async function POST(request: NextRequest) {
   const supabase = createServiceRoleClient()
 
   // Czy ta osoba już jest w firmie?
-  const { data: existingUser } = await supabase.from('users').select('id').ilike('email', exactILike(email)).maybeSingle()
+  const { data: existingUser } = await supabase
+    .from('users')
+    .select('id')
+    .ilike('email', exactILike(email))
+    .maybeSingle()
   if (existingUser) {
     const { data: link } = await supabase
       .from('company_users')
@@ -72,6 +109,18 @@ export async function POST(request: NextRequest) {
       .limit(1)
     if (link && link.length > 0) {
       return NextResponse.json({ success: false, error: 'Ta osoba ma już dostęp do firmy' }, { status: 409 })
+    }
+  }
+
+  // Skrzynki e-mail do udostępnienia (tylko własne): sprawdzamy przed wysłaniem zaproszenia
+  const mailGrants = parseMailGrants(body.mailboxes).filter(g => g.level !== 'none')
+  let mailboxes: Awaited<ReturnType<typeof checkMailGrants>> = []
+  if (mailGrants.length) {
+    if (access.user.previewBy) return forbidden(MAIL_TEXTS.errPreview)
+    try {
+      mailboxes = await checkMailGrants(access.user.id, access.company.id, mailGrants)
+    } catch (e) {
+      return mailErrorResponse(e)
     }
   }
 
@@ -96,12 +145,28 @@ export async function POST(request: NextRequest) {
       permissions,
       token,
       created_by: access.user.id,
+      // Główna księgowa (bez roli Właściciel/Administrator) zaprasza księgową = udostępnienie: właściciel dostaje informację
+      ...(access.chiefOnly ? { shared_by: access.user.id } : {}),
       expires_at: expires.toISOString(),
     })
     .select('id')
     .single()
-  if (insErr) return NextResponse.json({ success: false, error: safeErrorText(insErr?.message) }, { status: 500 })
+  if (isInviteTaken(insErr)) return NextResponse.json({ success: false, error: INVITE_TAKEN }, { status: 409 })
+  if (insErr)
+    return NextResponse.json(
+      { success: false, error: safeErrorText(insErr?.message) },
+      { status: safeErrorStatus(insErr?.message) },
+    )
   if (pickedRole) await setInvitationCustomRole(inv.id, pickedRole.id)
+  if (mailboxes.length) {
+    try {
+      await saveInvitationMailboxes(inv.id, mailGrants)
+    } catch (e) {
+      // Bez wybranych skrzynek zaproszenie nie wychodzi: osoba zapraszająca spróbuje jeszcze raz
+      await supabase.from('company_invitations').delete().eq('id', inv.id)
+      return mailErrorResponse(e)
+    }
+  }
   await logAccessEvent({
     companyId: access.company.id,
     action: 'invited',
@@ -109,19 +174,33 @@ export async function POST(request: NextRequest) {
     target: { userId: existingUser?.id ?? null, email },
     role,
     permissions,
-    details: { invitation_id: inv.id, ...((access as { chiefOnly?: boolean }).chiefOnly ? { shared_by: access.user.id } : {}) },
+    details: {
+      invitation_id: inv.id,
+      ...(access.chiefOnly ? { shared_by: access.user.id } : {}),
+      ...(mailboxes.length ? { mailboxes: mailboxes.map(m => ({ email: m.email, from: 'none', to: m.level })) } : {}),
+    },
   })
 
   const link = `${appUrl()}/join/${token}`
   const emailSent = await trySendEmail(
     [email],
-    `Zaproszenie do firmy ${access.company.name} w aplikacji MiSKA – Moja Interaktywna Super Księgowa`,
-    `${access.user.name} zaprasza Cię do firmy ${access.company.name} jako: ${pickedRole?.name ?? roleLabel(role)}.\n\n` +
-      `Kliknij przycisk, aby przyjąć zaproszenie. Jeśli nie masz jeszcze konta, załóż je na ten adres e-mail (${email}).\n\n` +
-      `Jeśli masz już konto w MiSK, też kliknij przycisk – link potwierdza, że ten adres e-mail należy do Ciebie, i bez niego nie da się dołączyć do firmy.\n\n` +
+    `${existingUser ? 'Masz dostęp do firmy' : 'Zaproszenie do firmy'} ${access.company.name} w aplikacji MiSK – Moja Interaktywna Super Księgowa`,
+    `${access.user.name} zaprasza Cię do firmy ${access.company.name} jako: ${pickedRole?.name ?? accessLabel(role, permissions)}.\n\n` +
+      (existingUser
+        ? `Kliknij przycisk, a firma od razu pojawi się na Twojej liście firm. Link potwierdza, że ten adres e-mail należy do Ciebie – bez niego nie da się dołączyć do firmy.\n\n`
+        : `Kliknij przycisk, aby przyjąć zaproszenie. Jeśli nie masz jeszcze konta, załóż je na ten adres e-mail (${email}).\n\n`) +
       `Zaproszenie jest ważne ${INVITE_TTL_DAYS} dni.`,
     { label: 'Przyjmij zaproszenie', url: link },
   )
 
+  if (access.chiefOnly) {
+    await notifyOwnersAboutShare(
+      access.company,
+      SHARE_TEXTS.ownerTitle(access.user.name),
+      SHARE_TEXTS.ownerBody(access.user.name, access.company.name, email),
+      SHARE_TEXTS.ownerPush(access.user.name, email),
+      true,
+    ).catch(e => console.error('[team] powiadomienie o udostępnieniu:', (e as Error).message))
+  }
   return NextResponse.json({ success: true, id: inv.id, link, emailSent })
 }

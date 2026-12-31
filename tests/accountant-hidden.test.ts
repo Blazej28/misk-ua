@@ -12,8 +12,17 @@ describe('moduły właściciela niewidoczne dla księgowej', () => {
       '/invoices/projects/pracownicy',
       '/invoices/protokoly-robot',
       '/przechowalnia',
-    ]) expect(isOwnerToolPath(p)).toBe(true)
-    for (const p of ['/invoices', '/invoices?tab=sales', '/invoices/projects', '/invoices/wz', '/invoices/warehouse', '/invoices/noty', '/ksef'])
+    ])
+      expect(isOwnerToolPath(p)).toBe(true)
+    for (const p of [
+      '/invoices',
+      '/invoices?tab=sales',
+      '/invoices/projects',
+      '/invoices/wz',
+      '/invoices/warehouse',
+      '/invoices/noty',
+      '/ksef',
+    ])
       expect(isOwnerToolPath(p)).toBe(false)
   })
 

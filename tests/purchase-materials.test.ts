@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { isMaterialLine, lineUnitNet, linkRuleFor, materialCategory, materialName, parsePackage } from '@/lib/invoicing/purchase-materials'
+import {
+  isMaterialLine,
+  lineUnitNet,
+  linkRuleFor,
+  materialCategory,
+  materialName,
+  parsePackage,
+} from '@/lib/invoicing/purchase-materials'
 
 describe('pozycje faktur zakupowych → materiały', () => {
   it('rozpoznaje materiały i pomija narzędzia oraz usługi', () => {
@@ -52,8 +59,14 @@ describe('cena materiału z faktury', () => {
   it('przelicza cenę na opakowanie materiału', async () => {
     const { priceForMaterial } = await import('@/lib/invoicing/purchase-prices-store')
     // fuga 2 kg za 20,56 zł → materiał 5 kg: 51,40 zł
-    expect(priceForMaterial({ unit_net: 20.56, package_qty: 2, package_unit: 'kg' }, { unit: 'kg', package_qty: 5 })).toBe(51.4)
-    expect(priceForMaterial({ unit_net: 21.6, package_qty: 4, package_unit: 'mb' }, { unit: 'mb', package_qty: 3 })).toBe(16.2)
-    expect(priceForMaterial({ unit_net: 10, package_qty: 1, package_unit: 'szt.' }, { unit: 'kg', package_qty: 5 })).toBeNull()
+    expect(
+      priceForMaterial({ unit_net: 20.56, package_qty: 2, package_unit: 'kg' }, { unit: 'kg', package_qty: 5 }),
+    ).toBe(51.4)
+    expect(
+      priceForMaterial({ unit_net: 21.6, package_qty: 4, package_unit: 'mb' }, { unit: 'mb', package_qty: 3 }),
+    ).toBe(16.2)
+    expect(
+      priceForMaterial({ unit_net: 10, package_qty: 1, package_unit: 'szt.' }, { unit: 'kg', package_qty: 5 }),
+    ).toBeNull()
   })
 })

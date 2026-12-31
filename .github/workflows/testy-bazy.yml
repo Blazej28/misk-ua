@@ -1,0 +1,99 @@
+# Testy na prawdziwym Postgresie (przegląd architektury, etap 2.7): numeracja faktur i limity przy równoległych
+# żądaniach, unikalne indeksy przeciw dublom, listy płac w transakcji, izolacja firm (RLS, brak grantów dla anon).
+# Baza: schemat z db/schemat-public.sql plus nowsze migracje z scripts. Bez sekretu bazy produkcyjnej.
+# Testy: tests/db/*.test.ts, lokalnie: TEST_DB_URL=postgresql://… pnpm test:db
+name: Testy bazy
+on:
+  pull_request:
+    branches: [main]
+  # main: raz na dobę zamiast po każdym scaleniu (decyzja właściciela 28.12.2026, koszty Actions). Każdy PR przechodzi
+  # te same testy przed scaleniem; nocny przebieg łapie błędy z połączenia kilku zmian (ok. 2:30 czasu polskiego zimą, 3:30 latem).
+  schedule:
+    - cron: '30 1 * * *'
+  # PR ze schematem bazy otwiera automat (GITHUB_TOKEN), a taki PR sam nie uruchamia checków – „Schemat bazy” woła je tędy
+  workflow_dispatch:
+concurrency:
+  group: testy-bazy-${{ github.ref }}
+  # PR: starszy przebieg anulowany przy nowym commicie; main: nocny przebieg zawsze do końca
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+permissions:
+  contents: read
+jobs:
+  testy-bazy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_PASSWORD: test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      TEST_DB_URL: postgresql://postgres:test@localhost:5432/postgres
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+      - name: psql 17
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y >/dev/null
+          sudo apt-get install -y -qq postgresql-client-17
+          echo /usr/lib/postgresql/17/bin >> "$GITHUB_PATH"
+      - name: Baza testowa (schemat + nowe migracje z PR)
+        env:
+          # Zawsze schemat z pliku + migracje z main i PR: testy nie potrzebują sekretu bazy produkcyjnej
+          SCHEMA_FILE: db/schemat-public.sql
+          MIGRATIONS_DIR: scripts
+          BASE_REF: ${{ github.base_ref }}
+          PGCONNECT_TIMEOUT: '20'
+        run: |
+          set -euo pipefail
+          source .github/scripts/baza-testowa.sh
+          przygotuj_baze
+          run() { psql "$TEST_DB_URL" -X -q -v ON_ERROR_STOP=1 -1 -f "scripts/$1"; }
+          # Pliki NNN-nazwa.sql zmienione w podanym zakresie, po kolei, bez cofających i ręcznych
+          migracje() {
+            git diff --name-only --diff-filter=AM "$1" -- scripts | sed 's#^scripts/##' \
+              | { grep -E '^[0-9]{3}-.*\.sql$' || true; } | { grep -viE -- '-rollback\.sql$' || true; } | sort -t- -k1,1n -k2 \
+              | while read -r f; do grep -qiE '^\s*--\s*misk:recznie' "scripts/$f" || echo "$f"; done
+          }
+          pr=''
+          if [ -n "${BASE_REF:-}" ]; then
+            git fetch -q --no-tags origin "$BASE_REF"
+            pr=$(migracje "origin/$BASE_REF...HEAD")
+          fi
+          # Plik schematu odświeża osobny PR już po migracjach, więc zaraz po scaleniu jest starszy niż main.
+          # Dokładamy migracje scalone od ostatniej zmiany pliku (razem z tym samym commitem; są idempotentne).
+          schemat=$(git log -1 --format=%H -- "$SCHEMA_FILE")
+          for f in $(migracje "$schemat^..HEAD"); do
+            grep -qxF "$f" <<< "$pr" && continue
+            echo "Migracja z main, której nie ma jeszcze w pliku schematu: $f"
+            run "$f"
+          done
+          if [ -n "$pr" ]; then
+            for f in $pr; do
+              echo "Migracja z PR: $f"
+              # Idempotentność i ROLLBACK są tu, bo ten check jest wymagany do scalenia, a „Test migracji” nie (AR5-N06)
+              run "$f"
+              run "$f" || { echo "::error::$f nie jest idempotentna (drugie uruchomienie)"; exit 1; }
+              rb="${f%.sql}-ROLLBACK.sql"
+              if [ -f "scripts/$rb" ]; then
+                run "$rb" || { echo "::error::$rb nie działa"; exit 1; }
+                run "$f" || { echo "::error::$f nie działa po ROLLBACK"; exit 1; }
+              fi
+            done
+          fi
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+        with:
+          version: 10
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Testy bazy (vitest)
+        run: pnpm test:db

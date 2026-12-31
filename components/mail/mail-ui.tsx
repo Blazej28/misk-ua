@@ -46,10 +46,26 @@ export function SenderAvatar({ addr, size = 36 }: { addr: MailAddress | null | u
 /** Licznik: 3941 → „3,9 tys.”, 20986 → „21 tys.” (pełna liczba w podpowiedzi). */
 export function compactCount(n: number): string {
   if (n < 1000) return String(n)
-  return new Intl.NumberFormat(MAIL_LOCALE, { notation: 'compact', maximumFractionDigits: n < 10_000 ? 1 : 0 }).format(n)
+  return new Intl.NumberFormat(MAIL_LOCALE, { notation: 'compact', maximumFractionDigits: n < 10_000 ? 1 : 0 }).format(
+    n,
+  )
 }
 
-export function IconAction({ label, onClick, children, active, disabled, className = '' }: { label: string; onClick?: () => void; children: ReactNode; active?: boolean; disabled?: boolean; className?: string }) {
+export function IconAction({
+  label,
+  onClick,
+  children,
+  active,
+  disabled,
+  className = '',
+}: {
+  label: string
+  onClick?: () => void
+  children: ReactNode
+  active?: boolean
+  disabled?: boolean
+  className?: string
+}) {
   return (
     <Tooltip>
       <TooltipTrigger asChild>
@@ -69,7 +85,17 @@ export function IconAction({ label, onClick, children, active, disabled, classNa
 }
 
 /** Uchwyt do przeciągania granicy paneli (mysz i dotyk); onMove dostaje przesunięcie od początku przeciągania. */
-export function Splitter({ dir, onMove, onEnd, label }: { dir: 'x' | 'y'; onMove: (delta: number) => void; onEnd: () => void; label: string }) {
+export function Splitter({
+  dir,
+  onMove,
+  onEnd,
+  label,
+}: {
+  dir: 'x' | 'y'
+  onMove: (delta: number) => void
+  onEnd: () => void
+  label: string
+}) {
   const start = useRef<number | null>(null)
   return (
     <div

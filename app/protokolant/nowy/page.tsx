@@ -9,8 +9,17 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Label } from '@/components/ui/label'
 import { plDateShort, type SiteProtocolItem } from '@/lib/invoicing/site-protocols'
-import { api } from '@/components/invoicing/api'
-import { emptyProtocolForm, projectContractNumbers, protocolPayload, SiteProtocolForm, type ProtocolProject, type SiteProtocolFormValues } from '@/components/protocols/site-protocol-form'
+import { api } from '@/lib/http/client'
+import { invoiceItemsForProtocol } from '@/lib/invoicing/writer-invoices-core'
+import type { SalesInvoice, SalesInvoiceItem } from '@/components/invoicing/api'
+import {
+  emptyProtocolForm,
+  projectContractNumbers,
+  protocolPayload,
+  SiteProtocolForm,
+  type ProtocolProject,
+  type SiteProtocolFormValues,
+} from '@/components/protocols/site-protocol-form'
 import { ProjectRequestDialog } from '@/components/protocols/project-request-dialog'
 
 interface Company {
@@ -47,6 +56,7 @@ function NewProtocol() {
   const sp = useSearchParams()
   const firma = sp.get('firma')
   const projekt = sp.get('projekt')
+  const faktura = sp.get('faktura')
   const [company, setCompany] = useState<Company | null>(null)
   const [busy, setBusy] = useState(false)
   const [asking, setAsking] = useState(false)
@@ -54,6 +64,26 @@ function NewProtocol() {
   const [base, setBase] = useState('')
   const [added, setAdded] = useState<string | null>(null)
   const [reading, setReading] = useState(false)
+  // „Protokół” przy fakturze: nazwy prac, jednostki i stawki z tej faktury
+  const [fromInvoice, setFromInvoice] = useState<{
+    id: string
+    number: string | null
+    items: ReturnType<typeof invoiceItemsForProtocol>
+  } | null>(null)
+
+  useEffect(() => {
+    if (!faktura) return
+    api<{ invoice: SalesInvoice; items: SalesInvoiceItem[] }>(
+      `/api/protokolant/invoices/${encodeURIComponent(faktura)}`,
+    )
+      .then(r =>
+        setFromInvoice({ id: faktura, number: r.invoice.number, items: invoiceItemsForProtocol(r.items ?? []) }),
+      )
+      .catch(e => {
+        toast.error((e as Error).message)
+        setFromInvoice({ id: faktura, number: null, items: [] })
+      })
+  }, [faktura])
 
   // „Wgraj plik jako szablon”: własny protokół (PDF / zdjęcie) – AI przepisuje strony, budowę, umowę,
   // przedstawicieli i prace; potem wszystko można zmienić w formularzu
@@ -103,7 +133,13 @@ function NewProtocol() {
         method: 'POST',
         body: JSON.stringify({ ...protocolPayload(v), company_id: company.company_id, submit }),
       })
-      toast.success(r.approved ? `Protokół ${r.number} zatwierdzony – możesz wystawić fakturę w firmie` : submit ? `Protokół ${r.number} wysłany do zatwierdzenia` : `Zapisano szkic ${r.number}`)
+      toast.success(
+        r.approved
+          ? `Protokół ${r.number} zatwierdzony – możesz wystawić fakturę w firmie`
+          : submit
+            ? `Protokół ${r.number} wysłany do zatwierdzenia`
+            : `Zapisano szkic ${r.number}`,
+      )
       router.replace(`/protokolant/${r.id}`)
     } catch (e) {
       toast.error((e as Error).message)
@@ -111,16 +147,25 @@ function NewProtocol() {
     }
   }
 
-  if (!company) return <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
+  if (!company || (faktura && !fromInvoice)) return <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
   // Projekt z linku „Protokół” przy projekcie: od razu podpowiadamy budowę, umowę i zleceniodawcę
-  const chosen = company.projects.find(p => p.id === projekt) ?? (company.projects.length === 1 ? company.projects[0] : null)
+  const chosen =
+    company.projects.find(p => p.id === projekt) ?? (company.projects.length === 1 ? company.projects[0] : null)
   // Zleceniodawca z projektu ma pierwszeństwo przed domyślnym (protokolant może obsługiwać kilku niepowiązanych zleceniodawców)
   const otherClient = !!chosen?.buyer_name && chosen.buyer_name !== company.defaults.client_name
   const fromProject = chosen
     ? {
         project_id: chosen.id,
         site: chosen.name,
-        ...(otherClient ? { client_name: chosen.buyer_name, client_nip: chosen.buyer_nip ?? '', client_address: '', client_representative: '', contract_number: '' } : {}),
+        ...(otherClient
+          ? {
+              client_name: chosen.buyer_name,
+              client_nip: chosen.buyer_nip ?? '',
+              client_address: '',
+              client_representative: '',
+              contract_number: '',
+            }
+          : {}),
         ...(chosen.buyer_nip ? { client_nip: chosen.buyer_nip } : {}),
         ...(projectContractNumbers(chosen)[0] ? { contract_number: projectContractNumbers(chosen)[0] } : {}),
       }
@@ -129,7 +174,9 @@ function NewProtocol() {
   const tpl = templates.find(t => t.id === base) ?? null
   const fromTemplate = tpl
     ? {
-        ...(tpl.project_id && company.projects.some(p => p.id === tpl.project_id) ? { project_id: tpl.project_id } : { project_id: '' }),
+        ...(tpl.project_id && company.projects.some(p => p.id === tpl.project_id)
+          ? { project_id: tpl.project_id }
+          : { project_id: '' }),
         site: tpl.site ?? '',
         contract_number: tpl.contract_number ?? '',
         client_name: tpl.client_name ?? '',
@@ -137,15 +184,30 @@ function NewProtocol() {
         client_address: tpl.client_address ?? '',
         client_representative: tpl.client_representative ?? '',
         contractor_representative: tpl.contractor_representative ?? '',
-        items: tpl.fromFile ? (tpl.items ?? []) : (tpl.items ?? []).map(i => ({ ...i, quantity: '' as unknown as number })),
+        items: tpl.fromFile
+          ? (tpl.items ?? [])
+          : (tpl.items ?? []).map(i => ({ ...i, quantity: '' as unknown as number })),
       }
     : {}
   // Prace z wcześniejszych protokołów do wyboru (najnowsza stawka)
-  const suggestions = [...new Map(templates.flatMap(t => t.items ?? []).reverse().map(i => [i.name.trim().toLowerCase(), { name: i.name.trim(), unit: i.unit, unit_price: i.unit_price }])).values()]
+  const suggestions = [
+    ...new Map(
+      templates
+        .flatMap(t => t.items ?? [])
+        .reverse()
+        .map(i => [i.name.trim().toLowerCase(), { name: i.name.trim(), unit: i.unit, unit_price: i.unit_price }]),
+    ).values(),
+  ]
     .filter(x => x.name)
     .sort((a, b) => a.name.localeCompare(b.name, 'pl'))
   // Przedstawiciele zleceniodawcy z zaproszenia i wcześniejszych protokołów – do wyboru, zawsze też do wpisania ręcznie
-  const reps = [...new Set([company.defaults.client_representative, ...templates.map(t => t.client_representative)].map(r => (r ?? '').trim()).filter(Boolean))]
+  const reps = [
+    ...new Set(
+      [company.defaults.client_representative, ...templates.map(t => t.client_representative)]
+        .map(r => (r ?? '').trim())
+        .filter(Boolean),
+    ),
+  ]
   const clientName = company.defaults.client_nip ? company.defaults.client_name || null : null
   return (
     <div className="space-y-4">
@@ -158,13 +220,17 @@ function NewProtocol() {
         <h1 className="text-xl font-semibold">Nowy protokół odbioru robót · {company.company_name}</h1>
       </div>
       <Card>
-          <CardContent className="flex flex-wrap items-end gap-3 pt-6">
-            {templates.length > 0 && (
+        <CardContent className="flex flex-wrap items-end gap-3 pt-6">
+          {templates.length > 0 && (
             <div className="min-w-[16rem] flex-1 space-y-1.5">
               <Label className="flex items-center gap-1.5">
                 <Copy className="h-4 w-4 text-muted-foreground" /> Zacznij od
               </Label>
-              <select className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm" value={base} onChange={e => setBase(e.target.value)}>
+              <select
+                className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+                value={base}
+                onChange={e => setBase(e.target.value)}
+              >
                 <option value="">Nowy protokół (dane z zaproszenia i projektu)</option>
                 {templates.map(t => (
                   <option key={t.id} value={t.id}>
@@ -175,29 +241,37 @@ function NewProtocol() {
                 ))}
               </select>
             </div>
-            )}
-            <Button variant="outline" disabled={reading} asChild>
-              <label className="cursor-pointer">
-                {reading ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <FileUp className="mr-1.5 h-4 w-4" />}
-                {reading ? 'Czytam plik…' : 'Wgraj swój protokół jako szablon'}
-                <input
-                  type="file"
-                  accept="application/pdf,image/jpeg,image/png,image/webp"
-                  className="hidden"
-                  disabled={reading}
-                  onChange={e => {
-                    const f = e.target.files?.[0]
-                    e.target.value = ''
-                    if (f) void fromFile(f)
-                  }}
-                />
-              </label>
-            </Button>
-            <p className="max-w-md text-xs text-muted-foreground">
-              Szablon podstawi zleceniodawcę, budowę, umowę, przedstawicieli i prace ze stawkami. Wpisz tylko ilości i okres. Możesz też wgrać własny protokół (PDF albo zdjęcie) – dane z niego trafią do formularza do poprawienia.
-            </p>
-          </CardContent>
-        </Card>
+          )}
+          <Button variant="outline" disabled={reading} asChild>
+            <label className="cursor-pointer">
+              {reading ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <FileUp className="mr-1.5 h-4 w-4" />}
+              {reading ? 'Czytam plik…' : 'Wgraj swój protokół jako szablon'}
+              <input
+                type="file"
+                accept="application/pdf,image/jpeg,image/png,image/webp"
+                className="hidden"
+                disabled={reading}
+                onChange={e => {
+                  const f = e.target.files?.[0]
+                  e.target.value = ''
+                  if (f) void fromFile(f)
+                }}
+              />
+            </label>
+          </Button>
+          <p className="max-w-md text-xs text-muted-foreground">
+            Szablon podstawi zleceniodawcę, budowę, umowę, przedstawicieli i prace ze stawkami. Wpisz tylko ilości i
+            okres. Możesz też wgrać własny protokół (PDF albo zdjęcie) – dane z niego trafią do formularza do
+            poprawienia.
+          </p>
+        </CardContent>
+      </Card>
+      {!tpl && !!fromInvoice?.items.length && (
+        <p className="rounded-md border bg-muted/40 px-3 py-2 text-sm">
+          Na podstawie faktury {fromInvoice.number}: prace są już wpisane. Wpisz ilości i okres, sprawdź stawki (przy
+          ryczałcie wpisz nową kwotę).
+        </p>
+      )}
       <SiteProtocolForm
         key={base || 'new'}
         busy={busy}
@@ -212,6 +286,7 @@ function NewProtocol() {
         initial={emptyProtocolForm({
           ...company.defaults,
           ...(tpl ? {} : fromProject),
+          ...(!tpl && fromInvoice?.items.length ? { items: fromInvoice.items } : {}),
           ...fromTemplate,
           contractor_name: company.contractor.name,
           contractor_nip: company.contractor.nip ?? '',
@@ -225,7 +300,9 @@ function NewProtocol() {
         open={asking}
         onOpenChange={setAsking}
         onCreated={p => {
-          setCompany(c => (c ? { ...c, projects: c.projects.some(x => x.id === p.id) ? c.projects : [...c.projects, p] } : c))
+          setCompany(c =>
+            c ? { ...c, projects: c.projects.some(x => x.id === p.id) ? c.projects : [...c.projects, p] } : c,
+          )
           setAdded(p.id)
         }}
       />

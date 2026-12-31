@@ -1,15 +1,10 @@
+import { apiError } from '@/lib/http/api-errors'
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { jsonError } from '@/lib/auth/company-access'
 import { addEvent, loadGroup, notifyTimesheet, timesheetAccess } from '@/lib/hr/timesheets/server'
-import {
-  actionSchema,
-  canDo,
-  mergeIntoMonth,
-  sheetTotal,
-  type Timesheet,
-  type TimesheetStatus,
-} from '@/lib/hr/timesheets/core'
+import { canDo, mergeIntoMonth, sheetTotal, type Timesheet, type TimesheetStatus } from '@/lib/hr/timesheets/core'
+import { actionSchema } from '@/lib/hr/timesheets/schema'
 import type { MonthRow } from '@/lib/hr/attendance/rows'
 import { TT } from '@/lib/hr/timesheets/texts'
 
@@ -71,7 +66,7 @@ export async function POST(request: NextRequest, ctx: Ctx) {
   const { action, confirm, name, note } = parsed.data
   const sheet = await loadSheet(id)
   if (!sheet) return jsonError(404, 'Nie znaleziono listy')
-  const a = await timesheetAccess(sheet.company_id)
+  const a = await timesheetAccess(sheet.company_id, { write: true })
   if (a.error) return a.error
   const leader = a.leaderGroupIds.includes(sheet.group_id)
   if (!canDo(action, sheet.status, { leader, hr: a.hr })) {
@@ -97,7 +92,7 @@ export async function POST(request: NextRequest, ctx: Ctx) {
       .eq('status', sheet.status)
       .select('*')
       .maybeSingle()
-    if (error) return { error: jsonError(500, 'Nie udało się zapisać') }
+    if (error) return { error: apiError(500, 'save_failed') }
     if (!data) return { error: jsonError(409, TT.errState) }
     return { data: data as Timesheet }
   }

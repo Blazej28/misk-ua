@@ -37,7 +37,10 @@ export function removeBackground(data: Uint8ClampedArray, level: number) {
 
 /** Najmniejszy prostokąt z widocznym tuszem (z małym marginesem). */
 export function inkBounds(data: Uint8ClampedArray, w: number, h: number) {
-  let x0 = w, y0 = h, x1 = -1, y1 = -1
+  let x0 = w,
+    y0 = h,
+    x1 = -1,
+    y1 = -1
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
       if (data[(y * w + x) * 4 + 3] > 24) {
@@ -50,10 +53,18 @@ export function inkBounds(data: Uint8ClampedArray, w: number, h: number) {
   }
   if (x1 < 0) return null
   const m = Math.round(Math.max(w, h) * 0.01)
-  return { x: Math.max(0, x0 - m), y: Math.max(0, y0 - m), w: Math.min(w, x1 + m + 1) - Math.max(0, x0 - m), h: Math.min(h, y1 + m + 1) - Math.max(0, y0 - m) }
+  return {
+    x: Math.max(0, x0 - m),
+    y: Math.max(0, y0 - m),
+    w: Math.min(w, x1 + m + 1) - Math.max(0, x0 - m),
+    h: Math.min(h, y1 + m + 1) - Math.max(0, y0 - m),
+  }
 }
 
-export async function prepareStamp(img: HTMLImageElement, level: number): Promise<{ blob: Blob; url: string; width: number; height: number } | null> {
+export async function prepareStamp(
+  img: HTMLImageElement,
+  level: number,
+): Promise<{ blob: Blob; url: string; width: number; height: number } | null> {
   const scale = Math.min(1, MAX_SIDE / Math.max(img.naturalWidth, img.naturalHeight))
   const w = Math.max(1, Math.round(img.naturalWidth * scale))
   const h = Math.max(1, Math.round(img.naturalHeight * scale))

@@ -1,10 +1,47 @@
 /**
- * Forma grzecznościowa (Pan / Pani) z polskiego imienia. Bez pewności zwraca null – MiSKA pisze wtedy bezosobowo,
+ * Forma grzecznościowa (Pan / Pani) z polskiego imienia. Bez pewności zwraca null – MiSKa pisze wtedy bezosobowo,
  * zamiast zgadywać (wcześniej zwracała się „Pani” do Piotra).
  */
 
-const MALE_A = new Set(['kuba', 'barnaba', 'bonawentura', 'kosma', 'jarema', 'zawisza', 'dyzma', 'juda', 'boryna', 'sasza', 'misza', 'nikita', 'luca', 'andrea'])
-const FEMALE_OTHER = new Set(['beatrycze', 'noemi', 'miriam', 'nel', 'inez', 'karmen', 'dagmar', 'abigail', 'rut', 'ester', 'esther', 'carmen', 'ingrid', 'astrid', 'margot', 'rachel', 'mercedes', 'dolores', 'iris', 'lilith', 'sigrid'])
+const MALE_A = new Set([
+  'kuba',
+  'barnaba',
+  'bonawentura',
+  'kosma',
+  'jarema',
+  'zawisza',
+  'dyzma',
+  'juda',
+  'boryna',
+  'sasza',
+  'misza',
+  'nikita',
+  'luca',
+  'andrea',
+])
+const FEMALE_OTHER = new Set([
+  'beatrycze',
+  'noemi',
+  'miriam',
+  'nel',
+  'inez',
+  'karmen',
+  'dagmar',
+  'abigail',
+  'rut',
+  'ester',
+  'esther',
+  'carmen',
+  'ingrid',
+  'astrid',
+  'margot',
+  'rachel',
+  'mercedes',
+  'dolores',
+  'iris',
+  'lilith',
+  'sigrid',
+])
 
 export function addressForm(fullName: string | null | undefined): 'Pan' | 'Pani' | null {
   const raw = (fullName ?? '').trim().split(/\s+/)[0] ?? ''

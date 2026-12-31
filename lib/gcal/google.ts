@@ -1,3 +1,4 @@
+import { assertNoRecoveryWrite, isRecoveryMode } from '@/lib/kopie/tryb-odtworzenia'
 import type { GoogleEvent } from './core'
 
 /**
@@ -14,8 +15,10 @@ import type { GoogleEvent } from './core'
 export const GOOGLE_SCOPES = 'openid email https://www.googleapis.com/auth/calendar.events'
 const API = 'https://www.googleapis.com/calendar/v3'
 
-export const googleConfigured = () => !!process.env.GOOGLE_CALENDAR_CLIENT_ID && !!process.env.GOOGLE_CALENDAR_CLIENT_SECRET
-export const googleRedirectUri = (origin: string) => `${process.env.GOOGLE_CALENDAR_REDIRECT_ORIGIN || origin}/api/kalendarz-google/callback`
+export const googleConfigured = () =>
+  !!process.env.GOOGLE_CALENDAR_CLIENT_ID && !!process.env.GOOGLE_CALENDAR_CLIENT_SECRET
+export const googleRedirectUri = (origin: string) =>
+  `${process.env.GOOGLE_CALENDAR_REDIRECT_ORIGIN || origin}/api/kalendarz-google/callback`
 
 export class GoogleCalError extends Error {
   constructor(
@@ -65,10 +68,22 @@ async function tokenRequest(body: Record<string, string>): Promise<GoogleTokens>
   const res = await fetch('https://oauth2.googleapis.com/token', {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({ client_id: process.env.GOOGLE_CALENDAR_CLIENT_ID!, client_secret: process.env.GOOGLE_CALENDAR_CLIENT_SECRET!, ...body }),
+    body: new URLSearchParams({
+      client_id: process.env.GOOGLE_CALENDAR_CLIENT_ID!,
+      client_secret: process.env.GOOGLE_CALENDAR_CLIENT_SECRET!,
+      ...body,
+    }),
     signal: AbortSignal.timeout(15_000),
   })
-  const j = (await res.json().catch(() => ({}))) as { access_token?: string; refresh_token?: string; expires_in?: number; id_token?: string; scope?: string; error?: string; error_description?: string }
+  const j = (await res.json().catch(() => ({}))) as {
+    access_token?: string
+    refresh_token?: string
+    expires_in?: number
+    id_token?: string
+    scope?: string
+    error?: string
+    error_description?: string
+  }
   if (!res.ok || !j.access_token) {
     if (j.error === 'invalid_grant') throw new GoogleCalError('expired', 401, 'expired')
     throw new GoogleCalError(`${j.error_description ?? j.error ?? res.status}`.slice(0, 200), 502)
@@ -82,15 +97,26 @@ async function tokenRequest(body: Record<string, string>): Promise<GoogleTokens>
   }
 }
 
-export const exchangeGoogleCode = (code: string, redirectUri: string) => tokenRequest({ grant_type: 'authorization_code', code, redirect_uri: redirectUri })
-export const refreshGoogleToken = (refreshToken: string) => tokenRequest({ grant_type: 'refresh_token', refresh_token: refreshToken })
+export const exchangeGoogleCode = (code: string, redirectUri: string) =>
+  tokenRequest({ grant_type: 'authorization_code', code, redirect_uri: redirectUri })
+export const refreshGoogleToken = (refreshToken: string) =>
+  tokenRequest({ grant_type: 'refresh_token', refresh_token: refreshToken })
 
 /** Cofnięcie zgody w Google przy „Odłącz” (błąd nie blokuje odłączenia). */
 export async function revokeGoogleToken(token: string): Promise<void> {
-  await fetch(`https://oauth2.googleapis.com/revoke?token=${encodeURIComponent(token)}`, { method: 'POST', signal: AbortSignal.timeout(10_000) }).catch(() => undefined)
+  if (isRecoveryMode()) return
+  await fetch(`https://oauth2.googleapis.com/revoke?token=${encodeURIComponent(token)}`, {
+    method: 'POST',
+    signal: AbortSignal.timeout(10_000),
+  }).catch(() => undefined)
 }
 
-async function api<T>(accessToken: string, path: string, init?: RequestInit & { query?: Record<string, string> }): Promise<T> {
+async function api<T>(
+  accessToken: string,
+  path: string,
+  init?: RequestInit & { query?: Record<string, string> },
+): Promise<T> {
+  assertNoRecoveryWrite(init?.method)
   const u = new URL(`${API}${path}`)
   for (const [k, v] of Object.entries(init?.query ?? {})) u.searchParams.set(k, v)
   const res = await fetch(u, {
@@ -112,7 +138,14 @@ async function api<T>(accessToken: string, path: string, init?: RequestInit & { 
 const cal = (calendarId: string) => `/calendars/${encodeURIComponent(calendarId || 'primary')}`
 
 /** Wydarzenia z przedziału (powtarzające się rozwinięte), najwyżej 250. */
-export async function listGoogleEvents(accessToken: string, calendarId: string, from: Date, to: Date, timeZone: string, q?: string | null): Promise<GoogleEvent[]> {
+export async function listGoogleEvents(
+  accessToken: string,
+  calendarId: string,
+  from: Date,
+  to: Date,
+  timeZone: string,
+  q?: string | null,
+): Promise<GoogleEvent[]> {
   const j = await api<{ items?: GoogleEvent[] }>(accessToken, `${cal(calendarId)}/events`, {
     query: {
       timeMin: from.toISOString(),
@@ -131,7 +164,10 @@ export const insertGoogleEvent = (accessToken: string, calendarId: string, body:
   api<GoogleEvent>(accessToken, `${cal(calendarId)}/events`, { method: 'POST', body: JSON.stringify(body) })
 
 export const patchGoogleEvent = (accessToken: string, calendarId: string, eventId: string, body: GoogleEvent) =>
-  api<GoogleEvent>(accessToken, `${cal(calendarId)}/events/${encodeURIComponent(eventId)}`, { method: 'PATCH', body: JSON.stringify(body) })
+  api<GoogleEvent>(accessToken, `${cal(calendarId)}/events/${encodeURIComponent(eventId)}`, {
+    method: 'PATCH',
+    body: JSON.stringify(body),
+  })
 
 export async function deleteGoogleEvent(accessToken: string, calendarId: string, eventId: string): Promise<void> {
   try {

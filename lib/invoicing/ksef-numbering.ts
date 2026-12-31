@@ -7,6 +7,7 @@
  *   żeby nowa faktura w aplikacji dostała kolejny wolny numer.
  */
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { fetchAll, allRows } from '@/lib/supabase/fetch-all'
 import { formatInvoiceNumber, latestInSequence, numberPeriod, type NumberReset } from './numbering'
 
 export interface DetectedNumbering {
@@ -72,7 +73,11 @@ type Parsed = { pattern: string; seq: number; number: string; date: string }
 function parseRows(rows: Row[]): Parsed[] {
   return rows
     .filter(r => r.invoice_number && r.issue_date)
-    .map(r => ({ ...templateOf(r.invoice_number!, r.issue_date!), number: r.invoice_number!, date: r.issue_date!.slice(0, 10) }))
+    .map(r => ({
+      ...templateOf(r.invoice_number!, r.issue_date!),
+      number: r.invoice_number!,
+      date: r.issue_date!.slice(0, 10),
+    }))
     .filter((r): r is Parsed => !!r.pattern)
 }
 
@@ -169,7 +174,24 @@ export function patternRegex(pattern: string, reset: NumberReset, issueDate: str
 /**
  * Najwyższy zajęty numer kolejny w okresie issueDate: faktury sprzedaży z KSeF,
  * faktury wystawione w aplikacji i licznik. Zwraca 0, gdy nic nie ma.
+ *
+ * includeCounter=false (wystawianie, po pobraniu numeru z licznika): pomija też faktury, którym numer dał TEN licznik
+ * (ta sama seria i okres, numer kolejny zgodny z number_seq) – licznik już je zna. Inaczej dwie faktury wystawiane
+ * w tej samej chwili widziały nawzajem swoje numery jako „zajęte z zewnątrz” i przeskakiwały je: przy 15 równoległych
+ * „Wystaw” numery 1, 3, 4, 5, 6, 12, 13… zamiast 1–15 (red team 18.12.2026, FIN-R2-01).
  */
+type SalesNumberRow = {
+  number: string | null
+  number_seq?: number | null
+  number_series?: string | null
+  number_period?: string | null
+}
+
+/** Numer nadany przez licznik tej serii i okresu (i nie zmieniony później ręcznie). */
+export function fromCounter(r: SalesNumberRow, series: string, period: string, seq: number): boolean {
+  return r.number_series === series && r.number_period === period && Number(r.number_seq) === seq
+}
+
 export async function usedSeqFloor(
   supabase: SupabaseClient,
   companyId: string,
@@ -182,32 +204,52 @@ export async function usedSeqFloor(
   const re = patternRegex(pattern, reset, issueDate)
   const period = numberPeriod(issueDate, reset)
   const y = issueDate.slice(0, 4)
-  let ksef = supabase
-    .from('ksef_imported_invoices')
-    .select('invoice_number')
-    .eq('company_id', companyId)
-    .eq('subject_type', 'Subject1')
-    .limit(5000)
-  if (reset !== 'never') ksef = ksef.gte('issue_date', `${Number(y) - 1}-01-01`).lte('issue_date', `${Number(y) + 1}-12-31`)
-  let archive = supabase.from('archived_invoices').select('number').eq('company_id', companyId).eq('kind', 'sale').limit(5000)
-  if (reset !== 'never') archive = archive.gte('issue_date', `${Number(y) - 1}-01-01`).lte('issue_date', `${Number(y) + 1}-12-31`)
+  // Supabase oddaje najwyżej 1000 wierszy (max-rows): .limit(5000) po cichu ucinał listę, więc w firmie z ponad
+  // 1000 faktur „najwyższy zajęty numer” bywał zaniżony i nowa faktura mogła dostać zajęty numer (ST-PERF-009).
+  // Strony po id + zawężenie do lat okresu (przy zerowaniu numeracji).
+  const from = `${Number(y) - 1}-01-01`
+  const to = `${Number(y) + 1}-12-31`
+  // Błąd odczytu = jak dawniej brak danych (0); przed duplikatem chroni i tak sprawdzenie numeru przy wystawieniu
+  const none = <T>(): T[] => []
   const [k, s, a] = await Promise.all([
-    ksef,
-    supabase
-      .from('sales_invoices')
-      .select('number')
-      .eq('company_id', companyId)
-      .not('number', 'is', null)
-      .limit(5000),
+    fetchAll<{ invoice_number: string | null }>((f, t) => {
+      let q = supabase
+        .from('ksef_imported_invoices')
+        .select('invoice_number')
+        .eq('company_id', companyId)
+        .eq('subject_type', 'Subject1')
+      if (reset !== 'never') q = q.gte('issue_date', from).lte('issue_date', to)
+      return q.order('id').range(f, t)
+    }).catch(none<{ invoice_number: string | null }>),
+    fetchAll<SalesNumberRow>((f, t) => {
+      let q = supabase
+        .from('sales_invoices')
+        .select('number, number_seq, number_series, number_period')
+        .eq('company_id', companyId)
+        .not('number', 'is', null)
+      if (reset !== 'never') q = q.gte('issue_date', from).lte('issue_date', to)
+      return q.order('id').range(f, t)
+    }).catch(none<SalesNumberRow>),
     // Faktury przeniesione z poprzedniego programu: ich numery też są zajęte
-    archive,
+    fetchAll<{ number: string | null }>((f, t) => {
+      let q = supabase.from('archived_invoices').select('number').eq('company_id', companyId).eq('kind', 'sale')
+      if (reset !== 'never') q = q.gte('issue_date', from).lte('issue_date', to)
+      return q.order('id').range(f, t)
+    }).catch(none<{ number: string | null }>),
   ])
   let max = 0
-  for (const r of (k.data ?? []) as { invoice_number: string | null }[]) {
+  for (const r of k) {
     const mm = r.invoice_number?.trim().match(re)
     if (mm) max = Math.max(max, Number(mm[1]))
   }
-  for (const r of [...((s.data ?? []) as { number: string | null }[]), ...((a.data ?? []) as { number: string | null }[])]) {
+  for (const r of s) {
+    const mm = r.number?.trim().match(re)
+    if (!mm) continue
+    const n = Number(mm[1])
+    if (!includeCounter && fromCounter(r, series, period, n)) continue
+    max = Math.max(max, n)
+  }
+  for (const r of a) {
     const mm = r.number?.trim().match(re)
     if (mm) max = Math.max(max, Number(mm[1]))
   }
@@ -245,35 +287,56 @@ export async function lastInSequence(
     .neq('status', 'cancelled')
     .gte('issue_date', from)
     .order('issue_date', { ascending: false })
-    .limit(2000)
   if (excludeInvoiceId) app = app.neq('id', excludeInvoiceId)
   const [a, k, r] = await Promise.all([
-    app,
-    supabase
-      .from('ksef_imported_invoices')
-      .select('invoice_number, issue_date')
-      .eq('company_id', companyId)
-      .eq('subject_type', 'Subject1')
-      .gte('issue_date', from)
-      .order('issue_date', { ascending: false })
-      .limit(2000),
-    supabase.from('archived_invoices').select('number, issue_date').eq('company_id', companyId).eq('kind', 'sale').gte('issue_date', from).order('issue_date', { ascending: false }).limit(2000),
+    allRows(app),
+    allRows(
+      supabase
+        .from('ksef_imported_invoices')
+        .select('invoice_number, issue_date')
+        .eq('company_id', companyId)
+        .eq('subject_type', 'Subject1')
+        .gte('issue_date', from)
+        .order('issue_date', { ascending: false }),
+    ),
+    allRows(
+      supabase
+        .from('archived_invoices')
+        .select('number, issue_date')
+        .eq('company_id', companyId)
+        .eq('kind', 'sale')
+        .gte('issue_date', from)
+        .order('issue_date', { ascending: false }),
+    ),
   ])
   return latestInSequence(
     [
-      ...((a.data ?? []) as { number: string | null; issue_date: string | null }[]).map(x => ({ number: x.number, date: x.issue_date })),
-      ...((k.data ?? []) as { invoice_number: string | null; issue_date: string | null }[]).map(x => ({ number: x.invoice_number, date: x.issue_date })),
-      ...((r.data ?? []) as { number: string | null; issue_date: string | null }[]).map(x => ({ number: x.number, date: x.issue_date })),
+      ...((a.data ?? []) as { number: string | null; issue_date: string | null }[]).map(x => ({
+        number: x.number,
+        date: x.issue_date,
+      })),
+      ...((k.data ?? []) as { invoice_number: string | null; issue_date: string | null }[]).map(x => ({
+        number: x.invoice_number,
+        date: x.issue_date,
+      })),
+      ...((r.data ?? []) as { number: string | null; issue_date: string | null }[]).map(x => ({
+        number: x.number,
+        date: x.issue_date,
+      })),
     ],
     re,
   )
 }
 
 /**
- * Faktury sprzedaży z KSeF do wykrycia wzoru. withArchive („Fakturuję tylko w MiSKA”): także faktury
+ * Faktury sprzedaży z KSeF do wykrycia wzoru. withArchive („Fakturuję tylko w MiSKa”): także faktury
  * przeniesione z poprzedniego programu, żeby numeracja szła dalej od ostatniej z nich.
  */
-export async function detectSeriesFromKsef(supabase: SupabaseClient, companyId: string, withArchive = false): Promise<DetectedNumbering[]> {
+export async function detectSeriesFromKsef(
+  supabase: SupabaseClient,
+  companyId: string,
+  withArchive = false,
+): Promise<DetectedNumbering[]> {
   const [{ data }, arch] = await Promise.all([
     supabase
       .from('ksef_imported_invoices')
@@ -281,7 +344,7 @@ export async function detectSeriesFromKsef(supabase: SupabaseClient, companyId: 
       .eq('company_id', companyId)
       .eq('subject_type', 'Subject1')
       .order('issue_date', { ascending: false })
-      .limit(2000),
+      .limit(1000),
     withArchive
       ? supabase
           .from('archived_invoices')
@@ -289,7 +352,7 @@ export async function detectSeriesFromKsef(supabase: SupabaseClient, companyId: 
           .eq('company_id', companyId)
           .eq('kind', 'sale')
           .order('issue_date', { ascending: false })
-          .limit(2000)
+          .limit(1000)
       : Promise.resolve({ data: [] as { number: string; issue_date: string }[] }),
   ])
   const seen = new Set(((data ?? []) as Row[]).map(r => r.invoice_number))

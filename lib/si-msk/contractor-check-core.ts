@@ -4,6 +4,8 @@
  * Teksty dla modelu po polsku (jak reszta instrukcji); MiSKa odpowiada w języku wersji.
  */
 
+import { round2 } from '@/lib/utils'
+
 export type FindingLevel = 'ok' | 'info' | 'warn' | 'risk' | 'manual'
 
 export interface Finding {
@@ -35,13 +37,21 @@ export interface PayHistory {
   oldestOverdueDays: number
 }
 
-const r2 = (n: number) => Math.round(n * 100) / 100
-const days = (from: string, to: string) => Math.round((Date.parse(`${to.slice(0, 10)}T00:00:00Z`) - Date.parse(`${from.slice(0, 10)}T00:00:00Z`)) / 86400000)
+const days = (from: string, to: string) =>
+  Math.round((Date.parse(`${to.slice(0, 10)}T00:00:00Z`) - Date.parse(`${from.slice(0, 10)}T00:00:00Z`)) / 86400000)
 
 /** Jak kontrahent płaci faktury tej firmy (wystawione, bez anulowanych i szkiców). */
 export function paymentHistory(rows: PayRow[], today: string): PayHistory {
   const issued = rows.filter(r => r.status === 'issued')
-  const h: PayHistory = { invoices: issued.length, paid: 0, paidLate: 0, avgLateDays: null, overdue: 0, overdueAmount: {}, oldestOverdueDays: 0 }
+  const h: PayHistory = {
+    invoices: issued.length,
+    paid: 0,
+    paidLate: 0,
+    avgLateDays: null,
+    overdue: 0,
+    overdueAmount: {},
+    oldestOverdueDays: 0,
+  }
   const lates: number[] = []
   for (const r of issued) {
     if (r.payment === 'paid') {
@@ -53,10 +63,10 @@ export function paymentHistory(rows: PayRow[], today: string): PayHistory {
       }
       continue
     }
-    const left = r2(r.gross - (r.paid || 0))
+    const left = round2(r.gross - (r.paid || 0))
     if (left <= 0.009 || !r.due || r.due >= today) continue
     h.overdue++
-    h.overdueAmount[r.currency || ''] = r2((h.overdueAmount[r.currency || ''] ?? 0) + left)
+    h.overdueAmount[r.currency || ''] = round2((h.overdueAmount[r.currency || ''] ?? 0) + left)
     h.oldestOverdueDays = Math.max(h.oldestOverdueDays, days(r.due, today))
   }
   if (lates.length) h.avgLateDays = Math.round((lates.reduce((s, x) => s + x, 0) / lates.length) * 10) / 10
@@ -66,17 +76,33 @@ export function paymentHistory(rows: PayRow[], today: string): PayHistory {
 /** Ocena z płatności u nas: ryzyko przy długich zaległościach, uwaga przy spóźnieniach. */
 export function paymentFinding(h: PayHistory, own: { url: string }): Finding {
   const source = 'Płatności u Ciebie (MiSK)'
-  if (!h.invoices) return { source, url: own.url, level: 'info', text: 'Ta firma nie wystawiała mu faktur sprzedaży w MiSK – brak historii płatności.' }
+  if (!h.invoices)
+    return {
+      source,
+      url: own.url,
+      level: 'info',
+      text: 'Ta firma nie wystawiała mu faktur sprzedaży w MiSK – brak historii płatności.',
+    }
   const sums = Object.entries(h.overdueAmount)
     .map(([c, v]) => `${v.toFixed(2)} ${c}`.trim())
     .join(' + ')
   const base = `${h.invoices} faktur, zapłacone ${h.paid}${h.avgLateDays != null ? `, średnio ${h.avgLateDays} dni po terminie` : ''}`
   if (h.overdue) {
     const level: FindingLevel = h.oldestOverdueDays >= 30 ? 'risk' : 'warn'
-    return { source, url: own.url, level, text: `${base}. PO TERMINIE: ${h.overdue} faktur na ${sums}, najstarsza ${h.oldestOverdueDays} dni.` }
+    return {
+      source,
+      url: own.url,
+      level,
+      text: `${base}. PO TERMINIE: ${h.overdue} faktur na ${sums}, najstarsza ${h.oldestOverdueDays} dni.`,
+    }
   }
   const late = h.avgLateDays != null && h.avgLateDays > 7
-  return { source, url: own.url, level: late ? 'warn' : 'ok', text: `${base}. Nic nie zalega.${late ? ' Zwykle płaci z opóźnieniem.' : ''}` }
+  return {
+    source,
+    url: own.url,
+    level: late ? 'warn' : 'ok',
+    text: `${base}. Nic nie zalega.${late ? ' Zwykle płaci z opóźnieniem.' : ''}`,
+  }
 }
 
 const MARK: Record<FindingLevel, string> = { ok: '✅', info: 'ℹ️', warn: '⚠️', risk: '❌', manual: '🔎' }
@@ -90,7 +116,13 @@ export function overall(findings: Finding[]): 'ryzyko' | 'uwaga' | 'bez zastrze�
   return 'brak danych'
 }
 
-export function reportText(o: { name: string; idLabel: string; id: string | null; findings: Finding[]; checkedAt: string }): string {
+export function reportText(o: {
+  name: string
+  idLabel: string
+  id: string | null
+  findings: Finding[]
+  checkedAt: string
+}): string {
   const auto = o.findings.filter(f => f.level !== 'manual')
   const manual = o.findings.filter(f => f.level === 'manual')
   return [

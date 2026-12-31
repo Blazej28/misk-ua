@@ -1,16 +1,19 @@
 'use client'
 
+import { TAX_TYPE_LABELS, type TaxType } from '@/lib/types'
+
+import { APP_LOCALE } from '@/lib/country'
 import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { AlertTriangle, Building2, Calculator, ExternalLink, FileText, Landmark, Loader2, Undo2 } from 'lucide-react'
 import { toast } from 'sonner'
+import { showPayrollImport } from '@/components/tax/payroll-toast'
 import { useApp } from '@/lib/context'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { formatDate } from '@/lib/utils'
-import { TAX_TYPE_LABELS, type TaxType } from '@/lib/types'
 import { TAX_AUTHORITY_LABEL, type TaxAuthority } from '@/lib/taxes/classify'
 import { InfoTip } from '@/components/personal/info-tip'
 
@@ -39,7 +42,8 @@ interface TaxTx {
   authority: TaxAuthority
 }
 
-const money = (n: number, cur = 'UAH') => `${n.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${cur}`
+const money = (n: number, cur = 'UAH') =>
+  `${n.toLocaleString('uk-UA', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${cur}`
 const AUTH_CLASS: Record<TaxAuthority, string> = {
   zus: 'bg-blue-100 text-blue-700 hover:bg-blue-100',
   us: 'bg-orange-100 text-orange-700 hover:bg-orange-100',
@@ -59,7 +63,9 @@ export default function ClientTaxesPage() {
     if (!activeCompany?.id) return
     setLoading(true)
     try {
-      const res = await fetch(`/api/client/taxes?company_id=${encodeURIComponent(activeCompany.id)}`, { cache: 'no-store' })
+      const res = await fetch(`/api/client/taxes?company_id=${encodeURIComponent(activeCompany.id)}`, {
+        cache: 'no-store',
+      })
       const j = await res.json().catch(() => ({}))
       if (!res.ok) throw new Error(j.error || 'Nie udało się pobrać danych')
       setDocs(j.documents ?? [])
@@ -79,7 +85,11 @@ export default function ClientTaxesPage() {
   const patch = async (id: string, body: Record<string, unknown>, ok: string) => {
     setBusy(id)
     try {
-      const res = await fetch(`/api/documents/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+      const res = await fetch(`/api/documents/${id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      })
       const j = await res.json().catch(() => ({}))
       if (!res.ok || !j.success) throw new Error(j.error || 'Nie udało się zapisać')
       toast.success(ok)
@@ -102,10 +112,17 @@ export default function ClientTaxesPage() {
       })
       const j = await res.json().catch(() => ({}))
       if (res.status === 409 && j.mismatch) {
-        toast.error(j.error, { duration: 15000, action: { label: 'Zapisz mimo to', onClick: () => void readTaxInfo(d, true) } })
+        toast.error(j.error, {
+          duration: 15000,
+          action: { label: 'Zapisz mimo to', onClick: () => void readTaxInfo(d, true) },
+        })
         return
       }
       if (!res.ok) throw new Error(j.error || 'Nie udało się odczytać dokumentu')
+      if (showPayrollImport(j)) {
+        await load()
+        return
+      }
       const items = (j.items ?? []) as { period: string; tax_type: string; amount: number }[]
       toast.success(
         `Do zapłaty: ${items.map(i => `${TAX_TYPE_LABELS[i.tax_type as TaxType] ?? i.tax_type} ${i.period.slice(5)}/${i.period.slice(0, 4)} ${money(i.amount, 'UAH')}`).join(', ')}.${j.matched ? ` Przypisano przelewy: ${j.matched}.` : ''}`,
@@ -122,7 +139,14 @@ export default function ClientTaxesPage() {
   const shownDocs = useMemo(() => docs.filter(d => !filter || d.tax_authority === filter), [docs, filter])
   const shownTxs = useMemo(() => txs.filter(t => !filter || t.authority === filter), [txs, filter])
   const paid = (a: TaxAuthority) =>
-    txs.filter(t => t.authority === a && t.amount < 0 && t.booking_date >= new Date(Date.now() - 365 * 86400000).toISOString().slice(0, 10)).reduce((s, t) => s - t.amount, 0)
+    txs
+      .filter(
+        t =>
+          t.authority === a &&
+          t.amount < 0 &&
+          t.booking_date >= new Date(Date.now() - 365 * 86400000).toISOString().slice(0, 10),
+      )
+      .reduce((s, t) => s - t.amount, 0)
 
   if (!activeCompany) {
     return (
@@ -138,7 +162,13 @@ export default function ClientTaxesPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight">Податки та ЄСВ <InfoTip icon="help" label="Co tu widać?">Документи й платежі компанії щодо ЄСВ і податків. Trafiają tu automatycznie z „Moje dokumenty” i wyciągów bankowych.</InfoTip></h1>
+        <h1 className="text-2xl font-bold tracking-tight">
+          Податки та ЄСВ{' '}
+          <InfoTip icon="help" label="Co tu widać?">
+            Документи й платежі компанії щодо ЄСВ і податків. Trafiają tu automatycznie z „Moje dokumenty” i wyciągów
+            bankowych.
+          </InfoTip>
+        </h1>
       </div>
 
       {canFinance && (
@@ -151,7 +181,9 @@ export default function ClientTaxesPage() {
               </CardHeader>
               <CardContent>
                 <div className="text-2xl font-bold">{money(paid(a))}</div>
-                <p className="text-xs text-muted-foreground">{txs.filter(t => t.authority === a).length} operacji z wyciągów</p>
+                <p className="text-xs text-muted-foreground">
+                  {txs.filter(t => t.authority === a).length} operacji z wyciągów
+                </p>
               </CardContent>
             </Card>
           ))}
@@ -159,7 +191,13 @@ export default function ClientTaxesPage() {
       )}
 
       <div className="flex flex-wrap gap-2">
-        {([['', 'Wszystko'], ['zus', 'ЄСВ'], ['us', 'Податки']] as const).map(([v, l]) => (
+        {(
+          [
+            ['', 'Wszystko'],
+            ['zus', 'ЄСВ'],
+            ['us', 'Податки'],
+          ] as const
+        ).map(([v, l]) => (
           <Button key={v} size="sm" variant={filter === v ? 'default' : 'outline'} onClick={() => setFilter(v)}>
             {l}
           </Button>
@@ -181,7 +219,11 @@ export default function ClientTaxesPage() {
             <CardContent>
               {shownDocs.length === 0 ? (
                 <p className="py-6 text-center text-sm text-muted-foreground">
-                  Документів щодо податків і ЄСВ ще немає. Додайте їх у розділі <Link className="underline" href="/client/documents?upload=1">Moje dokumenty</Link>, і вони з’являться тут самі.
+                  Документів щодо податків і ЄСВ ще немає. Додайте їх у розділі{' '}
+                  <Link className="underline" href="/client/documents?upload=1">
+                    Moje dokumenty
+                  </Link>
+                  , і вони з’являться тут самі.
                 </p>
               ) : (
                 <div className="overflow-x-auto">
@@ -197,7 +239,10 @@ export default function ClientTaxesPage() {
                     </TableHeader>
                     <TableBody>
                       {shownDocs.map(d => (
-                        <TableRow key={d.id} className={d.verification_status === 'to_verify' ? 'bg-red-50 dark:bg-red-950/30' : ''}>
+                        <TableRow
+                          key={d.id}
+                          className={d.verification_status === 'to_verify' ? 'bg-red-50 dark:bg-red-950/30' : ''}
+                        >
                           <TableCell className="max-w-[320px]">
                             <div className="truncate font-medium">{d.file_name}</div>
                             {d.verification_status === 'to_verify' && (
@@ -208,25 +253,51 @@ export default function ClientTaxesPage() {
                             )}
                           </TableCell>
                           <TableCell>
-                            <Badge className={AUTH_CLASS[d.tax_authority]}>{d.tax_authority === 'zus' ? 'ЄСВ' : 'Податкова'}</Badge>
+                            <Badge className={AUTH_CLASS[d.tax_authority]}>
+                              {d.tax_authority === 'zus' ? 'ЄСВ' : 'Податкова'}
+                            </Badge>
                           </TableCell>
                           <TableCell className="whitespace-nowrap">{formatDate(d.doc_date ?? d.created_at)}</TableCell>
-                          <TableCell className="whitespace-nowrap text-right">{d.amount !== null ? money(d.amount, d.currency ?? 'UAH') : '—'}</TableCell>
+                          <TableCell className="whitespace-nowrap text-right">
+                            {d.amount !== null ? money(d.amount, d.currency ?? 'UAH') : '—'}
+                          </TableCell>
                           <TableCell className="text-right">
                             <div className="flex justify-end gap-1">
                               {d.verification_status === 'to_verify' && (
-                                <Button size="sm" variant="outline" disabled={busy === d.id} onClick={() => patch(d.id, { verification_status: 'ok' }, 'Potwierdzono, że dokument dotyczy firmy')}>
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  disabled={busy === d.id}
+                                  onClick={() =>
+                                    patch(
+                                      d.id,
+                                      { verification_status: 'ok' },
+                                      'Potwierdzono, że dokument dotyczy firmy',
+                                    )
+                                  }
+                                >
                                   Dotyczy firmy
                                 </Button>
                               )}
                               {canFinance && /\.pdf$/i.test(d.file_name) && (
-                                <Button size="sm" variant="outline" disabled={busy === d.id} title="Informacja podatkowa od księgowej: odczytaj kwoty do zapłaty i dopasuj przelewy" onClick={() => readTaxInfo(d)}>
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  disabled={busy === d.id}
+                                  title="Informacja podatkowa od księgowej: odczytaj kwoty do zapłaty i dopasuj przelewy"
+                                  onClick={() => readTaxInfo(d)}
+                                >
                                   {busy === d.id ? <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" /> : null}
                                   Odczytaj kwoty do zapłaty
                                 </Button>
                               )}
                               {d.file_url && (
-                                <Button size="icon" variant="ghost" title="Otwórz plik" onClick={() => window.open(d.file_url!, '_blank')}>
+                                <Button
+                                  size="icon"
+                                  variant="ghost"
+                                  title="Otwórz plik"
+                                  onClick={() => window.open(d.file_url!, '_blank')}
+                                >
                                   <ExternalLink className="h-4 w-4" />
                                 </Button>
                               )}
@@ -235,7 +306,9 @@ export default function ClientTaxesPage() {
                                 variant="ghost"
                                 title="Przenieś z powrotem do Moje dokumenty"
                                 disabled={busy === d.id}
-                                onClick={() => patch(d.id, { tax_authority: null }, 'Dokument wrócił do „Moje dokumenty”')}
+                                onClick={() =>
+                                  patch(d.id, { tax_authority: null }, 'Dokument wrócił do „Moje dokumenty”')
+                                }
                               >
                                 <Undo2 className="h-4 w-4" />
                               </Button>
@@ -258,11 +331,16 @@ export default function ClientTaxesPage() {
             </CardHeader>
             <CardContent>
               {!canFinance ? (
-                <p className="py-6 text-center text-sm text-muted-foreground">Płatności z wyciągów widzi osoba z dostępem do finansów.</p>
+                <p className="py-6 text-center text-sm text-muted-foreground">
+                  Płatności z wyciągów widzi osoba z dostępem do finansów.
+                </p>
               ) : shownTxs.length === 0 ? (
                 <p className="py-6 text-center text-sm text-muted-foreground">
                   У виписках за останні 24 місяці немає платежів ЄСВ і податків. Виписки додаються в розділі{' '}
-                  <Link className="underline" href="/invoices/bank">Wyciągach bankowych</Link>.
+                  <Link className="underline" href="/invoices/bank">
+                    Wyciągach bankowych
+                  </Link>
+                  .
                 </p>
               ) : (
                 <div className="overflow-x-auto">
@@ -280,13 +358,17 @@ export default function ClientTaxesPage() {
                         <TableRow key={t.id}>
                           <TableCell className="whitespace-nowrap">{formatDate(t.booking_date)}</TableCell>
                           <TableCell>
-                            <Badge className={AUTH_CLASS[t.authority]}>{t.authority === 'zus' ? 'ЄСВ' : 'Податкова'}</Badge>
+                            <Badge className={AUTH_CLASS[t.authority]}>
+                              {t.authority === 'zus' ? 'ЄСВ' : 'Податкова'}
+                            </Badge>
                           </TableCell>
                           <TableCell className="max-w-[420px]">
                             <div className="truncate">{t.counterparty_name || '—'}</div>
                             <div className="truncate text-xs text-muted-foreground">{t.title}</div>
                           </TableCell>
-                          <TableCell className={`whitespace-nowrap text-right font-medium ${t.amount < 0 ? 'text-red-600' : 'text-green-700'}`}>
+                          <TableCell
+                            className={`whitespace-nowrap text-right font-medium ${t.amount < 0 ? 'text-red-600' : 'text-green-700'}`}
+                          >
                             {money(t.amount, t.currency)}
                           </TableCell>
                         </TableRow>

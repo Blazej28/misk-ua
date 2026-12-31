@@ -59,11 +59,15 @@ export function parseQuery(raw: string): ParsedQuery {
       text = text.slice(0, at) + text.slice(at + last[2].length)
     }
   }
-  text = text.replace(/\s+/g, ' ').replace(/\s*,\s*,+/g, ',').replace(/^[\s,]+|[\s,]+$/g, '')
+  text = text
+    .replace(/\s+/g, ' ')
+    .replace(/\s*,\s*,+/g, ',')
+    .replace(/^[\s,]+|[\s,]+$/g, '')
   return { text, postalCode, number, flat }
 }
 
-const NO_UL_PREFIX = /^(ul\.|ulica|al\.|aleja|aleje|pl\.|plac|os\.|osiedle|rondo|bulwar|skwer|rynek|park|wybrzeże|wyb\.|droga|trakt|szosa|ścieżka|pasaż|zaułek|bulw\.)\s/i
+const NO_UL_PREFIX =
+  /^(ul\.|ulica|al\.|aleja|aleje|pl\.|plac|os\.|osiedle|rondo|bulwar|skwer|rynek|park|wybrzeże|wyb\.|droga|trakt|szosa|ścieżka|pasaż|zaułek|bulw\.)\s/i
 
 /** Nazwa ulicy w postaci do adresu: „ulica Grójecka” → „ul. Grójecka”, „Aleje Jerozolimskie” bez zmian. */
 export function streetLabel(street: string): string {
@@ -74,7 +78,10 @@ export function streetLabel(street: string): string {
 
 /** Usuwa przedrostek „ulica”/„ul.” (GUGiK zwraca „ulica Grójecka”). */
 export function cleanStreet(street: string | null | undefined): string {
-  return (street ?? '').replace(/\s+/g, ' ').trim().replace(/^(ulica|ul\.)\s+/i, '')
+  return (street ?? '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/^(ulica|ul\.)\s+/i, '')
 }
 
 export function buildSuggestion(p: {
@@ -90,16 +97,23 @@ export function buildSuggestion(p: {
   const city = (p.city ?? '').trim()
   const number = [p.number, p.flat].filter(Boolean).join('/')
   const postalCode = (p.postalCode ?? '').trim()
-  const line1 = street ? [streetLabel(street), number].filter(Boolean).join(' ') : [city, number].filter(Boolean).join(' ')
+  const line1 = street
+    ? [streetLabel(street), number].filter(Boolean).join(' ')
+    : [city, number].filter(Boolean).join(' ')
   const tail = [postalCode, city].filter(Boolean).join(' ')
   const full = street || number ? [line1, tail].filter(Boolean).join(', ') : tail
   return { line1, street, number, postalCode, city, full, verified: !!p.verified, region: (p.region ?? '').trim() }
 }
 
 const norm = (s: string) =>
-  s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/ł/g, 'l').replace(/[^a-z0-9]/g, '')
+  s
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .replace(/ł/g, 'l')
+    .replace(/[^a-z0-9]/g, '')
 
-// ---------- Photon (OpenStreetMap) ----------
+// Photon (OpenStreetMap)
 
 type PhotonFeature = {
   properties?: {
@@ -122,7 +136,7 @@ export function photonToSuggestions(features: PhotonFeature[]): AddressSuggestio
   const out: AddressSuggestion[] = []
   for (const f of features ?? []) {
     const p = f.properties ?? {}
-    if (p.countrycode && p.countrycode.toUpperCase() !== 'PL') continue
+    if (p.countrycode && p.countrycode.toUpperCase() !== 'UA') continue
     const type = p.type ?? ''
     const region = [p.county, (p.state ?? '').replace(/^województwo\s+/i, 'woj. ')].filter(Boolean).join(', ')
     if (type === 'house') {
@@ -136,7 +150,13 @@ export function photonToSuggestions(features: PhotonFeature[]): AddressSuggestio
     } else if (type === 'city' || type === 'locality' || type === 'district') {
       // „district” w Photonie to często wieś w gminie (city = nazwa gminy) – bierzemy samą nazwę
       if (!p.name) continue
-      out.push(buildSuggestion({ city: p.name, postalCode: p.postcode, region: [p.city !== p.name ? p.city : '', region].filter(Boolean).join(', ') }))
+      out.push(
+        buildSuggestion({
+          city: p.name,
+          postalCode: p.postcode,
+          region: [p.city !== p.name ? p.city : '', region].filter(Boolean).join(', '),
+        }),
+      )
     } else if (type === 'other' && p.name && /^\d{2}-\d{3}$/.test(p.name)) {
       // sam kod pocztowy
       out.push(buildSuggestion({ postalCode: p.name, city: p.city || p.locality || '', region }))
@@ -161,12 +181,20 @@ export function applyQuery(list: AddressSuggestion[], q: ParsedQuery): AddressSu
         if (q.flat) next = buildSuggestion({ ...s, number: base, flat: q.flat, region: s.region, verified: s.verified })
       } else if (s.street || s.city) {
         // ulica albo wieś bez numeru: numer od użytkownika; kod ulicy mógł dotyczyć innego odcinka
-        next = buildSuggestion({ street: s.street, number: q.number, flat: q.flat, postalCode: s.street ? s.postalCode : s.postalCode, city: s.city, region: s.region })
+        next = buildSuggestion({
+          street: s.street,
+          number: q.number,
+          flat: q.flat,
+          postalCode: s.street ? s.postalCode : s.postalCode,
+          city: s.city,
+          region: s.region,
+        })
       }
     }
     if (q.postalCode && next.postalCode && next.postalCode !== q.postalCode && !q.text) continue
     // ten sam adres z innym kodem (np. kilka odcinków ulicy) – zostaje pierwszy, kod poprawi GUGiK
-    const key = norm(`${next.street}|${next.number}|${next.city}`) + (next.street || next.number ? '' : `|${next.postalCode}`)
+    const key =
+      norm(`${next.street}|${next.number}|${next.city}`) + (next.street || next.number ? '' : `|${next.postalCode}`)
     if (seen.has(key)) continue
     seen.add(key)
     out.push(next)
@@ -184,7 +212,11 @@ async function getJson(url: string, timeoutMs: number): Promise<unknown> {
   const ctrl = new AbortController()
   const t = setTimeout(() => ctrl.abort(), timeoutMs)
   try {
-    const r = await fetch(url, { signal: ctrl.signal, headers: { 'User-Agent': UA, Accept: 'application/json' }, cache: 'no-store' })
+    const r = await fetch(url, {
+      signal: ctrl.signal,
+      headers: { 'User-Agent': UA, Accept: 'application/json' },
+      cache: 'no-store',
+    })
     if (!r.ok) return null
     const text = await r.text()
     try {
@@ -218,7 +250,10 @@ export async function fetchUugCode(s: { city: string; street: string; number: st
   return pickUugCode(j?.results, s)
 }
 
-export function pickUugCode(results: Record<string, UugAddress> | null | undefined, s: { city: string; street: string; number: string }): string | null {
+export function pickUugCode(
+  results: Record<string, UugAddress> | null | undefined,
+  s: { city: string; street: string; number: string },
+): string | null {
   const base = norm(s.number.split('/')[0])
   for (const r of Object.values(results ?? {})) {
     if (!r?.code || !/^\d{2}-\d{3}$/.test(r.code)) continue
@@ -244,12 +279,18 @@ export async function suggestAddresses(raw: string, max = 6): Promise<AddressSug
       if (i >= 3 || !s.number || !s.city) return s
       const code = await fetchUugCode(s)
       if (!code) return s
-      return buildSuggestion({ ...s, number: s.number.split('/')[0], flat: s.number.split('/')[1], postalCode: code, verified: true })
+      return buildSuggestion({
+        ...s,
+        number: s.number.split('/')[0],
+        flat: s.number.split('/')[1],
+        postalCode: code,
+        verified: true,
+      })
     }),
   )
   // po poprawce kodów te same adresy mogą się powtórzyć
   const seen = new Set<string>()
-  return checked.filter((s) => {
+  return checked.filter(s => {
     const k = norm(s.full)
     if (seen.has(k)) return false
     seen.add(k)

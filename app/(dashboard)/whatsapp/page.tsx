@@ -1,8 +1,9 @@
 'use client'
 
+import { LoadOlder } from '@/components/load-older'
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { MyWhatsAppNumberButton } from '@/components/whatsapp/my-number-button'
-import { 
+import {
   MessageSquare,
   Send,
   Bot,
@@ -30,18 +31,8 @@ import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Checkbox } from '@/components/ui/checkbox'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu'
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-} from '@/components/ui/tooltip'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { useApp } from '@/lib/context'
 import { useAuth } from '@/lib/auth'
 import { formatDateTime, formatTime } from '@/lib/utils'
@@ -149,11 +140,11 @@ const roleLabels: Record<string, string> = {
 // Formatuj numer telefonu
 function formatPhoneNumber(phone: string): string {
   const cleaned = phone.replace(/\D/g, '')
-  if (cleaned.length === 11 && cleaned.startsWith('48')) {
-    return `+48 ${cleaned.slice(2, 5)} ${cleaned.slice(5, 8)} ${cleaned.slice(8)}`
+  if (cleaned.length === 12 && cleaned.startsWith('380')) {
+    return `+380 ${cleaned.slice(3, 5)} ${cleaned.slice(5, 8)} ${cleaned.slice(8, 10)} ${cleaned.slice(10)}`
   }
   if (cleaned.length === 9) {
-    return `+48 ${cleaned.slice(0, 3)} ${cleaned.slice(3, 6)} ${cleaned.slice(6)}`
+    return `+380 ${cleaned.slice(0, 2)} ${cleaned.slice(2, 5)} ${cleaned.slice(5, 7)} ${cleaned.slice(7)}`
   }
   return phone
 }
@@ -168,31 +159,36 @@ export default function WhatsAppPage() {
   const [replyText, setReplyText] = useState('')
   const [sending, setSending] = useState(false)
   const [activeFilter, setActiveFilter] = useState<StatFilter>('all')
-  
+
   // User manually selected a conversation (don't auto-select)
   const [userManuallySelected, setUserManuallySelected] = useState(false)
-  
+
   // Reply to specific message
   const [replyToMessage, setReplyToMessage] = useState<WhatsAppMessage | null>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
-  
+
   // Cache użytkowników i ich ról
   const [usersCache, setUsersCache] = useState<Record<string, DbUser>>({})
   const [companyUsersCache, setCompanyUsersCache] = useState<DbCompanyUser[]>([])
-  
+
   // Local review state (for optimistic updates before DB migration)
-  const [localReviewState, setLocalReviewState] = useState<Record<string, {
-    is_reviewed?: boolean
-    attachment_reviewed?: boolean
-    ai_response_reviewed?: boolean
-  }>>({})
-  
+  const [localReviewState, setLocalReviewState] = useState<
+    Record<
+      string,
+      {
+        is_reviewed?: boolean
+        attachment_reviewed?: boolean
+        ai_response_reviewed?: boolean
+      }
+    >
+  >({})
+
   const user = authUser || currentUser
-  
+
   const accessibleCompanyIds = useMemo(() => {
     return userCompanies.map(c => c.id)
   }, [userCompanies])
-  
+
   // Pobierz użytkowników firm (przez API; przeglądarka nie czyta tabel bezpośrednio)
   const fetchUsers = useCallback(async () => {
     const seq = ++usersRequest.current
@@ -218,27 +214,32 @@ export default function WhatsAppPage() {
   const usersRequest = useRef(0)
 
   // Pobierz wiadomości z bazy
+  // „Wczytaj starsze”: limit rośnie dla wybranej firmy, zmiana firmy wraca do 1000 najnowszych
+  const [older, setOlder] = useState({ company: '', limit: 1000 })
+  const [hasOlder, setHasOlder] = useState(false)
+  const companyKey = activeCompany?.id ?? ''
+  const messageLimit = older.company === companyKey ? older.limit : 1000
   const fetchMessages = useCallback(async () => {
     const seq = ++messagesRequest.current
     if (!user) {
       setLoading(false)
       return
     }
-    
+
     if (user.role !== 'super_admin' && !activeCompany) {
       setMessages([])
       setLoading(false)
       return
     }
-    
+
     setLoading(true)
     setError(null)
-    
+
     const timeoutId = setTimeout(() => {
       setLoading(false)
       setError('Nie udało się pobrać wiadomości WhatsApp.')
     }, 10000)
-    
+
     try {
       if (user.role !== 'super_admin' && !activeCompany && accessibleCompanyIds.length === 0) {
         clearTimeout(timeoutId)
@@ -246,16 +247,17 @@ export default function WhatsAppPage() {
         setLoading(false)
         return
       }
-      const qs = activeCompany ? `?companyId=${encodeURIComponent(activeCompany.id)}` : ''
+      const qs = `?limit=${messageLimit}${activeCompany ? `&companyId=${encodeURIComponent(activeCompany.id)}` : ''}`
       const res = await fetch(`/api/whatsapp/messages${qs}`, { cache: 'no-store' })
       clearTimeout(timeoutId)
       if (seq !== messagesRequest.current) return
       if (!res.ok) throw new Error(`HTTP ${res.status}`)
-      const { messages: data } = (await res.json()) as { messages: WhatsAppMessage[] }
+      const { messages: data, more } = (await res.json()) as { messages: WhatsAppMessage[]; more?: boolean }
       if (seq !== messagesRequest.current) return
       // W wybranej firmie tylko jej rozmowy
       const companyId = activeCompany?.id
       setMessages((data || []).filter(m => !companyId || m.company_id === companyId))
+      setHasOlder(!!more)
       setError(null)
     } catch (err) {
       clearTimeout(timeoutId)
@@ -264,13 +266,13 @@ export default function WhatsAppPage() {
     } finally {
       setLoading(false)
     }
-  }, [user?.id, user?.role, activeCompany?.id, accessibleCompanyIds])
-  
+  }, [user?.id, user?.role, activeCompany?.id, accessibleCompanyIds, messageLimit])
+
   useEffect(() => {
     fetchMessages()
     fetchUsers()
   }, [fetchMessages, fetchUsers])
-  
+
   // Reset state when company changes
   useEffect(() => {
     setSelectedConversation(null)
@@ -278,149 +280,155 @@ export default function WhatsAppPage() {
     setReplyToMessage(null)
     setUserManuallySelected(false)
   }, [activeCompany?.id])
-  
+
   // Lookup użytkownika po numerze telefonu
-  const lookupUserByPhone = useCallback((phone: string): { user: DbUser | null, role: string | null } => {
-    const normalizedPhone = phone.replace(/\D/g, '')
-    const variants = [
-      normalizedPhone,
-      normalizedPhone.startsWith('48') ? normalizedPhone.slice(2) : `48${normalizedPhone}`,
-    ]
-    
-    for (const variant of variants) {
-      if (usersCache[variant]) {
-        const foundUser = usersCache[variant]
-        let role: string | null = null
-        if (activeCompany) {
-          const cu = companyUsersCache.find(
-            cu => cu.user_id === foundUser.id && cu.company_id === activeCompany.id
-          )
-          role = cu?.role || null
+  const lookupUserByPhone = useCallback(
+    (phone: string): { user: DbUser | null; role: string | null } => {
+      const normalizedPhone = phone.replace(/\D/g, '')
+      const variants = [
+        normalizedPhone,
+        normalizedPhone.startsWith('380') ? normalizedPhone.slice(3) : `380${normalizedPhone.replace(/^0/, '')}`,
+      ]
+
+      for (const variant of variants) {
+        if (usersCache[variant]) {
+          const foundUser = usersCache[variant]
+          let role: string | null = null
+          if (activeCompany) {
+            const cu = companyUsersCache.find(cu => cu.user_id === foundUser.id && cu.company_id === activeCompany.id)
+            role = cu?.role || null
+          }
+          return { user: foundUser, role }
         }
-        return { user: foundUser, role }
       }
-    }
-    
-    return { user: null, role: null }
-  }, [usersCache, companyUsersCache, activeCompany])
-  
+
+      return { user: null, role: null }
+    },
+    [usersCache, companyUsersCache, activeCompany],
+  )
+
   // Get effective review state for a message (local state takes precedence)
-  const getMessageReviewState = useCallback((msg: WhatsAppMessage) => {
-    const local = localReviewState[msg.id]
-    return {
-      is_reviewed: local?.is_reviewed ?? msg.is_reviewed ?? false,
-      attachment_reviewed: local?.attachment_reviewed ?? msg.attachment_reviewed ?? false,
-      ai_response_reviewed: local?.ai_response_reviewed ?? msg.ai_response_reviewed ?? false,
-    }
-  }, [localReviewState])
-  
+  const getMessageReviewState = useCallback(
+    (msg: WhatsAppMessage) => {
+      const local = localReviewState[msg.id]
+      return {
+        is_reviewed: local?.is_reviewed ?? msg.is_reviewed ?? false,
+        attachment_reviewed: local?.attachment_reviewed ?? msg.attachment_reviewed ?? false,
+        ai_response_reviewed: local?.ai_response_reviewed ?? msg.ai_response_reviewed ?? false,
+      }
+    },
+    [localReviewState],
+  )
+
   // Check if message is from AI
   const isAiMessage = (msg: WhatsAppMessage): boolean => {
     return (
-      msg.direction === 'outgoing' && (
-        msg.answer_source?.includes('ai') ||
+      msg.direction === 'outgoing' &&
+      (msg.answer_source?.includes('ai') ||
         msg.status === 'auto_sent' ||
         msg.answer_source === 'pattern_match' ||
-        msg.answer_source === 'ai_generated'
-      )
+        msg.answer_source === 'ai_generated')
     )
   }
-  
+
   // Check if message has attachments
   const hasAttachment = (msg: WhatsAppMessage): boolean => {
     return msg.num_media > 0 || !!msg.media_url
   }
-  
+
   // Grupuj wiadomości w konwersacje
   const conversations: Record<string, Conversation> = useMemo(() => {
-    return messages.reduce((acc, msg) => {
-      const phone = msg.user_phone || (msg.direction === 'incoming' ? msg.from_number : msg.to_number)
-      const cleanPhone = phone.replace('whatsapp:', '')
-      
-      if (!acc[cleanPhone]) {
-        const { user: foundUser, role: foundRole } = lookupUserByPhone(cleanPhone)
-        
-        acc[cleanPhone] = {
-          phone: cleanPhone,
-          displayName: foundUser?.name || msg.user_name || 'Nieznany kontakt',
-          userName: foundUser?.name || msg.user_name || null,
-          userRole: foundRole,
-          companyName: msg.company_name,
-          companyId: msg.company_id,
-          messages: [],
-          lastMessageTime: msg.created_at,
-          unreadCount: 0,
-          unviewedAiCount: 0,
-          unviewedAttachmentCount: 0,
-          status: 'normal',
-          lastIncoming: false,
-          hasAttachments: false,
-          attachmentCount: 0,
-          handledByAi: false,
+    return messages.reduce(
+      (acc, msg) => {
+        const phone = msg.user_phone || (msg.direction === 'incoming' ? msg.from_number : msg.to_number)
+        const cleanPhone = phone.replace('whatsapp:', '')
+
+        if (!acc[cleanPhone]) {
+          const { user: foundUser, role: foundRole } = lookupUserByPhone(cleanPhone)
+
+          acc[cleanPhone] = {
+            phone: cleanPhone,
+            displayName: foundUser?.name || msg.user_name || 'Nieznany kontakt',
+            userName: foundUser?.name || msg.user_name || null,
+            userRole: foundRole,
+            companyName: msg.company_name,
+            companyId: msg.company_id,
+            messages: [],
+            lastMessageTime: msg.created_at,
+            unreadCount: 0,
+            unviewedAiCount: 0,
+            unviewedAttachmentCount: 0,
+            status: 'normal',
+            lastIncoming: false,
+            hasAttachments: false,
+            attachmentCount: 0,
+            handledByAi: false,
+          }
         }
-      }
-      
-      acc[cleanPhone].messages.push(msg)
-      
-      if (new Date(msg.created_at) > new Date(acc[cleanPhone].lastMessageTime)) {
-        acc[cleanPhone].lastMessageTime = msg.created_at
-      }
-      
-      // Get effective review state
-      const reviewState = getMessageReviewState(msg)
-      
-      // Count unread incoming messages (client messages not reviewed)
-      if (msg.direction === 'incoming' && !reviewState.is_reviewed) {
-        acc[cleanPhone].unreadCount++
-      }
-      
-      // Count unreviewed AI responses
-      if (isAiMessage(msg) && !reviewState.ai_response_reviewed) {
-        acc[cleanPhone].unviewedAiCount++
-      }
-      
-      // Count unreviewed attachments
-      if (hasAttachment(msg)) {
-        acc[cleanPhone].hasAttachments = true
-        acc[cleanPhone].attachmentCount += msg.num_media || 1
-        if (!reviewState.attachment_reviewed) {
-          acc[cleanPhone].unviewedAttachmentCount++
+
+        acc[cleanPhone].messages.push(msg)
+
+        if (new Date(msg.created_at) > new Date(acc[cleanPhone].lastMessageTime)) {
+          acc[cleanPhone].lastMessageTime = msg.created_at
         }
-      }
-      
-      if (isAiMessage(msg)) {
-        acc[cleanPhone].handledByAi = true
-      }
-      
-      return acc
-    }, {} as Record<string, Conversation>)
+
+        // Get effective review state
+        const reviewState = getMessageReviewState(msg)
+
+        // Count unread incoming messages (client messages not reviewed)
+        if (msg.direction === 'incoming' && !reviewState.is_reviewed) {
+          acc[cleanPhone].unreadCount++
+        }
+
+        // Count unreviewed AI responses
+        if (isAiMessage(msg) && !reviewState.ai_response_reviewed) {
+          acc[cleanPhone].unviewedAiCount++
+        }
+
+        // Count unreviewed attachments
+        if (hasAttachment(msg)) {
+          acc[cleanPhone].hasAttachments = true
+          acc[cleanPhone].attachmentCount += msg.num_media || 1
+          if (!reviewState.attachment_reviewed) {
+            acc[cleanPhone].unviewedAttachmentCount++
+          }
+        }
+
+        if (isAiMessage(msg)) {
+          acc[cleanPhone].handledByAi = true
+        }
+
+        return acc
+      },
+      {} as Record<string, Conversation>,
+    )
   }, [messages, lookupUserByPhone, getMessageReviewState])
-  
+
   // Oblicz statusy konwersacji
   const conversationsWithStatus = useMemo(() => {
     return Object.values(conversations).map(conv => {
       const sortedMessages = [...conv.messages].sort(
-        (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+        (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime(),
       )
-      
+
       const lastMessage = sortedMessages[0]
       const lastIncoming = lastMessage?.direction === 'incoming'
-      
+
       // Action required: last message is from client and no later response
       let actionRequired = false
       if (lastIncoming) {
         const lastIncomingTime = new Date(lastMessage.created_at).getTime()
         const hasLaterOutgoing = sortedMessages.some(
-          m => m.direction === 'outgoing' && new Date(m.created_at).getTime() > lastIncomingTime
+          m => m.direction === 'outgoing' && new Date(m.created_at).getTime() > lastIncomingTime,
         )
         actionRequired = !hasLaterOutgoing
       }
-      
+
       let status: ConversationStatus = 'normal'
       if (actionRequired) status = 'action_required'
       else if (conv.handledByAi) status = 'handled_by_ai'
       else if (conv.hasAttachments) status = 'has_attachments'
-      
+
       return {
         ...conv,
         messages: sortedMessages,
@@ -429,14 +437,14 @@ export default function WhatsAppPage() {
       }
     })
   }, [conversations])
-  
+
   // Sortuj konwersacje - TYLKO po dacie, najnowsze na górze
   const sortedConversations = useMemo(() => {
     return [...conversationsWithStatus].sort((a, b) => {
       return new Date(b.lastMessageTime).getTime() - new Date(a.lastMessageTime).getTime()
     })
   }, [conversationsWithStatus])
-  
+
   // Filtruj konwersacje
   const filteredConversations = useMemo(() => {
     switch (activeFilter) {
@@ -452,31 +460,31 @@ export default function WhatsAppPage() {
         return sortedConversations
     }
   }, [sortedConversations, activeFilter])
-  
+
   // Auto-select first conversation
   useEffect(() => {
     if (!filteredConversations.length) {
       setSelectedConversation(null)
       return
     }
-    
+
     if (userManuallySelected) {
-      const stillExists = selectedConversation 
+      const stillExists = selectedConversation
         ? filteredConversations.some(c => c.phone === selectedConversation)
         : false
-      
+
       if (!stillExists) {
         setSelectedConversation(filteredConversations[0].phone)
         setUserManuallySelected(false)
       }
       return
     }
-    
+
     if (!selectedConversation) {
       setSelectedConversation(filteredConversations[0].phone)
     }
   }, [filteredConversations, selectedConversation, userManuallySelected])
-  
+
   // Statystyki - nowe kafelki
   const stats = useMemo(() => {
     // 1. Nieprzeczytane: incoming messages not reviewed
@@ -485,131 +493,143 @@ export default function WhatsAppPage() {
       const reviewState = getMessageReviewState(msg)
       return !reviewState.is_reviewed
     }).length
-    
+
     // 2. Wymagają odpowiedzi: conversations where last is incoming with no later response
     const actionRequired = sortedConversations.filter(c => c.status === 'action_required').length
-    
+
     // 3. AI odpowiedziało: AI messages not reviewed
     const aiReplied = messages.filter(msg => {
       if (!isAiMessage(msg)) return false
       const reviewState = getMessageReviewState(msg)
       return !reviewState.ai_response_reviewed
     }).length
-    
+
     // 4. Nowe załączniki: messages with attachments not reviewed
     const newAttachments = messages.filter(msg => {
       if (!hasAttachment(msg)) return false
       const reviewState = getMessageReviewState(msg)
       return !reviewState.attachment_reviewed
     }).length
-    
+
     return { unread, actionRequired, aiReplied, newAttachments }
   }, [messages, sortedConversations, getMessageReviewState])
-  
+
   // Toggle message reviewed state
-  const handleToggleMessageReviewed = useCallback(async (
-    messageId: string, 
-    reviewType: 'message' | 'attachment' | 'ai_response', 
-    checked: boolean
-  ) => {
-    // Optimistic update
-    setLocalReviewState(prev => {
-      const current = prev[messageId] || {}
-      const key = reviewType === 'message' ? 'is_reviewed' 
-        : reviewType === 'attachment' ? 'attachment_reviewed' 
-        : 'ai_response_reviewed'
-      return {
-        ...prev,
-        [messageId]: {
-          ...current,
-          [key]: checked
-        }
-      }
-    })
-    
-    // Send to API
-    try {
-      const response = await fetch('/api/whatsapp/messages/review', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          messageId,
-          reviewType,
-          checked,
-          userId: user?.id
-        })
-      })
-      
-      if (!response.ok) {
-        throw new Error('Failed to update review status')
-      }
-    } catch (err) {
-      console.error('[whatsapp] Error updating review status:', err)
-      // Revert optimistic update on error
+  const handleToggleMessageReviewed = useCallback(
+    async (messageId: string, reviewType: 'message' | 'attachment' | 'ai_response', checked: boolean) => {
+      // Optimistic update
       setLocalReviewState(prev => {
         const current = prev[messageId] || {}
-        const key = reviewType === 'message' ? 'is_reviewed' 
-          : reviewType === 'attachment' ? 'attachment_reviewed' 
-          : 'ai_response_reviewed'
+        const key =
+          reviewType === 'message'
+            ? 'is_reviewed'
+            : reviewType === 'attachment'
+              ? 'attachment_reviewed'
+              : 'ai_response_reviewed'
         return {
           ...prev,
           [messageId]: {
             ...current,
-            [key]: !checked
-          }
+            [key]: checked,
+          },
         }
       })
-    }
-  }, [user?.id])
-  
+
+      // Send to API
+      try {
+        const response = await fetch('/api/whatsapp/messages/review', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            messageId,
+            reviewType,
+            checked,
+            userId: user?.id,
+          }),
+        })
+
+        if (!response.ok) {
+          throw new Error('Failed to update review status')
+        }
+      } catch (err) {
+        console.error('[whatsapp] Error updating review status:', err)
+        // Revert optimistic update on error
+        setLocalReviewState(prev => {
+          const current = prev[messageId] || {}
+          const key =
+            reviewType === 'message'
+              ? 'is_reviewed'
+              : reviewType === 'attachment'
+                ? 'attachment_reviewed'
+                : 'ai_response_reviewed'
+          return {
+            ...prev,
+            [messageId]: {
+              ...current,
+              [key]: !checked,
+            },
+          }
+        })
+      }
+    },
+    [user?.id],
+  )
+
   // Mark all messages in conversation as reviewed
-  const handleMarkAllReviewed = useCallback(async (conv: Conversation) => {
-    const messagesToUpdate = conv.messages.filter(msg => {
-      const reviewState = getMessageReviewState(msg)
-      if (msg.direction === 'incoming' && !reviewState.is_reviewed) return true
-      if (isAiMessage(msg) && !reviewState.ai_response_reviewed) return true
-      if (hasAttachment(msg) && !reviewState.attachment_reviewed) return true
-      return false
-    })
-    
-    // Optimistic update all
-    const updates: Record<string, {is_reviewed?: boolean, attachment_reviewed?: boolean, ai_response_reviewed?: boolean}> = {}
-    messagesToUpdate.forEach(msg => {
-      updates[msg.id] = {
-        is_reviewed: msg.direction === 'incoming' ? true : undefined,
-        ai_response_reviewed: isAiMessage(msg) ? true : undefined,
-        attachment_reviewed: hasAttachment(msg) ? true : undefined,
+  const handleMarkAllReviewed = useCallback(
+    async (conv: Conversation) => {
+      const messagesToUpdate = conv.messages.filter(msg => {
+        const reviewState = getMessageReviewState(msg)
+        if (msg.direction === 'incoming' && !reviewState.is_reviewed) return true
+        if (isAiMessage(msg) && !reviewState.ai_response_reviewed) return true
+        if (hasAttachment(msg) && !reviewState.attachment_reviewed) return true
+        return false
+      })
+
+      // Optimistic update all
+      const updates: Record<
+        string,
+        { is_reviewed?: boolean; attachment_reviewed?: boolean; ai_response_reviewed?: boolean }
+      > = {}
+      messagesToUpdate.forEach(msg => {
+        updates[msg.id] = {
+          is_reviewed: msg.direction === 'incoming' ? true : undefined,
+          ai_response_reviewed: isAiMessage(msg) ? true : undefined,
+          attachment_reviewed: hasAttachment(msg) ? true : undefined,
+        }
+      })
+      setLocalReviewState(prev => ({ ...prev, ...updates }))
+
+      // Send bulk update
+      for (const msg of messagesToUpdate) {
+        if (msg.direction === 'incoming') {
+          await handleToggleMessageReviewed(msg.id, 'message', true)
+        }
+        if (isAiMessage(msg)) {
+          await handleToggleMessageReviewed(msg.id, 'ai_response', true)
+        }
+        if (hasAttachment(msg)) {
+          await handleToggleMessageReviewed(msg.id, 'attachment', true)
+        }
       }
-    })
-    setLocalReviewState(prev => ({ ...prev, ...updates }))
-    
-    // Send bulk update
-    for (const msg of messagesToUpdate) {
-      if (msg.direction === 'incoming') {
-        await handleToggleMessageReviewed(msg.id, 'message', true)
-      }
-      if (isAiMessage(msg)) {
-        await handleToggleMessageReviewed(msg.id, 'ai_response', true)
-      }
-      if (hasAttachment(msg)) {
-        await handleToggleMessageReviewed(msg.id, 'attachment', true)
-      }
-    }
-  }, [getMessageReviewState, handleToggleMessageReviewed])
-  
+    },
+    [getMessageReviewState, handleToggleMessageReviewed],
+  )
+
   // Obsłuż wybór konwersacji - manual selection
   const handleSelectConversation = useCallback(async (phone: string) => {
     setSelectedConversation(phone)
     setUserManuallySelected(true)
     setReplyToMessage(null)
   }, [])
-  
-  const selectedConv = selectedConversation 
-    ? filteredConversations.find(c => c.phone === selectedConversation) || conversationsWithStatus.find(c => c.phone === selectedConversation)
+
+  const selectedConv = selectedConversation
+    ? filteredConversations.find(c => c.phone === selectedConversation) ||
+      conversationsWithStatus.find(c => c.phone === selectedConversation)
     : null
-  
+
   // Jak w WhatsAppie: moje wiadomości po prawej na zielonym tle.
-  // Gdy oglądam własną rozmowę z MiSKA, moje są przychodzące; w cudzej rozmowie moje są wychodzące (odpowiedzi firmy).
+  // Gdy oglądam własną rozmowę z MiSKa, moje są przychodzące; w cudzej rozmowie moje są wychodzące (odpowiedzi firmy).
   const ownDigits = (user?.phone ?? '').replace(/\D/g, '').slice(-9)
   const isMine = (msg: WhatsAppMessage, convPhone: string) => {
     const own = !!ownDigits && convPhone.replace(/\D/g, '').slice(-9) === ownDigits
@@ -627,9 +647,14 @@ export default function WhatsAppPage() {
   }, [selectedConversation, lastMessageId])
 
   const getInitials = (name: string) => {
-    return name.split(' ').map(n => n[0]).join('').substring(0, 2).toUpperCase()
+    return name
+      .split(' ')
+      .map(n => n[0])
+      .join('')
+      .substring(0, 2)
+      .toUpperCase()
   }
-  
+
   const getMessageTypeIcon = (msg: WhatsAppMessage) => {
     if (msg.num_media > 0) {
       if (msg.media_content_type?.startsWith('image')) {
@@ -639,33 +664,33 @@ export default function WhatsAppPage() {
     }
     return null
   }
-  
+
   // Handle reply to message
   const handleReplyToMessage = (msg: WhatsAppMessage) => {
     setReplyToMessage(msg)
     textareaRef.current?.focus()
   }
-  
+
   // Cancel reply
   const handleCancelReply = () => {
     setReplyToMessage(null)
   }
-  
+
   // Get short preview of message for reply indicator
   const getReplyPreview = (msg: WhatsAppMessage): string => {
     if (msg.num_media > 0 && !msg.body) {
-      return msg.media_content_type?.startsWith('image') 
+      return msg.media_content_type?.startsWith('image')
         ? `Zdjęcie z ${formatTime(msg.created_at)}`
         : `Załącznik z ${formatTime(msg.created_at)}`
     }
     const text = msg.body || ''
     return text.length > 50 ? text.substring(0, 50) + '...' : text
   }
-  
+
   // Wyślij odpowiedź
   const handleSendReply = async () => {
     if (!replyText.trim() || !selectedConv) return
-    
+
     setSending(true)
     try {
       const response = await fetch('/api/whatsapp/send', {
@@ -676,11 +701,11 @@ export default function WhatsAppPage() {
           message: replyText,
         }),
       })
-      
+
       if (!response.ok) {
         throw new Error('Nie udało się wysłać wiadomości')
       }
-      
+
       setReplyText('')
       setReplyToMessage(null)
       await fetchMessages()
@@ -691,7 +716,7 @@ export default function WhatsAppPage() {
       setSending(false)
     }
   }
-  
+
   // Obsłuż kliknięcie kafelka
   const handleStatClick = (filter: StatFilter) => {
     if (activeFilter === filter) {
@@ -702,7 +727,7 @@ export default function WhatsAppPage() {
     setUserManuallySelected(false)
     setReplyToMessage(null)
   }
-  
+
   // No active company state
   if (user && user.role !== 'super_admin' && !activeCompany) {
     return (
@@ -719,7 +744,7 @@ export default function WhatsAppPage() {
       </div>
     )
   }
-  
+
   // Loading state
   if (loading) {
     return (
@@ -731,7 +756,7 @@ export default function WhatsAppPage() {
       </div>
     )
   }
-  
+
   // Error state
   if (error) {
     return (
@@ -750,7 +775,7 @@ export default function WhatsAppPage() {
       </div>
     )
   }
-  
+
   return (
     <TooltipProvider>
       <div className="flex flex-col h-[calc(100vh-100px)]">
@@ -758,11 +783,11 @@ export default function WhatsAppPage() {
         <div className="flex items-center justify-between gap-4 mb-3 flex-shrink-0">
           <div className="flex items-center gap-2">
             <div className="p-1.5 rounded-lg bg-emerald-50">
-              <MessageSquare className="h-4 w-4 text-emerald-600" />
+              <MessageSquare className="h-4 w-4 text-emerald-700 dark:text-emerald-400" />
             </div>
             <h1 className="text-lg font-semibold text-foreground">Wiadomości WhatsApp</h1>
           </div>
-          
+
           <div className="flex gap-2">
             {activeFilter !== 'all' && (
               <Button variant="ghost" size="sm" onClick={() => handleStatClick('all')} className="h-8 text-xs">
@@ -777,15 +802,15 @@ export default function WhatsAppPage() {
             </Button>
           </div>
         </div>
-        
+
         {/* New Filter Tiles - Accountant Work Queue */}
         <div className="flex gap-2 mb-3 flex-shrink-0 flex-wrap">
           {/* Nieprzeczytane */}
           <button
             className={`flex items-center gap-2 px-3 py-2 rounded-lg border text-sm transition-all ${
-              activeFilter === 'unread' 
-                ? 'bg-blue-50 border-blue-300 text-blue-700' 
-                : stats.unread > 0 
+              activeFilter === 'unread'
+                ? 'bg-blue-50 border-blue-300 text-blue-700'
+                : stats.unread > 0
                   ? 'bg-blue-50/50 border-blue-200 hover:bg-blue-50'
                   : 'bg-background border-border hover:bg-muted/50'
             }`}
@@ -795,13 +820,13 @@ export default function WhatsAppPage() {
             <span className="font-medium">{stats.unread}</span>
             <span className="text-muted-foreground">Nieprzeczytane</span>
           </button>
-          
+
           {/* Wymagają odpowiedzi */}
           <button
             className={`flex items-center gap-2 px-3 py-2 rounded-lg border text-sm transition-all ${
-              activeFilter === 'action_required' 
-                ? 'bg-amber-50 border-amber-300 text-amber-700' 
-                : stats.actionRequired > 0 
+              activeFilter === 'action_required'
+                ? 'bg-amber-50 border-amber-300 text-amber-700'
+                : stats.actionRequired > 0
                   ? 'bg-amber-50/50 border-amber-200 hover:bg-amber-50'
                   : 'bg-background border-border hover:bg-muted/50'
             }`}
@@ -811,13 +836,13 @@ export default function WhatsAppPage() {
             <span className="font-medium">{stats.actionRequired}</span>
             <span className="text-muted-foreground">Wymagają odpowiedzi</span>
           </button>
-          
+
           {/* AI odpowiedziało */}
           <button
             className={`flex items-center gap-2 px-3 py-2 rounded-lg border text-sm transition-all ${
-              activeFilter === 'ai_replied' 
-                ? 'bg-purple-50 border-purple-300 text-purple-700' 
-                : stats.aiReplied > 0 
+              activeFilter === 'ai_replied'
+                ? 'bg-purple-50 border-purple-300 text-purple-700'
+                : stats.aiReplied > 0
                   ? 'bg-purple-50/50 border-purple-200 hover:bg-purple-50'
                   : 'bg-background border-border hover:bg-muted/50'
             }`}
@@ -827,13 +852,13 @@ export default function WhatsAppPage() {
             <span className="font-medium">{stats.aiReplied}</span>
             <span className="text-muted-foreground">AI odpowiedziało</span>
           </button>
-          
+
           {/* Nowe załączniki */}
           <button
             className={`flex items-center gap-2 px-3 py-2 rounded-lg border text-sm transition-all ${
-              activeFilter === 'new_attachments' 
-                ? 'bg-emerald-50 border-emerald-300 text-emerald-700' 
-                : stats.newAttachments > 0 
+              activeFilter === 'new_attachments'
+                ? 'bg-emerald-50 border-emerald-300 text-emerald-700'
+                : stats.newAttachments > 0
                   ? 'bg-emerald-50/50 border-emerald-200 hover:bg-emerald-50'
                   : 'bg-background border-border hover:bg-muted/50'
             }`}
@@ -844,16 +869,14 @@ export default function WhatsAppPage() {
             <span className="text-muted-foreground">Nowe załączniki</span>
           </button>
         </div>
-        
+
         {/* Main Content */}
         <div className="grid lg:grid-cols-3 gap-3 flex-1 min-h-0">
           {/* Conversations List */}
           <Card className="lg:col-span-1 flex flex-col min-h-0">
             <CardHeader className="py-2 px-3 border-b flex-shrink-0">
               <div className="flex items-center justify-between">
-                <CardTitle className="text-sm font-medium">
-                  Konwersacje ({filteredConversations.length})
-                </CardTitle>
+                <CardTitle className="text-sm font-medium">Konwersacje ({filteredConversations.length})</CardTitle>
                 {activeFilter !== 'all' && (
                   <Badge variant="secondary" className="text-[10px] h-5">
                     {activeFilter === 'unread' && 'Nieprzeczytane'}
@@ -868,17 +891,15 @@ export default function WhatsAppPage() {
               {filteredConversations.length === 0 ? (
                 <div className="p-6 text-center text-muted-foreground">
                   <MessageSquare className="h-8 w-8 mx-auto mb-2 opacity-30" />
-                  <p className="text-sm">
-                    Brak konwersacji dla tego filtra
-                  </p>
+                  <p className="text-sm">Brak konwersacji dla tego filtra</p>
                 </div>
               ) : (
-                filteredConversations.map((conv) => (
+                filteredConversations.map(conv => (
                   <div
                     key={conv.phone}
                     className={`px-3 py-2.5 border-b cursor-pointer transition-all ${
-                      selectedConversation === conv.phone 
-                        ? 'bg-emerald-50 border-l-2 border-l-emerald-500' 
+                      selectedConversation === conv.phone
+                        ? 'bg-emerald-50 border-l-2 border-l-emerald-500'
                         : conv.unreadCount > 0
                           ? 'bg-blue-50/30 hover:bg-blue-50/50'
                           : conv.status === 'action_required'
@@ -889,26 +910,30 @@ export default function WhatsAppPage() {
                   >
                     <div className="flex items-start gap-2">
                       <Avatar className="h-8 w-8 flex-shrink-0">
-                        <AvatarFallback className={`text-xs ${
-                          conv.unreadCount > 0 
-                            ? 'bg-blue-200 text-blue-800 font-bold' 
-                            : 'bg-emerald-100 text-emerald-700'
-                        }`}>
+                        <AvatarFallback
+                          className={`text-xs ${
+                            conv.unreadCount > 0
+                              ? 'bg-blue-200 text-blue-800 font-bold'
+                              : 'bg-emerald-100 text-emerald-700'
+                          }`}
+                        >
                           {getInitials(conv.displayName)}
                         </AvatarFallback>
                       </Avatar>
                       <div className="flex-1 min-w-0">
                         {/* Name row */}
                         <div className="flex items-center gap-1 mb-0.5">
-                          <span className={`text-sm truncate ${
-                            conv.unreadCount > 0 || conv.status === 'action_required' 
-                              ? 'font-semibold' 
-                              : 'font-medium'
-                          }`}>
+                          <span
+                            className={`text-sm truncate ${
+                              conv.unreadCount > 0 || conv.status === 'action_required'
+                                ? 'font-semibold'
+                                : 'font-medium'
+                            }`}
+                          >
                             {conv.displayName}
                           </span>
                         </div>
-                        
+
                         {/* Badges row - compact with counts */}
                         <div className="flex items-center gap-1 flex-wrap">
                           {conv.unreadCount > 0 && (
@@ -917,18 +942,27 @@ export default function WhatsAppPage() {
                             </Badge>
                           )}
                           {conv.status === 'action_required' && (
-                            <Badge variant="outline" className="h-4 px-1 text-[9px] border-amber-300 text-amber-700 bg-amber-50">
+                            <Badge
+                              variant="outline"
+                              className="h-4 px-1 text-[9px] border-amber-300 text-amber-700 bg-amber-50"
+                            >
                               Wymaga odpowiedzi
                             </Badge>
                           )}
                           {conv.unviewedAiCount > 0 && (
-                            <Badge variant="outline" className="h-4 px-1 text-[9px] border-purple-300 text-purple-700 bg-purple-50">
+                            <Badge
+                              variant="outline"
+                              className="h-4 px-1 text-[9px] border-purple-300 text-purple-700 bg-purple-50"
+                            >
                               <Bot className="h-2.5 w-2.5 mr-0.5" />
                               {conv.unviewedAiCount}
                             </Badge>
                           )}
                           {conv.unviewedAttachmentCount > 0 && (
-                            <Badge variant="outline" className="h-4 px-1 text-[9px] border-emerald-300 text-emerald-700 bg-emerald-50">
+                            <Badge
+                              variant="outline"
+                              className="h-4 px-1 text-[9px] border-emerald-300 text-emerald-700 bg-emerald-50"
+                            >
                               <Paperclip className="h-2.5 w-2.5 mr-0.5" />
                               {conv.unviewedAttachmentCount}
                             </Badge>
@@ -939,7 +973,7 @@ export default function WhatsAppPage() {
                             </Badge>
                           )}
                         </div>
-                        
+
                         {/* Time */}
                         <p className="text-[10px] text-muted-foreground mt-0.5">
                           {formatDateTime(conv.lastMessageTime)}
@@ -949,9 +983,18 @@ export default function WhatsAppPage() {
                   </div>
                 ))
               )}
+              {hasOlder && (
+                <LoadOlder
+                  shown={messages.length}
+                  total={null}
+                  what="wiadomości"
+                  busy={loading}
+                  onMore={() => setOlder({ company: companyKey, limit: messageLimit + 1000 })}
+                />
+              )}
             </div>
           </Card>
-          
+
           {/* Conversation Detail */}
           <Card className="lg:col-span-2 flex flex-col min-h-0">
             {selectedConv ? (
@@ -959,15 +1002,18 @@ export default function WhatsAppPage() {
                 {/* Minimal context bar with Mark All Reviewed button */}
                 <div className="flex items-center justify-between px-4 py-2 border-b bg-muted/20 flex-shrink-0">
                   <span className="text-sm text-muted-foreground">
-                    Rozmowa WhatsApp · {selectedConv.companyName || 'Brak firmy'} · {selectedConv.messages.length} wiadomości
+                    Rozmowa WhatsApp · {selectedConv.companyName || 'Brak firmy'} · {selectedConv.messages.length}{' '}
+                    wiadomości
                   </span>
                   <div className="flex items-center gap-2">
-                    {(selectedConv.unreadCount > 0 || selectedConv.unviewedAiCount > 0 || selectedConv.unviewedAttachmentCount > 0) && (
+                    {(selectedConv.unreadCount > 0 ||
+                      selectedConv.unviewedAiCount > 0 ||
+                      selectedConv.unviewedAttachmentCount > 0) && (
                       <Tooltip>
                         <TooltipTrigger asChild>
-                          <Button 
-                            variant="outline" 
-                            size="sm" 
+                          <Button
+                            variant="outline"
+                            size="sm"
                             className="h-7 text-xs"
                             onClick={() => handleMarkAllReviewed(selectedConv)}
                           >
@@ -975,66 +1021,57 @@ export default function WhatsAppPage() {
                             Oznacz wszystko
                           </Button>
                         </TooltipTrigger>
-                        <TooltipContent>
-                          Oznacz wszystkie wiadomości jako sprawdzone
-                        </TooltipContent>
+                        <TooltipContent>Oznacz wszystkie wiadomości jako sprawdzone</TooltipContent>
                       </Tooltip>
                     )}
                   </div>
                 </div>
-                
+
                 {/* Wiadomości jak w WhatsAppie: najstarsze u góry, najnowsze na dole */}
                 <div ref={messagesScrollRef} className="flex-1 overflow-y-auto min-h-0 p-4">
                   <div className="space-y-2">
-                    {chronological(selectedConv.messages).map((msg) => {
+                    {chronological(selectedConv.messages).map(msg => {
                       const mine = isMine(msg, selectedConv.phone)
                       const reviewState = getMessageReviewState(msg)
                       const isIncoming = msg.direction === 'incoming'
                       const isAi = isAiMessage(msg)
                       const hasAttach = hasAttachment(msg)
-                      
+
                       // Determine what checkboxes to show
                       const showMessageCheck = isIncoming
                       const showAiCheck = isAi
                       const showAttachmentCheck = hasAttach
-                      
+
                       return (
-                        <div
-                          key={msg.id}
-                          className={`flex group ${mine ? 'justify-end' : 'justify-start'}`}
-                        >
+                        <div key={msg.id} className={`flex group ${mine ? 'justify-end' : 'justify-start'}`}>
                           <div className="relative max-w-[80%]">
                             {/* Message bubble */}
                             <div
                               className={`p-2.5 transition-all ${
-                                replyToMessage?.id === msg.id 
-                                  ? 'ring-2 ring-emerald-400 ring-offset-1' 
-                                  : ''
+                                replyToMessage?.id === msg.id ? 'ring-2 ring-emerald-400 ring-offset-1' : ''
                               } ${
                                 mine
                                   ? 'bg-[#d9fdd3] text-foreground dark:bg-emerald-800 dark:text-white rounded-xl rounded-br-sm'
                                   : 'bg-muted/60 border text-foreground rounded-xl rounded-bl-sm'
-                              } ${
-                                isIncoming && !reviewState.is_reviewed 
-                                  ? 'border-l-2 border-l-blue-400' 
-                                  : ''
-                              }`}
+                              } ${isIncoming && !reviewState.is_reviewed ? 'border-l-2 border-l-blue-400' : ''}`}
                             >
                               {/* Media indicator */}
                               {msg.num_media > 0 && (
-                                <div className={`flex items-center gap-2 mb-1.5 p-1.5 rounded text-xs ${
-                                  mine ? 'bg-black/5 dark:bg-white/10' : 'bg-muted'
-                                }`}>
+                                <div
+                                  className={`flex items-center gap-2 mb-1.5 p-1.5 rounded text-xs ${
+                                    mine ? 'bg-black/5 dark:bg-white/10' : 'bg-muted'
+                                  }`}
+                                >
                                   {getMessageTypeIcon(msg)}
                                   <span>{msg.media_content_type?.startsWith('image') ? 'Zdjęcie' : 'Załącznik'}</span>
                                   {msg.media_url && (
-                                    <a 
-                                      href={msg.media_url} 
-                                      target="_blank" 
+                                    <a
+                                      href={msg.media_url}
+                                      target="_blank"
                                       rel="noopener noreferrer"
                                       className={`ml-auto px-1.5 py-0.5 rounded text-[10px] font-medium ${
                                         mine
-                                          ? 'bg-black/10 hover:bg-black/20 dark:bg-white/20 dark:hover:bg-white/30' 
+                                          ? 'bg-black/10 hover:bg-black/20 dark:bg-white/20 dark:hover:bg-white/30'
                                           : 'bg-primary/10 hover:bg-primary/20 text-primary'
                                       }`}
                                     >
@@ -1043,7 +1080,7 @@ export default function WhatsAppPage() {
                                   )}
                                 </div>
                               )}
-                              
+
                               {/* Content */}
                               {(msg as { raw_payload?: { voice?: boolean } | null }).raw_payload?.voice && (
                                 <p className="mb-1 text-xs opacity-70">🎤 Wiadomość głosowa – przepisana na tekst</p>
@@ -1051,15 +1088,15 @@ export default function WhatsAppPage() {
                               <p className="text-sm whitespace-pre-wrap leading-relaxed">
                                 {msg.body || <span className="italic opacity-60">[Brak treści]</span>}
                               </p>
-                              
+
                               {/* Footer */}
-                              <div className={`flex items-center gap-1.5 text-[10px] mt-1 ${
-                                mine ? 'text-foreground/60 dark:text-white/60' : 'text-muted-foreground'
-                              }`}>
+                              <div
+                                className={`flex items-center gap-1.5 text-[10px] mt-1 ${
+                                  mine ? 'text-foreground/60 dark:text-white/60' : 'text-muted-foreground'
+                                }`}
+                              >
                                 <span>{formatTime(msg.created_at)}</span>
-                                {msg.direction === 'outgoing' && (
-                                  <CheckCircle2 className="h-3 w-3" />
-                                )}
+                                {msg.direction === 'outgoing' && <CheckCircle2 className="h-3 w-3" />}
                                 {isAi && (
                                   <Badge variant="secondary" className="h-3.5 text-[8px] px-1">
                                     AI
@@ -1067,61 +1104,79 @@ export default function WhatsAppPage() {
                                 )}
                               </div>
                             </div>
-                            
+
                             {/* Review checkboxes - visible on hover or if not reviewed */}
                             {viewMode === 'accountant' && (showMessageCheck || showAiCheck || showAttachmentCheck) && (
-                              <div className={`absolute -bottom-5 ${mine ? 'right-0' : 'left-0'} flex items-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity bg-background/90 rounded px-2 py-0.5 shadow-sm border ${
-                                (!reviewState.is_reviewed && isIncoming) || 
-                                (!reviewState.ai_response_reviewed && isAi) || 
-                                (!reviewState.attachment_reviewed && hasAttach) 
-                                  ? 'opacity-100' 
-                                  : ''
-                              }`}>
+                              <div
+                                className={`absolute -bottom-5 ${mine ? 'right-0' : 'left-0'} flex items-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity bg-background/90 rounded px-2 py-0.5 shadow-sm border ${
+                                  (!reviewState.is_reviewed && isIncoming) ||
+                                  (!reviewState.ai_response_reviewed && isAi) ||
+                                  (!reviewState.attachment_reviewed && hasAttach)
+                                    ? 'opacity-100'
+                                    : ''
+                                }`}
+                              >
                                 {showMessageCheck && (
                                   <label className="flex items-center gap-1 text-[10px] cursor-pointer">
-                                    <Checkbox 
+                                    <Checkbox
                                       checked={reviewState.is_reviewed}
-                                      onCheckedChange={(checked) => 
+                                      onCheckedChange={checked =>
                                         handleToggleMessageReviewed(msg.id, 'message', checked as boolean)
                                       }
                                       className="h-3 w-3"
                                     />
-                                    <span className={reviewState.is_reviewed ? 'text-muted-foreground' : 'text-blue-600 font-medium'}>
+                                    <span
+                                      className={
+                                        reviewState.is_reviewed ? 'text-muted-foreground' : 'text-blue-600 font-medium'
+                                      }
+                                    >
                                       Sprawdzone
                                     </span>
                                   </label>
                                 )}
                                 {showAiCheck && (
                                   <label className="flex items-center gap-1 text-[10px] cursor-pointer">
-                                    <Checkbox 
+                                    <Checkbox
                                       checked={reviewState.ai_response_reviewed}
-                                      onCheckedChange={(checked) => 
+                                      onCheckedChange={checked =>
                                         handleToggleMessageReviewed(msg.id, 'ai_response', checked as boolean)
                                       }
                                       className="h-3 w-3"
                                     />
-                                    <span className={reviewState.ai_response_reviewed ? 'text-muted-foreground' : 'text-purple-600 font-medium'}>
+                                    <span
+                                      className={
+                                        reviewState.ai_response_reviewed
+                                          ? 'text-muted-foreground'
+                                          : 'text-purple-600 font-medium'
+                                      }
+                                    >
                                       Sprawdzone AI
                                     </span>
                                   </label>
                                 )}
                                 {showAttachmentCheck && (
                                   <label className="flex items-center gap-1 text-[10px] cursor-pointer">
-                                    <Checkbox 
+                                    <Checkbox
                                       checked={reviewState.attachment_reviewed}
-                                      onCheckedChange={(checked) => 
+                                      onCheckedChange={checked =>
                                         handleToggleMessageReviewed(msg.id, 'attachment', checked as boolean)
                                       }
                                       className="h-3 w-3"
                                     />
-                                    <span className={reviewState.attachment_reviewed ? 'text-muted-foreground' : 'text-emerald-600 font-medium'}>
+                                    <span
+                                      className={
+                                        reviewState.attachment_reviewed
+                                          ? 'text-muted-foreground'
+                                          : 'text-emerald-700 dark:text-emerald-400 font-medium'
+                                      }
+                                    >
                                       Załącznik sprawdzony
                                     </span>
                                   </label>
                                 )}
                               </div>
                             )}
-                            
+
                             {/* AI Feedback Panel - for AI messages without feedback yet */}
                             {viewMode === 'accountant' && isAi && !msg.ai_feedback_id && (
                               <div className="mt-1">
@@ -1135,24 +1190,33 @@ export default function WhatsAppPage() {
                                   detectedIntent={msg.detected_intent || undefined}
                                   aiConfidence={msg.ai_confidence || undefined}
                                   compact
-                                  onFeedbackSubmitted={(feedbackType) => {
+                                  onFeedbackSubmitted={feedbackType => {
                                     // Update local state to hide the panel
-                                    setMessages(prev => prev.map(m => 
-                                      m.id === msg.id 
-                                        ? { ...m, ai_feedback_id: 'submitted', ai_feedback_type: feedbackType, ai_response_reviewed: true }
-                                        : m
-                                    ))
+                                    setMessages(prev =>
+                                      prev.map(m =>
+                                        m.id === msg.id
+                                          ? {
+                                              ...m,
+                                              ai_feedback_id: 'submitted',
+                                              ai_feedback_type: feedbackType,
+                                              ai_response_reviewed: true,
+                                            }
+                                          : m,
+                                      ),
+                                    )
                                   }}
                                 />
                               </div>
                             )}
-                            
+
                             {/* Reply action - visible on hover */}
                             {viewMode === 'accountant' && isIncoming && (
-                              <div className={`absolute top-1 ${mine ? 'left-0 -translate-x-full pr-1' : 'right-0 translate-x-full pl-1'} opacity-0 group-hover:opacity-100 transition-opacity`}>
+                              <div
+                                className={`absolute top-1 ${mine ? 'left-0 -translate-x-full pr-1' : 'right-0 translate-x-full pl-1'} opacity-0 group-hover:opacity-100 transition-opacity`}
+                              >
                                 <DropdownMenu>
                                   <DropdownMenuTrigger asChild>
-                                    <Button variant="ghost" size="sm" className="h-6 w-6 p-0">
+                                    <Button aria-label="Więcej opcji" variant="ghost" size="sm" className="h-6 w-6 p-0">
                                       <MoreHorizontal className="h-3 w-3" />
                                     </Button>
                                   </DropdownMenuTrigger>
@@ -1177,13 +1241,14 @@ export default function WhatsAppPage() {
                     {/* Reply indicator */}
                     {replyToMessage && (
                       <div className="flex items-center gap-2 mb-2 p-2 bg-muted/50 rounded-lg border-l-2 border-emerald-500">
-                        <Reply className="h-4 w-4 text-emerald-600 flex-shrink-0" />
+                        <Reply className="h-4 w-4 text-emerald-700 dark:text-emerald-400 flex-shrink-0" />
                         <span className="text-xs text-muted-foreground flex-1 truncate">
                           Odpowiadasz na: {getReplyPreview(replyToMessage)}
                         </span>
-                        <Button 
-                          variant="ghost" 
-                          size="sm" 
+                        <Button
+                          aria-label="Zamknij"
+                          variant="ghost"
+                          size="sm"
                           className="h-6 w-6 p-0"
                           onClick={handleCancelReply}
                         >
@@ -1191,14 +1256,14 @@ export default function WhatsAppPage() {
                         </Button>
                       </div>
                     )}
-                    
+
                     <div className="flex gap-2">
                       <Textarea
                         ref={textareaRef}
                         placeholder="Napisz odpowiedź..."
                         value={replyText}
-                        onChange={(e) => setReplyText(e.target.value)}
-                        onKeyDown={(e) => {
+                        onChange={e => setReplyText(e.target.value)}
+                        onKeyDown={e => {
                           if (e.key === 'Enter' && !e.shiftKey) {
                             e.preventDefault()
                             handleSendReply()
@@ -1207,21 +1272,15 @@ export default function WhatsAppPage() {
                         className="flex-1 min-h-[50px] max-h-[100px] resize-none text-sm"
                         disabled={sending}
                       />
-                      <Button 
-                        onClick={handleSendReply} 
-                        disabled={!replyText.trim() || sending} 
-                        className="bg-emerald-600 hover:bg-emerald-700 self-end h-10"
+                      <Button
+                        onClick={handleSendReply}
+                        disabled={!replyText.trim() || sending}
+                        className="bg-emerald-700 hover:bg-emerald-800 self-end h-10"
                       >
-                        {sending ? (
-                          <Loader2 className="h-4 w-4 animate-spin" />
-                        ) : (
-                          <Send className="h-4 w-4" />
-                        )}
+                        {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
                       </Button>
                     </div>
-                    <p className="text-[10px] text-muted-foreground mt-1">
-                      Enter = wyślij, Shift+Enter = nowa linia
-                    </p>
+                    <p className="text-[10px] text-muted-foreground mt-1">Enter = wyślij, Shift+Enter = nowa linia</p>
                   </div>
                 )}
               </>
@@ -1229,9 +1288,7 @@ export default function WhatsAppPage() {
               <div className="flex-1 flex flex-col items-center justify-center text-center p-8">
                 <MessageSquare className="h-12 w-12 text-muted-foreground/30 mb-3" />
                 <h3 className="text-base font-medium mb-1">Wybierz konwersację</h3>
-                <p className="text-muted-foreground text-sm">
-                  Kliknij konwersację po lewej stronie
-                </p>
+                <p className="text-muted-foreground text-sm">Kliknij konwersację po lewej stronie</p>
               </div>
             )}
           </Card>

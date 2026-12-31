@@ -26,5 +26,8 @@ export function applyUiScale(scale: number) {
   window.dispatchEvent(new Event('ui-scale-change'))
 }
 
+/** Zod próbuje eval() dla szybkości; polityka treści (CSP) i tak go blokuje, a każda strona zgłaszałaby naruszenie. */
+const ZOD_NO_EVAL = '(globalThis.__zod_globalConfig??={}).jitless=true;'
+
 /** Skrypt w <head>: ustawia zapamiętany rozmiar przed pierwszym malowaniem (bez mignięcia). */
-export const UI_SCALE_INIT_SCRIPT = `try{var s=Number(localStorage.getItem('${UI_SCALE_KEY}'));if([${UI_SCALES.join(',')}].indexOf(s)>-1&&s!==${UI_SCALE_DEFAULT})document.documentElement.style.fontSize=s+'%'}catch(e){}`
+export const UI_SCALE_INIT_SCRIPT = `${ZOD_NO_EVAL}try{var s=Number(localStorage.getItem('${UI_SCALE_KEY}'));if([${UI_SCALES.join(',')}].indexOf(s)>-1&&s!==${UI_SCALE_DEFAULT})document.documentElement.style.fontSize=s+'%'}catch(e){}`

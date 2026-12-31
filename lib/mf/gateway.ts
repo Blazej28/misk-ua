@@ -11,6 +11,7 @@
 import crypto from 'node:crypto'
 import { zipSync } from 'fflate'
 import { MF_JPK_CERT_PROD, MF_JPK_CERT_TEST } from './mf-certs'
+import { isRecoveryMode, RECOVERY_BLOCKED_MESSAGE } from '@/lib/kopie/tryb-odtworzenia'
 
 export type MfEnv = 'prod' | 'test'
 export const MF_GATEWAY: Record<MfEnv, string> = {
@@ -74,11 +75,24 @@ function aes(key: Buffer, iv: Buffer, data: Buffer): Buffer {
 }
 
 export function certFor(env: MfEnv): string {
-  return (env === 'prod' ? process.env.MF_JPK_CERT_PROD : process.env.MF_JPK_CERT_TEST) || (env === 'prod' ? MF_JPK_CERT_PROD : MF_JPK_CERT_TEST)
+  return (
+    (env === 'prod' ? process.env.MF_JPK_CERT_PROD : process.env.MF_JPK_CERT_TEST) ||
+    (env === 'prod' ? MF_JPK_CERT_PROD : MF_JPK_CERT_TEST)
+  )
 }
 
 /** Przygotowuje zaszyfrowane części i metadane InitUpload. */
-export function prepareUpload(xml: string, opts: { fileName: string; env: MfEnv; auth?: AuthPerson | null; documentType?: 'JPK' | 'JPKAH'; key?: Buffer; iv?: Buffer }): PreparedUpload {
+export function prepareUpload(
+  xml: string,
+  opts: {
+    fileName: string
+    env: MfEnv
+    auth?: AuthPerson | null
+    documentType?: 'JPK' | 'JPKAH'
+    key?: Buffer
+    iv?: Buffer
+  },
+): PreparedUpload {
   const fileName = opts.fileName.replace(/[^a-zA-Z0-9_.-]/g, '_').slice(0, 50)
   if (fileName.length < 5) throw new Error('Za krótka nazwa pliku')
   const body = Buffer.from(xml, 'utf8')
@@ -111,7 +125,10 @@ export function prepareUpload(xml: string, opts: { fileName: string; env: MfEnv;
     '<Packaging><SplitZip type="split" mode="zip"/></Packaging>' +
     `<Encryption><AES size="256" block="16" mode="CBC" padding="PKCS#7"><IV bytes="16" encoding="Base64">${b64(iv)}</IV></AES></Encryption>` +
     parts
-      .map((p, i) => `<FileSignature><OrdinalNumber>${i + 1}</OrdinalNumber><FileName>${p.name}</FileName><ContentLength>${p.data.length}</ContentLength><HashValue algorithm="MD5" encoding="Base64">${p.md5}</HashValue></FileSignature>`)
+      .map(
+        (p, i) =>
+          `<FileSignature><OrdinalNumber>${i + 1}</OrdinalNumber><FileName>${p.name}</FileName><ContentLength>${p.data.length}</ContentLength><HashValue algorithm="MD5" encoding="Base64">${p.md5}</HashValue></FileSignature>`,
+      )
       .join('') +
     '</FileSignatureList>' +
     '</Document></DocumentList>' +
@@ -121,10 +138,17 @@ export function prepareUpload(xml: string, opts: { fileName: string; env: MfEnv;
 }
 
 export class MfError extends Error {
-  constructor(message: string, public code?: string | number, public details?: unknown) {
+  constructor(
+    message: string,
+    public code?: string | number,
+    public details?: unknown,
+  ) {
     super(message)
   }
 }
+
+/** Bramka nie dała pewnej odpowiedzi (np. 502/504 pośrednika): plik mógł zostać przyjęty, wynik trzeba sprawdzić. */
+export class MfNoResponseError extends MfError {}
 
 async function json(res: Response) {
   const t = await res.text()
@@ -136,25 +160,67 @@ async function json(res: Response) {
 }
 
 /** InitUploadSigned → Put Blob → FinishUpload. Zwraca numer referencyjny. */
-export async function sendUpload(env: MfEnv, initUpload: string, parts: { name: string; data: Buffer }[]): Promise<string> {
+export async function sendUpload(
+  env: MfEnv,
+  initUpload: string,
+  parts: { name: string; data: Buffer }[],
+  opts: { onReference?: (ref: string) => Promise<void> } = {},
+): Promise<string> {
+  if (isRecoveryMode()) throw new Error(RECOVERY_BLOCKED_MESSAGE)
   const base = MF_GATEWAY[env]
-  const init = await fetch(`${base}/InitUploadSigned`, { method: 'POST', headers: { 'Content-Type': 'application/xml' }, body: initUpload })
+  const init = await fetch(`${base}/InitUploadSigned`, {
+    signal: AbortSignal.timeout(60_000),
+    method: 'POST',
+    headers: { 'Content-Type': 'application/xml' },
+    body: initUpload,
+  })
   const ij = await json(init)
-  if (!init.ok) throw new MfError(`MF odrzuciło metadane: ${ij.Message ?? init.status}${ij.Errors ? ' – ' + [].concat(ij.Errors).join('; ') : ''}`, ij.Code, ij)
+  if (!init.ok)
+    throw new MfError(
+      `MF odrzuciło metadane: ${ij.Message ?? init.status}${ij.Errors ? ' – ' + [].concat(ij.Errors).join('; ') : ''}`,
+      ij.Code,
+      ij,
+    )
   const ref: string = String(ij.ReferenceNumber ?? '').trim()
-  const list: { BlobName: string; FileName: string; Url: string; Method: string; HeaderList: { Key: string; Value: string }[] }[] = ij.RequestToUploadFileList ?? []
+  // Numer referencyjny zapisujemy od razu (audyt A-02): gdy dalsza część przerwie się bez odpowiedzi,
+  // wynik da się sprawdzić w MF zamiast wysyłać plik drugi raz
+  if (ref && opts.onReference) await opts.onReference(ref)
+  const list: {
+    BlobName: string
+    FileName: string
+    Url: string
+    Method: string
+    HeaderList: { Key: string; Value: string }[]
+  }[] = ij.RequestToUploadFileList ?? []
   for (const r of list) {
     const part = parts.find(p => p.name === r.FileName)
     if (!part) throw new MfError(`Brak części ${r.FileName}`)
     const headers: Record<string, string> = {}
     for (const h of r.HeaderList ?? []) headers[h.Key] = h.Value
-    const put = await fetch(r.Url, { method: r.Method || 'PUT', headers, body: new Uint8Array(part.data) })
-    if (put.status !== 201) throw new MfError(`Nie udało się wysłać części ${r.FileName} (HTTP ${put.status})`, put.status, (await put.text()).slice(0, 500))
+    const put = await fetch(r.Url, {
+      method: r.Method || 'PUT',
+      headers,
+      body: new Uint8Array(part.data),
+      signal: AbortSignal.timeout(120_000),
+    })
+    if (put.status !== 201)
+      throw new MfError(
+        `Nie udało się wysłać części ${r.FileName} (HTTP ${put.status})`,
+        put.status,
+        (await put.text()).slice(0, 500),
+      )
   }
-  const fin = await fetch(`${base}/FinishUpload`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ReferenceNumber: ref, AzureBlobNameList: list.map(r => r.BlobName) }) })
+  const fin = await fetch(`${base}/FinishUpload`, {
+    signal: AbortSignal.timeout(60_000),
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ReferenceNumber: ref, AzureBlobNameList: list.map(r => r.BlobName) }),
+  })
   if (!fin.ok) {
     const fj = await json(fin)
-    throw new MfError(`MF nie zakończyło sesji: ${fj.Message ?? fin.status}`, fin.status, fj)
+    // 5xx i 408 przychodzą też wtedy, gdy MF zamknęło sesję, a odpowiedź zginęła po drodze (audyt SEC-14)
+    const Err = fin.status >= 500 || fin.status === 408 ? MfNoResponseError : MfError
+    throw new Err(`MF nie zakończyło sesji: ${fj.Message ?? fin.status}`, fin.status, fj)
   }
   return ref
 }
@@ -168,11 +234,21 @@ export interface MfStatus {
 }
 
 export async function checkStatus(env: MfEnv, reference: string): Promise<MfStatus> {
-  const res = await fetch(`${MF_GATEWAY[env]}/Status/${encodeURIComponent(reference)}`, { cache: 'no-store' })
+  const res = await fetch(`${MF_GATEWAY[env]}/Status/${encodeURIComponent(reference)}`, {
+    cache: 'no-store',
+    signal: AbortSignal.timeout(30_000),
+  })
   const j = await json(res)
   if (!res.ok) throw new MfError(`MF nie zwróciło statusu: ${j.Message ?? res.status}`, res.status, j)
-  return { code: Number(j.Code), description: String(j.Description ?? ''), details: j.Details, upo: j.Upo || null, timestamp: j.Timestamp }
+  return {
+    code: Number(j.Code),
+    description: String(j.Description ?? ''),
+    details: j.Details,
+    upo: j.Upo || null,
+    timestamp: j.Timestamp,
+  }
 }
 
 /** Status końcowy: 200 = UPO, 3xx w toku (poza 300), 4xx = odrzucony. */
-export const statusKind = (code: number): 'done' | 'pending' | 'rejected' => (code === 200 ? 'done' : code >= 400 || code === 300 ? 'rejected' : 'pending')
+export const statusKind = (code: number): 'done' | 'pending' | 'rejected' =>
+  code === 200 ? 'done' : code >= 400 || code === 300 ? 'rejected' : 'pending'

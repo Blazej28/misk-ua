@@ -1,0 +1,60 @@
+Karty paliwowe	Fuel cards	Tankkarten	Топливные карты	Паливні картки
+Wgraj zestawienie	Upload statement	Aufstellung hochladen	Загрузить отчёт	Завантажити звіт
+Operator karty	Card operator	Kartenanbieter	Оператор карты	Оператор картки
+Numer karty	Card number	Kartennummer	Номер карты	Номер картки
+Kierowca	Driver	Fahrer	Водитель	Водій
+Ilość (litry)	Quantity (litres)	Menge (Liter)	Количество (литры)	Кількість (літри)
+Stan licznika	Odometer	Kilometerstand	Показание одометра	Показник одометра
+Stacja	Station	Tankstelle	Заправка	Заправка
+Numer dowodu / transakcji	Receipt / transaction number	Beleg- / Transaktionsnummer	Номер чека / операции	Номер чека / операції
+nie ma w pliku	not in the file	nicht in der Datei	нет в файле	немає у файлі
+Zapisz transakcje	Save transactions	Transaktionen speichern	Сохранить операции	Зберегти операції
+(nie paliwo)	(not fuel)	(kein Kraftstoff)	(не топливо)	(не паливо)
+Auta w tym miesiącu	Vehicles this month	Fahrzeuge in diesem Monat	Автомобили за этот месяц	Автомобілі за цей місяць
+Koszt paliwa	Fuel cost	Kraftstoffkosten	Стоимость топлива	Вартість палива
+Inne zakupy	Other purchases	Andere Einkäufe	Другие покупки	Інші покупки
+Przejechane	Distance	Gefahren	Пробег	Пробіг
+Spalanie	Consumption	Verbrauch	Расход	Витрата
+Koszt 1 km	Cost per km	Kosten pro km	Стоимость 1 км	Вартість 1 км
+Karty	Cards	Karten	Карты	Картки
+bez auta	no vehicle	ohne Fahrzeug	без автомобиля	без автомобіля
+Bez auta	No vehicle	Ohne Fahrzeug	Без автомобиля	Без автомобіля
+Wszystkie auta	All vehicles	Alle Fahrzeuge	Все автомобили	Усі автомобілі
+Karta i stacja	Card and station	Karte und Tankstelle	Карта и заправка	Картка і заправка
+Licznik	Odometer	Kilometerstand	Одометр	Одометр
+drugie tankowanie tego dnia	second refuelling that day	zweite Betankung an diesem Tag	вторая заправка за день	друга заправка за день
+Nie ma transakcji w tym miesiącu	No transactions this month	Keine Transaktionen in diesem Monat	Нет операций за этот месяц	Немає операцій за цей місяць
+Wgrane zestawienia	Uploaded statements	Hochgeladene Aufstellungen	Загруженные отчёты	Завантажені звіти
+Wskaż kolumnę z datą oraz z kwotą albo litrami	Select the column with the date and the one with the amount or litres	Wählen Sie die Spalte mit dem Datum sowie mit Betrag oder Litern	Укажите столбец с датой, а также с суммой или литрами	Вкажіть стовпець з датою, а також із сумою або літрами
+Tę transakcję ktoś właśnie zmienił. Odśwież stronę.	Someone has just changed this transaction. Refresh the page.	Diese Transaktion wurde gerade von jemandem geändert. Bitte laden Sie die Seite neu.	Эту операцию кто-то только что изменил. Обновите страницу.	Цю операцію хтось щойно змінив. Оновіть сторінку.
+Połącz z operatorem	Connect to the operator	Mit dem Anbieter verbinden	Подключить оператора	Підключити оператора
+Połącz z operatorem kart	Connect to the card operator	Mit dem Kartenanbieter verbinden	Подключение к оператору карт	Підключення до оператора карток
+MiSK nie pyta o hasło do portalu. Logujesz się tylko na stronie operatora.	MiSK never asks for your portal password. You sign in only on the operator's website.	MiSK fragt nicht nach Ihrem Portal-Passwort. Sie melden sich nur auf der Seite des Anbieters an.	MiSK не спрашивает пароль от портала. Вы входите только на сайте оператора.	MiSK не запитує пароль від порталу. Ви входите лише на сайті оператора.
+1. Zaloguj się w portalu Orlenu	1. Sign in to the Orlen portal	1. Melden Sie sich im Orlen-Portal an	1. Войдите в портал Orlen	1. Увійдіть у портал Orlen
+Portal otworzy się w osobnym oknie. Wybierz swój program kart.	The portal opens in a separate window. Choose your card programme.	Das Portal öffnet sich in einem eigenen Fenster. Wählen Sie Ihr Kartenprogramm.	Портал откроется в отдельном окне. Выберите свою программу карт.	Портал відкриється в окремому вікні. Виберіть свою програму карток.
+2. Pobierz zestawienie transakcji	2. Download the transaction statement	2. Laden Sie die Transaktionsaufstellung herunter	2. Скачайте отчёт об операциях	2. Завантажте звіт про операції
+Wybierz okres i zapisz plik jako Excel (.xlsx) albo CSV.	Choose the period and save the file as Excel (.xlsx) or CSV.	Wählen Sie den Zeitraum und speichern Sie die Datei als Excel (.xlsx) oder CSV.	Выберите период и сохраните файл в формате Excel (.xlsx) или CSV.	Виберіть період і збережіть файл у форматі Excel (.xlsx) або CSV.
+3. Wróć tutaj i wgraj plik	3. Come back here and upload the file	3. Kehren Sie hierher zurück und laden Sie die Datei hoch	3. Вернитесь сюда и загрузите файл	3. Поверніться сюди й завантажте файл
+Wybierz pobrany plik	Choose the downloaded file	Heruntergeladene Datei auswählen	Выбрать скачанный файл	Вибрати завантажений файл
+Transakcje wgrane wcześniej program pominie.	Transactions uploaded earlier will be skipped.	Bereits hochgeladene Transaktionen werden übersprungen.	Ранее загруженные операции программа пропустит.	Раніше завантажені операції програма пропустить.
+Wnioski do Orlenu	Requests to Orlen	Anträge an Orlen	Заявления в Orlen	Заяви до Orlen
+Automatyczne przekazywanie danych	Automatic data transfer	Automatische Datenübermittlung	Автоматическая передача данных	Автоматичне передавання даних
+Pytanie do Orlenu, czy może przekazywać transakcje automatycznie. Orlen nie ogłasza takiej usługi, więc decyzja należy do niego.	A question to Orlen whether it can send transactions automatically. Orlen does not advertise such a service, so the decision is theirs.	Anfrage an Orlen, ob Transaktionen automatisch übermittelt werden können. Orlen bewirbt einen solchen Dienst nicht, die Entscheidung liegt also bei Orlen.	Вопрос в Orlen, может ли он передавать операции автоматически. Orlen не объявляет о такой услуге, поэтому решение за ним.	Запит до Orlen, чи може він передавати операції автоматично. Orlen не оголошує про таку послугу, тож рішення за ним.
+Konto w portalu FLOTA	FLOTA portal account	Konto im FLOTA-Portal	Учётная запись на портале FLOTA	Обліковий запис на порталі FLOTA
+Gdy nie masz loginu albo potrzebuje go inna osoba z firmy. Orlen wymaga formy pisemnej: wydrukuj, podpisz i wyślij na portalflota@orlen.pl.	If you have no login or someone else in the company needs one. Orlen requires a written form: print it, sign it and send it to portalflota@orlen.pl.	Wenn Sie keinen Zugang haben oder eine andere Person im Unternehmen einen benötigt. Orlen verlangt die Schriftform: ausdrucken, unterschreiben und an portalflota@orlen.pl senden.	Если у вас нет логина или он нужен другому сотруднику. Orlen требует письменную форму: распечатайте, подпишите и отправьте на portalflota@orlen.pl.	Якщо у вас немає логіна або він потрібен іншій особі з фірми. Orlen вимагає письмової форми: роздрукуйте, підпишіть і надішліть на portalflota@orlen.pl.
+1. Uzupełnij wniosek i wyślij go do opiekuna w Shell albo przez formularz.	1. Complete the request and send it to your Shell account manager or through the form.	1. Füllen Sie den Antrag aus und senden Sie ihn an Ihren Shell-Betreuer oder über das Formular.	1. Заполните заявление и отправьте его менеджеру Shell или через форму.	1. Заповніть заяву й надішліть її менеджеру Shell або через форму.
+2. Shell poda koszt i przyśle aneks do umowy. Po podpisaniu wyda klucze.	2. Shell will give you the price and send a contract addendum. Once signed, it issues the keys.	2. Shell nennt die Kosten und schickt einen Vertragszusatz. Nach der Unterschrift erhalten Sie die Schlüssel.	2. Shell сообщит стоимость и пришлёт дополнение к договору. После подписания выдаст ключи.	2. Shell повідомить вартість і надішле додаток до договору. Після підписання видасть ключі.
+3. Zachowaj klucze u siebie i napisz do nas, że je masz. Automatyczne pobieranie z Shella uruchomimy dla pierwszej firmy z kluczami.	3. Keep the keys safe and let us know you have them. We will launch automatic import from Shell for the first company with keys.	3. Bewahren Sie die Schlüssel bei sich auf und teilen Sie uns mit, dass Sie sie haben. Den automatischen Abruf von Shell starten wir für das erste Unternehmen mit Schlüsseln.	3. Сохраните ключи у себя и напишите нам, что они есть. Автоматическую загрузку из Shell запустим для первой фирмы с ключами.	3. Збережіть ключі в себе й напишіть нам, що вони є. Автоматичне завантаження із Shell запустимо для першої фірми з ключами.
+Do opiekuna w Shell	To your Shell account manager	An den Shell-Betreuer	Менеджеру Shell	Менеджеру Shell
+Po polsku, do osoby, która obsługuje Twoją umowę na karty. Wpisz jej adres w poczcie.	In Polish, to the person who handles your card contract. Enter their address in your mail program.	Auf Polnisch, an die Person, die Ihren Kartenvertrag betreut. Tragen Sie deren Adresse im E-Mail-Programm ein.	На польском, сотруднику, который ведёт ваш договор на карты. Укажите его адрес в почте.	Польською, особі, яка веде ваш договір на картки. Вкажіть її адресу в пошті.
+Do wsparcia API (po angielsku)	To API support (in English)	An den API-Support (auf Englisch)	В поддержку API (на английском)	До підтримки API (англійською)
+Skopiuj treść i wklej ją w formularzu na stronie Shella. Formularz wymaga konta na tej stronie.	Copy the text and paste it into the form on the Shell website. The form requires an account there.	Kopieren Sie den Text und fügen Sie ihn in das Formular auf der Shell-Website ein. Dafür ist dort ein Konto nötig.	Скопируйте текст и вставьте его в форму на сайте Shell. Для формы нужна учётная запись на этом сайте.	Скопіюйте текст і вставте його у форму на сайті Shell. Для форми потрібен обліковий запис на цьому сайті.
+Zanim dostaniesz klucze, wgraj plik z transakcjami pobrany z portalu Shella.	Until you get the keys, upload a transaction file downloaded from the Shell portal.	Bis Sie die Schlüssel erhalten, laden Sie eine Transaktionsdatei aus dem Shell-Portal hoch.	Пока ключей нет, загрузите файл с операциями, скачанный с портала Shell.	Поки ключів немає, завантажте файл з операціями з порталу Shell.
+Numer klienta lub umowy u operatora	Customer or contract number with the operator	Kunden- oder Vertragsnummer beim Anbieter	Номер клиента или договора у оператора	Номер клієнта або договору в оператора
+Osoba do kontaktu	Contact person	Ansprechpartner	Контактное лицо	Контактна особа
+Treść wniosku	Request text	Antragstext	Текст заявления	Текст заяви
+Kopiuj treść	Copy text	Text kopieren	Скопировать текст	Скопіювати текст
+Drukuj / PDF	Print / PDF	Drucken / PDF	Печать / PDF	Друк / PDF
+Otwórz w poczcie	Open in mail	Im E-Mail-Programm öffnen	Открыть в почте	Відкрити в пошті
+Otwórz formularz Shella	Open the Shell form	Shell-Formular öffnen	Открыть форму Shell	Відкрити форму Shell
+Skopiowano treść wniosku.	Request text copied.	Antragstext kopiert.	Текст заявления скопирован.	Текст заяви скопійовано.

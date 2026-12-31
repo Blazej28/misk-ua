@@ -1,17 +1,19 @@
 /**
- * Polecenie przy pliku: „wyślij do Andrii Demchuk i napisz podpisany tak jak chciałeś”.
+ * Polecenie przy pliku: „wyślij do Andrii Kowalczuk i napisz podpisany tak jak chciałeś”.
  * Bez zależności serwerowych (testowalne).
  */
 
-const VERB = '(?:wy[sś]lij|prze[sś]lij|przeka[zż]|pode[sś]lij|wy[sś]lijcie|send|forward)'
-const NOTE = '(?:napisz(?:\\s+(?:mu|jej|im))?|dopisz|z\\s+dopiskiem|z\\s+wiadomo[sś]ci[aą]|i\\s+powiedz|powiedz|z\\s+tekstem|tre[sś][cć])'
+const VERB =
+  '(?:wy[sś]lij|prze[sś]lij|przeka[zż]|pode[sś]lij|wy[sś]lijcie|send|forward|надішли|надіслати|перешли|передаи|передай|відправ)'
+const NOTE =
+  '(?:napisz(?:\\s+(?:mu|jej|im))?|dopisz|z\\s+dopiskiem|z\\s+wiadomo[sś]ci[aą]|i\\s+powiedz|powiedz|z\\s+tekstem|tre[sś][cć]|напиши(?:\\s+(?:йому|їи|їй|їм))?|допиши|з\\s+припискою|із?\\s+текстом|і\\s+скажи)'
 const RE = new RegExp(
-  `^\\s*${VERB}\\s+(?:(?:to|ten|ten\\s+plik|plik|dokument|pdf|zdj[eę]cie|go|j[aą])\\s+)?(?:do|dla)\\s+(.+?)(?:\\s*[,.;:]?\\s*(?:i\\s+|oraz\\s+)?${NOTE}\\s*[:,\\-–]?\\s*(.*))?\\s*$`,
+  `^\\s*${VERB}\\s+(?:(?:to|ten|ten\\s+plik|plik|dokument|pdf|zdj[eę]cie|go|j[aą]|це|цеи|цей|цеи\\s+файл|цей\\s+файл|файл|документ|фото|його)\\s+)?(?:do|dla|до|для)\\s+(.+?)(?:\\s*[,.;:]?\\s*(?:i\\s+|oraz\\s+|і\\s+|та\\s+)?${NOTE}\\s*[:,\\-–]?\\s*(.*))?\\s*$`,
   'is',
 )
 
 export interface ForwardCommand {
-  /** Do kogo (jak napisał użytkownik), np. „Andrii demchuk” */
+  /** Do kogo (jak napisał użytkownik), np. „Andrii kowalczuk” */
   recipient: string
   /** Dopisek do przekazania, np. „Podpisany, tak jak chciałeś.” (null = bez dopisku) */
   note: string | null
@@ -19,9 +21,9 @@ export interface ForwardCommand {
   hrCopy: boolean
 }
 
-// „… i dołącz / dodaj / zapisz kopię do jego kartoteki w kadrach” – polecenie dla MiSKI, nie część dopisku
+// „… i dołącz / dodaj / zapisz kopię do jego kartoteki w kadrach” – polecenie dla MiSKi, nie część dopisku
 const HR_CLAUSE =
-  /\s*(?:[,.;]\s*)?(?:(?:i|oraz|a)\s+)?(?:do(?:łą|la)cz|dodaj|zapisz|wrzu[cć]|za(?:łą|la)cz|wstaw)\w*\s+(?:(?:te[zż]|tak[zż]e)\s+)?(?:(?:kopi[eęa]|go|j[aą]|plik|to|dokument)\s+)?(?:do|w)\s+[^"„“”]*?(?:kadr|kartotek|akt\w*\s+osobow|dokument\w*\s+(?:kadrow|pracownik))\w*[\s\S]*$/i
+  /\s*(?:[,.;]\s*)?(?:(?:і|та|а)\s+)?(?:додай|додаи|збережи|поклади)\s+(?:(?:також|копію|його|її|файл|це|документ)\s+)*(?:до|в|у)\s+[^"„“”«»]*?(?:кадр|особов|картк)[\s\S]*$|\s*(?:[,.;]\s*)?(?:(?:i|oraz|a)\s+)?(?:do(?:łą|la)cz|dodaj|zapisz|wrzu[cć]|za(?:łą|la)cz|wstaw)\w*\s+(?:(?:te[zż]|tak[zż]e)\s+)?(?:(?:kopi[eęa]|go|j[aą]|plik|to|dokument)\s+)?(?:do|w)\s+[^"„“”]*?(?:kadr|kartotek|akt\w*\s+osobow|dokument\w*\s+(?:kadrow|pracownik))\w*[\s\S]*$/i
 
 export function parseForwardCommand(text: string): ForwardCommand | null {
   const full = (text || '').trim()
@@ -58,7 +60,7 @@ const tokens = (s: string) =>
     .filter(t => t.length >= 2)
 
 /**
- * Czy „Andrii demchuk” / „Jana Kowalskiego” to ta osoba („ANDRII DEMCHUK”, „Jan Kowalski”).
+ * Czy „Andrii kowalczuk” / „Jana Kowalskiego” to ta osoba („ANDRII KOWALCZUK”, „Jan Kowalski”).
  * Każde słowo z polecenia musi pasować do słowa z imienia i nazwiska (dokładnie albo tym samym rdzeniem – odmiana).
  * Samo imię wystarcza tylko wtedy, gdy użytkownik podał jedno słowo.
  */
@@ -77,10 +79,13 @@ export function personMatches(query: string, fullName: string): boolean {
 }
 
 /**
- * Oddziela nazwę firmy od osoby: „Andrii demchuk fachowcy”, „Andrii Demchuk w firmie Fachowcy”, „Andrii z Fachowców”.
+ * Oddziela nazwę firmy od osoby: „Andrii kowalczuk kupcy”, „Andrii Kowalczuk w firmie Kupcy”, „Andrii z Kupców”.
  * `isCompanyWord` mówi, czy słowo to nazwa jednej z firm użytkownika (sprawdza to akcja na jego firmach).
  */
-export function splitRecipientCompany(recipient: string, isCompanyWord: (word: string) => boolean): { person: string; companyWords: string[] } {
+export function splitRecipientCompany(
+  recipient: string,
+  isCompanyWord: (word: string) => boolean,
+): { person: string; companyWords: string[] } {
   const words = recipient.trim().split(/\s+/)
   const companyWords: string[] = []
   const person: string[] = []
@@ -89,7 +94,10 @@ export function splitRecipientCompany(recipient: string, isCompanyWord: (word: s
     if (!w) continue
     if (/^(w|z|ze|od|do|dla)$/i.test(w) && i > 0) {
       // „w firmie X” / „z firmy X” / „z X”: dalej jest już firma
-      const rest = words.slice(i + 1).map(x => x.replace(/[.,;:!?()"„”]+/g, '')).filter(x => x && !/^firm\w*$/i.test(x))
+      const rest = words
+        .slice(i + 1)
+        .map(x => x.replace(/[.,;:!?()"„”]+/g, ''))
+        .filter(x => x && !/^firm\w*$/i.test(x))
       if (rest.length && rest.some(isCompanyWord)) {
         companyWords.push(...rest)
         break
@@ -102,9 +110,12 @@ export function splitRecipientCompany(recipient: string, isCompanyWord: (word: s
   return { person: person.join(' '), companyWords }
 }
 
-/** Krótka odpowiedź z samą osobą po pytaniu „Nie znalazłem osoby…” („Andrii Demchuk w firmie Fachowcy”). */
+/** Krótka odpowiedź z samą osobą po pytaniu „Nie znalazłem osoby…” („Andrii Kowalczuk w firmie Kupcy”). */
 export function isPersonAnswer(text: string): boolean {
   const t = (text || '').trim()
-  if (/^(halo|hej|cze[sś][cć]|dzie[nń] dobry|dzi[eę]ki|dzi[eę]kuj[eę]|ok|okej|tak|nie|pomoc|menu|anuluj|stop)\b/i.test(t)) return false
+  if (
+    /^(halo|hej|cze[sś][cć]|dzie[nń] dobry|dzi[eę]ki|dzi[eę]kuj[eę]|ok|okej|tak|nie|pomoc|menu|anuluj|stop)\b/i.test(t)
+  )
+    return false
   return t.length >= 3 && t.length <= 80 && t.split(/\s+/).length <= 7 && !/[?]/.test(t) && !parseForwardCommand(t)
 }

@@ -44,7 +44,10 @@ describe('działy cennika', () => {
     expect(c.get('inne')).toBe(2)
   })
   it('przyjmuje z odpowiedzi AI tylko istniejące działy', () => {
-    const r = parseDepartmentAnswer('```json\n[{"i":1,"department":"glazura"},{"i":2,"department":"Elewacje"},{"i":3,"department":null}]\n```', deps)
+    const r = parseDepartmentAnswer(
+      '```json\n[{"i":1,"department":"glazura"},{"i":2,"department":"Elewacje"},{"i":3,"department":null}]\n```',
+      deps,
+    )
     expect([...r.entries()]).toEqual([[1, 'Glazura']])
     expect(parseDepartmentAnswer('nie wiem', deps).size).toBe(0)
   })

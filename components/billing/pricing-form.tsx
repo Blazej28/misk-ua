@@ -6,20 +6,40 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { api } from '@/components/invoicing/api'
+import { api } from '@/lib/http/client'
 import { DEFAULT_PRICING, type UsagePricing } from '@/lib/billing/pricing'
 
 const FIELDS: { key: keyof UsagePricing; label: string; unit: string; hint?: string }[] = [
-  { key: 'subscription_price', label: 'Abonament za firmę', unit: 'zł / miesiąc' },
-  { key: 'sales_invoice_price', label: 'Wystawienie faktury sprzedaży', unit: 'zł / szt.' },
-  { key: 'ksef_invoice_price', label: 'Pobranie faktury z KSeF', unit: 'zł / szt.' },
-  { key: 'cost_invoice_price', label: 'Faktura kosztowa z OCR', unit: 'zł / szt.', hint: 'zdjęcie lub PDF odczytany przez AI' },
-  { key: 'whatsapp_in_price', label: 'WhatsApp odebrany', unit: 'zł / szt.' },
-  { key: 'whatsapp_out_price', label: 'WhatsApp wysłany w rozmowie', unit: 'zł / szt.', hint: 'odpowiedź w oknie 24 h' },
-  { key: 'whatsapp_notification_price', label: 'WhatsApp powiadomienie', unit: 'zł / szt.', hint: 'szablon Meta „utility”' },
-  { key: 'whatsapp_marketing_price', label: 'WhatsApp marketing', unit: 'zł / szt.', hint: 'szablon Meta „marketing”' },
-  { key: 'ai_1k_tokens_price', label: 'Tokeny AI', unit: 'zł / 1000 tokenów' },
-  { key: 'storage_gb_price', label: 'Przechowywanie dokumentów', unit: 'zł / 1 GB / miesiąc' },
+  { key: 'subscription_price', label: 'Abonament za firmę', unit: 'грн / miesiąc' },
+  { key: 'sales_invoice_price', label: 'Wystawienie faktury sprzedaży', unit: 'грн / szt.' },
+  { key: 'ksef_invoice_price', label: 'Pobranie faktury z KSeF', unit: 'грн / szt.' },
+  {
+    key: 'cost_invoice_price',
+    label: 'Faktura kosztowa z OCR',
+    unit: 'грн / szt.',
+    hint: 'zdjęcie lub PDF odczytany przez AI',
+  },
+  { key: 'whatsapp_in_price', label: 'WhatsApp odebrany', unit: 'грн / szt.' },
+  {
+    key: 'whatsapp_out_price',
+    label: 'WhatsApp wysłany w rozmowie',
+    unit: 'грн / szt.',
+    hint: 'odpowiedź w oknie 24 h',
+  },
+  {
+    key: 'whatsapp_notification_price',
+    label: 'WhatsApp powiadomienie',
+    unit: 'грн / szt.',
+    hint: 'szablon Meta „utility”',
+  },
+  {
+    key: 'whatsapp_marketing_price',
+    label: 'WhatsApp marketing',
+    unit: 'грн / szt.',
+    hint: 'szablon Meta „marketing”',
+  },
+  { key: 'ai_1k_tokens_price', label: 'Tokeny AI', unit: 'грн / 1000 tokenów' },
+  { key: 'storage_gb_price', label: 'Przechowywanie dokumentów', unit: 'грн / 1 GB / miesiąc' },
 ]
 
 type Key = keyof UsagePricing
@@ -98,7 +118,8 @@ export function PricingForm({
     <div className="space-y-3">
       {FIELDS.every(f => !Number(String(values[f.key]).replace(',', '.'))) && (
         <p className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-300">
-          Cennik nie jest jeszcze ustawiony (same zera), więc zużycie nie trafi na faktury. Wpisz ceny netto i kliknij „Zapisz cennik”.
+          Cennik nie jest jeszcze ustawiony (same zera), więc zużycie nie trafi na faktury. Wpisz ceny netto i kliknij
+          „Zapisz cennik”.
         </p>
       )}
       {dirty && (
@@ -145,8 +166,8 @@ export function PricingForm({
           Cennik domyślny
         </Button>
         <p className="text-xs text-muted-foreground">
-          Abonament i zużycie z poprzedniego miesiąca trafiają na fakturę cykliczną jako osobne pozycje; cena 0 = pozycja pominięta. Nowe ceny
-          obowiązują tylko na fakturach wystawionych po zapisie.
+          Abonament i zużycie z poprzedniego miesiąca trafiają na fakturę cykliczną jako osobne pozycje; cena 0 =
+          pozycja pominięta. Nowe ceny obowiązują tylko na fakturach wystawionych po zapisie.
         </p>
       </div>
     </div>

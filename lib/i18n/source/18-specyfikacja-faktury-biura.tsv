@@ -1,0 +1,75 @@
+# Specyfikacja faktury biura (22.12.2026). Polski	English	Deutsch	Русский	Українська
+Specyfikacja faktury	Invoice specification	Rechnungsaufstellung	Спецификация счёта	Специфікація рахунку
+Specyfikacja	Specification	Aufstellung	Спецификация	Специфікація
+Nowy widok: specyfikacja faktury	New view: invoice specification	Neue Ansicht: Rechnungsaufstellung	Новый вид: спецификация счёта	Новий вигляд: специфікація рахунку
+Cennik klienta	Client price list	Preisliste des Mandanten	Прайс-лист клиента	Прайс-лист клієнта
+Ceny w cenniku:	Prices in the price list:	Preise in der Preisliste:	Цены в прайс-листе:	Ціни в прайс-листі:
+NETTO	NET	NETTO	НЕТТО	НЕТТО
+BRUTTO	GROSS	BRUTTO	БРУТТО	БРУТТО
+Cena brutto	Gross price	Bruttopreis	Цена брутто	Ціна брутто
+Stałe brutto:	Fixed gross:	Fix brutto:	Постоянные, брутто:	Постійні, брутто:
+Razem brutto	Total gross	Summe brutto	Итого брутто	Разом брутто
+Nie udało się policzyć specyfikacji:	Could not calculate the specification:	Aufstellung konnte nicht berechnet werden:	Не удалось рассчитать спецификацию:	Не вдалося розрахувати специфікацію:
+Ten klient nie ma jeszcze cennika	This client has no price list yet	Dieser Mandant hat noch keine Preisliste	У этого клиента ещё нет прайс-листа	Цей клієнт ще не має прайс-листа
+Specyfikacja liczy fakturę z ustalonych stawek: opłaty stałej, limitu dokumentów i ceny ponad limit, stawek za godziny. Ustaw je raz, a program policzy każdy okres.	The specification calculates the invoice from agreed rates: the fixed fee, the document limit and the price above it, and hourly rates. Set them once and the program will calculate every period.	Die Aufstellung berechnet die Rechnung aus den vereinbarten Sätzen: Grundgebühr, Beleglimit und Preis darüber, Stundensätze. Einmal festlegen, danach rechnet das Programm jeden Zeitraum.	Спецификация рассчитывает счёт по согласованным ставкам: постоянная плата, лимит документов и цена сверх лимита, почасовые ставки. Задайте их один раз, и программа рассчитает каждый период.	Специфікація розраховує рахунок за узгодженими ставками: постійна плата, ліміт документів і ціна понад ліміт, погодинні ставки. Задайте їх один раз, і програма розрахує кожен період.
+Ustaw cennik	Set price list	Preisliste festlegen	Задать прайс-лист	Задати прайс-лист
+Poprzedni okres	Previous period	Vorheriger Zeitraum	Предыдущий период	Попередній період
+Następny okres	Next period	Nächster Zeitraum	Следующий период	Наступний період
+Ceny:	Prices:	Preise:	Цены:	Ціни:
+Cennik:	Price list:	Preisliste:	Прайс-лист:	Прайс-лист:
+Podgląd, bez faktury	Preview, no invoice	Vorschau, keine Rechnung	Просмотр, без счёта	Перегляд, без рахунку
+Szkic	Draft	Entwurf	Черновик	Чернетка
+Otwórz szkic	Open draft	Entwurf öffnen	Открыть черновик	Відкрити чернетку
+Otwórz fakturę	Open invoice	Rechnung öffnen	Открыть счёт	Відкрити рахунок
+PDF, XML i wysyłka są na ekranie faktury.	PDF, XML and sending are on the invoice screen.	PDF, XML und Versand finden Sie auf der Rechnungsseite.	PDF, XML и отправка находятся на экране счёта.	PDF, XML і надсилання є на екрані рахунку.
+Utwórz szkic faktury	Create draft invoice	Rechnungsentwurf erstellen	Создать черновик счёта	Створити чернетку рахунку
+Powstanie tylko szkic do sprawdzenia. Nic nie zostanie wystawione ani wysłane.	Only a draft to review will be created. Nothing will be issued or sent.	Es entsteht nur ein Entwurf zur Prüfung. Nichts wird ausgestellt oder versendet.	Будет создан только черновик для проверки. Ничего не будет выставлено или отправлено.	Буде створено лише чернетку для перевірки. Нічого не буде виставлено чи надіслано.
+Utworzono szkic faktury. Nic nie zostało wysłane.	Draft invoice created. Nothing was sent.	Rechnungsentwurf erstellt. Nichts wurde versendet.	Черновик счёта создан. Ничего не отправлено.	Чернетку рахунку створено. Нічого не надіслано.
+Faktura za ten okres już jest. Druga nie powstała.	There is already an invoice for this period. No second one was created.	Für diesen Zeitraum gibt es bereits eine Rechnung. Es wurde keine zweite erstellt.	Счёт за этот период уже есть. Второй не создан.	Рахунок за цей період уже є. Другий не створено.
+Tu są tylko faktury biura dla klienta. Opłatę biura za MiSK i jej faktury znajdziesz osobno: Panel księgowej → „Twoja opłata za MiSK”.	This shows only the office's invoices to the client. The office's own MiSK fee and its invoices are kept separately: Accountant panel → “Your MiSK fee”.	Hier stehen nur Rechnungen des Büros an den Mandanten. Die Gebühr des Büros für MiSK und deren Rechnungen finden Sie getrennt: Buchhalter-Panel → „Ihre MiSK-Gebühr“.	Здесь только счета бюро клиенту. Плата бюро за MiSK и её счета находятся отдельно: Панель бухгалтера → «Ваша плата за MiSK».	Тут лише рахунки бюро клієнту. Плата бюро за MiSK та її рахунки є окремо: Панель бухгалтера → «Ваша плата за MiSK».
+Usługa fakturowana co tydzień nie ma specyfikacji za miesiąc. Jej faktury są w „Cykliczne”.	A service invoiced weekly has no monthly specification. Its invoices are in “Recurring”.	Für wöchentlich berechnete Leistungen gibt es keine Monatsaufstellung. Die Rechnungen stehen unter „Wiederkehrend“.	Для услуги с еженедельными счетами нет спецификации за месяц. Её счета находятся в разделе «Циклические».	Для послуги зі щотижневими рахунками немає специфікації за місяць. Її рахунки є в розділі «Циклічні».
+Ta usługa nie rozlicza wybranego okresu.	This service does not cover the selected period.	Diese Leistung rechnet den gewählten Zeitraum nicht ab.	Эта услуга не охватывает выбранный период.	Ця послуга не охоплює вибраний період.
+jeszcze trwa. Kwoty pokazują stan na dziś, a szkic utworzysz po zakończeniu miesiąca.	is not over yet. The amounts show today's state; you can create the draft after the month ends.	läuft noch. Die Beträge zeigen den heutigen Stand; den Entwurf erstellen Sie nach Monatsende.	ещё не закончен. Суммы показаны на сегодня, черновик можно создать после окончания месяца.	ще триває. Суми показано на сьогодні, чернетку можна створити після завершення місяця.
+Najpierw rozlicz wcześniejszy okres tej usługi.	Bill the earlier period of this service first.	Rechnen Sie zuerst den früheren Zeitraum dieser Leistung ab.	Сначала рассчитайте более ранний период этой услуги.	Спочатку розрахуйте попередній період цієї послуги.
+W tym okresie nic nie wychodzi do zapłaty, więc faktura nie powstanie.	There is nothing to pay for this period, so no invoice will be created.	Für diesen Zeitraum ist nichts zu zahlen, daher entsteht keine Rechnung.	За этот период платить нечего, поэтому счёт не будет создан.	За цей період нічого сплачувати, тому рахунок не буде створено.
+Biuro oznaczyło ten okres jako rozliczony inną fakturą.	The office marked this period as billed by another invoice.	Das Büro hat diesen Zeitraum als durch eine andere Rechnung abgerechnet markiert.	Бюро отметило этот период как рассчитанный другим счётом.	Бюро позначило цей період як розрахований іншим рахунком.
+Ten okres został zamknięty bez opłaty.	This period was closed with no charge.	Dieser Zeitraum wurde ohne Gebühr abgeschlossen.	Этот период закрыт без оплаты.	Цей період закрито без оплати.
+Czas w programie za	Program time for	Zeit im Programm für	Время в программе за	Час у програмі за
+czeka na zatwierdzenie.	is waiting for approval.	wartet auf Freigabe.	ожидает утверждения.	очікує затвердження.
+Za ten okres jest już inna faktura biura dla tego klienta:	There is already another office invoice for this client and period:	Für diesen Zeitraum gibt es bereits eine andere Rechnung des Büros an diesen Mandanten:	За этот период уже есть другой счёт бюро этому клиенту:	За цей період уже є інший рахунок бюро цьому клієнту:
+To osobna usługa, utwórz szkic	It is a separate service, create a draft	Separate Leistung, Entwurf erstellen	Это отдельная услуга, создать черновик	Це окрема послуга, створити чернетку
+Poza fakturą:	Not on the invoice:	Nicht auf der Rechnung:	Вне счёта:	Поза рахунком:
+godz. Cennik klienta nie ma stawki za ten czas, więc program go nie dolicza.	h. The client price list has no rate for this time, so the program does not add it.	Std. Die Preisliste des Mandanten enthält keinen Satz für diese Zeit, daher wird sie nicht berechnet.	ч. В прайс-листе клиента нет ставки за это время, поэтому программа его не добавляет.	год. У прайс-листі клієнта немає ставки за цей час, тому програма його не додає.
+Tego klienta obsługuje więcej niż jedno biuro i nie wiadomo, dla którego była ta praca.	More than one office serves this client and it is not known which one this work was for.	Diesen Mandanten betreut mehr als ein Büro; unklar ist, für welches diese Arbeit war.	Этого клиента обслуживает несколько бюро, и неизвестно, для какого была эта работа.	Цього клієнта обслуговує кілька бюро, і невідомо, для якого була ця робота.
+Ta faktura powstała, zanim program zaczął zapisywać specyfikacje. Kwoty są na fakturze.	This invoice was created before the program started saving specifications. The amounts are on the invoice.	Diese Rechnung entstand, bevor das Programm Aufstellungen speicherte. Die Beträge stehen auf der Rechnung.	Этот счёт создан до того, как программа начала сохранять спецификации. Суммы указаны в счёте.	Цей рахунок створено до того, як програма почала зберігати специфікації. Суми вказано в рахунку.
+Faktura ma inne kwoty niż specyfikacja	The invoice has different amounts than the specification	Die Rechnung hat andere Beträge als die Aufstellung	Суммы в счёте отличаются от спецификации	Суми в рахунку відрізняються від специфікації
+brutto), bo zmieniono ją ręcznie.	gross), because it was changed manually.	brutto), weil sie manuell geändert wurde.	брутто), потому что счёт изменён вручную.	брутто), бо рахунок змінено вручну.
+Ponowne przeliczenie tej specyfikacji daje inną kwotę. Zapisane kwoty zostały bez zmian; zgłoś to do obsługi.	Recalculating this specification gives a different amount. The saved amounts are unchanged; please report this to support.	Eine Neuberechnung dieser Aufstellung ergibt einen anderen Betrag. Die gespeicherten Beträge bleiben unverändert; bitte melden Sie dies dem Support.	Повторный расчёт этой спецификации даёт другую сумму. Сохранённые суммы не изменены; сообщите в поддержку.	Повторний розрахунок цієї специфікації дає іншу суму. Збережені суми не змінено; повідомте підтримку.
+Pakiet	Package	Paket	Пакет	Пакет
+Ponad limit	Above the limit	Über dem Limit	Сверх лимита	Понад ліміт
+Jednorazowo	One-off	Einmalig	Разово	Одноразово
+Rabat / rozliczenie	Discount / settlement	Rabatt / Verrechnung	Скидка / расчёт	Знижка / розрахунок
+W okresie	In the period	Im Zeitraum	За период	За період
+w pakiecie	in the package	im Paket	в пакете	у пакеті
+na fakturę	on the invoice	auf der Rechnung	в счёт	до рахунку
+bez opłaty	no charge	ohne Gebühr	без оплаты	без оплати
+Dowód	Evidence	Nachweis	Подтверждение	Підтвердження
+Stawka z cennika klienta.	Rate from the client price list.	Satz aus der Preisliste des Mandanten.	Ставка из прайс-листа клиента.	Ставка з прайс-листа клієнта.
+Pozycja dopisana przez biuro jednorazowo do tej faktury.	Item added by the office once, to this invoice only.	Position, die das Büro einmalig dieser Rechnung hinzugefügt hat.	Позиция, добавленная бюро разово в этот счёт.	Позиція, додана бюро одноразово до цього рахунку.
+Pozycja doliczona przez program polecający.	Item added by the referral programme.	Position aus dem Empfehlungsprogramm.	Позиция добавлена реферальной программой.	Позицію додано реферальною програмою.
+Suma jest zaokrąglona w górę do 15 minut.	The total is rounded up to 15 minutes.	Die Summe wird auf 15 Minuten aufgerundet.	Сумма округляется вверх до 15 минут.	Сума округлюється вгору до 15 хвилин.
+po zaokrągleniu w górę do 15 minut	rounded up to 15 minutes	aufgerundet auf 15 Minuten	после округления вверх до 15 минут	після округлення вгору до 15 хвилин
+Liczniki dokumentów	Document counters	Belegzähler	Счётчики документов	Лічильники документів
+Korekty	Corrections	Korrekturen	Корректировки	Коригування
+Po wystawionych korektach:	After issued corrections:	Nach ausgestellten Korrekturen:	После выставленных корректировок:	Після виставлених коригувань:
+Historia specyfikacji	Specification history	Verlauf der Aufstellungen	История спецификаций	Історія специфікацій
+szkic usunięty	draft deleted	Entwurf gelöscht	черновик удалён	чернетку видалено
+Wersje cennika	Price list versions	Versionen der Preisliste	Версии прайс-листа	Версії прайс-листа
+bez numeru wersji	no version number	ohne Versionsnummer	без номера версии	без номера версії
+Specyfikacja faktury nie jest włączona na tym koncie.	The invoice specification is not enabled on this account.	Die Rechnungsaufstellung ist in diesem Konto nicht aktiviert.	Спецификация счёта не включена в этом аккаунте.	Специфікацію рахунку не ввімкнено в цьому акаунті.
+Wybierz firmę biura w Fakturowaniu biura.	Select the office company in Office invoicing.	Wählen Sie die Bürofirma unter Büroabrechnung.	Выберите фирму бюро в разделе счетов бюро.	Виберіть фірму бюро в розділі рахунків бюро.
+Nie znaleziono tego klienta wśród Twoich firm.	This client was not found among your companies.	Dieser Mandant wurde unter Ihren Firmen nicht gefunden.	Этот клиент не найден среди ваших фирм.	Цього клієнта не знайдено серед ваших фірм.
+zapłata:	payment:	Zahlung:	оплата:	оплата:
+niezapłacona	unpaid	unbezahlt	не оплачен	не сплачено
+częściowa	partial	teilweise	частичная	часткова
+zapłacona	paid	bezahlt	оплачен	сплачено

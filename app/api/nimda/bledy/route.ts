@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { requireSuperAdmin } from '@/lib/company-lifecycle'
+import { safeErrorText } from '@/lib/security/safe-error'
 
 export const dynamic = 'force-dynamic'
 
@@ -20,7 +21,12 @@ export async function GET(request: NextRequest) {
   if (error) {
     const missing = /user_error_events/.test(error.message)
     return NextResponse.json(
-      { success: false, error: missing ? 'Brak tabeli błędów – uruchom migrację 220-bledy-uzytkownikow.sql' : error.message },
+      {
+        success: false,
+        error: missing
+          ? 'Brak tabeli błędów – uruchom migrację 239-bledy-uzytkownikow.sql'
+          : safeErrorText(error.message),
+      },
       { status: missing ? 503 : 500 },
     )
   }
@@ -32,6 +38,9 @@ export async function GET(request: NextRequest) {
   }
   return NextResponse.json({
     success: true,
-    errors: (data ?? []).map(r => ({ ...r, company_name: r.company_id ? names.get(r.company_id) || 'firma usunięta' : null })),
+    errors: (data ?? []).map(r => ({
+      ...r,
+      company_name: r.company_id ? names.get(r.company_id) || 'firma usunięta' : null,
+    })),
   })
 }

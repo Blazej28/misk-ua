@@ -9,7 +9,15 @@ import type { Season } from '@/lib/przechowalnia/core'
 interface View {
   company: { name: string; phone: string | null; email: string | null; address: string } | null
   customer: { name: string }
-  sets: { number: string; season: Season; size: string | null; brand: string | null; quantity: number; storage_until: string | null; needs_replacement: boolean }[]
+  sets: {
+    number: string
+    season: Season
+    size: string | null
+    brand: string | null
+    quantity: number
+    storage_until: string | null
+    needs_replacement: boolean
+  }[]
   appointments: { id: string; starts_at: string; status: 'requested' | 'confirmed' }[]
   booking_enabled: boolean
   days: string[]
@@ -47,7 +55,11 @@ export default function ClientTiresPage({ params }: { params: Promise<{ token: s
   const book = async () => {
     setBusy(true)
     setErr('')
-    const r = await fetch(`/api/public/przechowalnia/${token}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ date: day, time, plate, notes }) })
+    const r = await fetch(`/api/public/przechowalnia/${token}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ date: day, time, plate, notes }),
+    })
     const j = (await r.json().catch(() => ({}))) as { error?: string }
     setBusy(false)
     if (!r.ok) {
@@ -80,7 +92,9 @@ export default function ClientTiresPage({ params }: { params: Promise<{ token: s
           {v.sets.map(s => (
             <div key={s.number} className="border-t py-2 text-sm first:border-0">
               <p className="font-mono font-semibold">{s.number}</p>
-              <p>{[`${s.quantity} ${T.print.pieces}`, T.season[s.season], s.brand, s.size].filter(Boolean).join(' · ')}</p>
+              <p>
+                {[`${s.quantity} ${T.print.pieces}`, T.season[s.season], s.brand, s.size].filter(Boolean).join(' · ')}
+              </p>
               {s.storage_until && (
                 <p className="text-xs text-slate-500">
                   {T.form.storageUntil}: {fmtDate(s.storage_until)}
@@ -133,7 +147,12 @@ export default function ClientTiresPage({ params }: { params: Promise<{ token: s
                   ) : (
                     <div className="flex flex-wrap gap-1.5">
                       {v.slots.map(t => (
-                        <button key={t} type="button" onClick={() => setTime(t)} className={`rounded-md border px-2 py-1 text-sm ${time === t ? 'border-teal-700 bg-teal-700 text-white' : 'bg-white'}`}>
+                        <button
+                          key={t}
+                          type="button"
+                          onClick={() => setTime(t)}
+                          className={`rounded-md border px-2 py-1 text-sm ${time === t ? 'border-teal-700 bg-teal-700 text-white' : 'bg-white'}`}
+                        >
                           {t}
                         </button>
                       ))}
@@ -145,13 +164,26 @@ export default function ClientTiresPage({ params }: { params: Promise<{ token: s
                 <div className="space-y-2">
                   <label className="block text-sm">
                     {T.public.plate}
-                    <input className="mt-1 h-9 w-full rounded-md border px-2" value={plate} onChange={e => setPlate(e.target.value.toUpperCase())} />
+                    <input
+                      className="mt-1 h-9 w-full rounded-md border px-2"
+                      value={plate}
+                      onChange={e => setPlate(e.target.value.toUpperCase())}
+                    />
                   </label>
                   <label className="block text-sm">
                     {T.public.notes}
-                    <input className="mt-1 h-9 w-full rounded-md border px-2" value={notes} onChange={e => setNotes(e.target.value)} />
+                    <input
+                      className="mt-1 h-9 w-full rounded-md border px-2"
+                      value={notes}
+                      onChange={e => setNotes(e.target.value)}
+                    />
                   </label>
-                  <button type="button" disabled={busy} onClick={book} className="h-10 w-full rounded-md bg-teal-700 font-medium text-white disabled:opacity-50">
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={book}
+                    className="h-10 w-full rounded-md bg-teal-700 font-medium text-white disabled:opacity-50"
+                  >
                     {T.public.submit}
                   </button>
                 </div>

@@ -1,21 +1,26 @@
 import { hasCompanyCodeLength } from '@/lib/country/ua/ids'
 import { generateText } from '@/lib/ai/private'
+import { assertAiBudget } from '@/lib/ai/budget'
 import { recordAiTokens } from '@/lib/billing/usage'
 import { z } from 'zod'
 import { isEncryptedPdf, pdfPlainText } from '@/lib/pdf/text'
 import { isIsoDate, type CashReportInput } from './core'
+import { AI_MODELS } from '@/lib/ai/models'
 
 /**
  * Odczyt raportu z kasy fiskalnej przez AI: raport miesięczny / okresowy, raporty dobowe
  * (także kilka na jednym zdjęciu albo w jednym PDF) i zestawienia paragonów z programu kasowego.
  */
 
-const MODEL = process.env.CASH_REPORT_AI_MODEL || process.env.DOCUMENT_AI_MODEL || 'anthropic/claude-haiku-5.5'
+const MODEL = process.env.CASH_REPORT_AI_MODEL || process.env.DOCUMENT_AI_MODEL || AI_MODELS.fast
 const MAX_BYTES = 10 * 1024 * 1024
 const MAX_PDF_PAGES = 31
 const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp']
 
-const num = z.preprocess(v => (typeof v === 'string' ? Number(v.replace(/\s/g, '').replace(',', '.')) : v), z.number().finite()).nullish().catch(null)
+const num = z
+  .preprocess(v => (typeof v === 'string' ? Number(v.replace(/\s/g, '').replace(',', '.')) : v), z.number().finite())
+  .nullish()
+  .catch(null)
 
 const Line = z.object({
   rate: z.string().nullish().catch(null),
@@ -96,7 +101,10 @@ async function firstPages(buf: Uint8Array): Promise<Uint8Array> {
   const src = await PDFDocument.load(buf, { ignoreEncryption: true })
   if (src.getPageCount() <= MAX_PDF_PAGES) return buf
   const out = await PDFDocument.create()
-  const pages = await out.copyPages(src, Array.from({ length: MAX_PDF_PAGES }, (_, i) => i))
+  const pages = await out.copyPages(
+    src,
+    Array.from({ length: MAX_PDF_PAGES }, (_, i) => i),
+  )
   pages.forEach(p => out.addPage(p))
   return out.save()
 }
@@ -119,6 +127,7 @@ export async function readCashReport(opts: {
     const plain = encrypted ? await pdfPlainText(bytes, MAX_PDF_PAGES) : null
     if (encrypted && !plain) return fail('PDF jest zabezpieczony i nie ma tekstu do odczytu.')
     const data = plain ? null : isPdf ? await firstPages(bytes) : bytes
+    await assertAiBudget(opts.companyId)
     const { text, usage } = await generateText({
       model: MODEL,
       abortSignal: AbortSignal.timeout(60_000),
@@ -129,7 +138,9 @@ export async function readCashReport(opts: {
           content: plain
             ? [{ type: 'text', text: `${PROMPT}\n\nTekst wydruku:\n\n${plain.slice(0, 80_000)}` }]
             : [
-                isPdf ? { type: 'file', data: data!, mediaType: 'application/pdf' } : { type: 'image', image: data!, mediaType: mime },
+                isPdf
+                  ? { type: 'file', data: data!, mediaType: 'application/pdf' }
+                  : { type: 'image', image: data!, mediaType: mime },
                 { type: 'text', text: PROMPT },
               ],
         },
@@ -154,15 +165,22 @@ export async function readCashReport(opts: {
         gross_total: r.gross_total,
         cancelled_count: r.cancelled_count,
         cancelled_total: r.cancelled_total,
-        vat_breakdown: r.lines.map(l => ({ rate: (l.rate ?? '') as never, net: l.net ?? undefined, vat: l.vat ?? undefined, gross: l.gross ?? undefined })),
+        vat_breakdown: r.lines.map(l => ({
+          rate: (l.rate ?? '') as never,
+          net: l.net ?? undefined,
+          vat: l.vat ?? undefined,
+          gross: l.gross ?? undefined,
+        })),
       })
     }
     if (!reports.length) return fail('Na raporcie nie widać okresu sprzedaży. Wpisz daty i kwoty ręcznie.')
     const notes: string[] = []
-    if (ai.confidence < 0.8) notes.push(ai.note ? `Niepewny odczyt: ${ai.note}` : 'Niepewny odczyt: porównaj kwoty z wydrukiem')
+    if (ai.confidence < 0.8)
+      notes.push(ai.note ? `Niepewny odczyt: ${ai.note}` : 'Niepewny odczyt: porównaj kwoty z wydrukiem')
     const nip = cleanNip(ai.seller_nip)
     const own = cleanNip(opts.companyNip)
-    if (hasCompanyCodeLength(nip) && hasCompanyCodeLength(own) && nip !== own) notes.push(`Na raporcie jest NIP ${nip}, inny niż NIP firmy`)
+    if (hasCompanyCodeLength(nip) && hasCompanyCodeLength(own) && nip !== own)
+      notes.push(`Na raporcie jest NIP ${nip}, inny niż NIP firmy`)
     return { ok: true, reports, verifyNote: notes.length ? notes.join('. ') : null }
   } catch (e) {
     console.error('[cash-register/analyze] AI error', e instanceof Error ? e.message : e)

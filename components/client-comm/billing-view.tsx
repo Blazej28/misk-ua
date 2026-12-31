@@ -14,9 +14,13 @@ import { CB_T } from '@/lib/comm-billing/texts'
 
 type Rec = Record<string, any> // eslint-disable-line @typescript-eslint/no-explicit-any
 
-const money = (v: unknown, cur: string) => `${Number(v ?? 0).toLocaleString(CC_COUNTRY.locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${cur}`
+const money = (v: unknown, cur: string) =>
+  `${Number(v ?? 0).toLocaleString(CC_COUNTRY.locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${cur}`
 const date = (v: string) => new Date(v).toLocaleDateString(CC_COUNTRY.locale, { timeZone: CC_COUNTRY.timeZone })
-const nonce = () => (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`)
+const nonce = () =>
+  typeof crypto !== 'undefined' && 'randomUUID' in crypto
+    ? crypto.randomUUID()
+    : `${Date.now()}-${Math.random().toString(36).slice(2)}`
 
 export function BillingView({ cid, canManage }: { cid: string; canManage: boolean }) {
   const [data, setData] = useState<Rec | null>(null)
@@ -37,7 +41,11 @@ export function BillingView({ cid, canManage }: { cid: string; canManage: boolea
 
   const post = async (body: Rec) => {
     setBusy(true)
-    const res = await fetch('/api/client-comm/billing', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ company_id: cid, ...body }) })
+    const res = await fetch('/api/client-comm/billing', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ company_id: cid, ...body }),
+    })
     const j = await res.json().catch(() => ({}))
     setBusy(false)
     if (!res.ok) return toast.error(j.error ?? CB_T.err.generic)
@@ -52,7 +60,9 @@ export function BillingView({ cid, canManage }: { cid: string; canManage: boolea
   const plan = (data.plans as Rec[]).find(p => p.code === w.plan_code)
   return (
     <div className="space-y-4">
-      {!data.enabled && <p className="rounded-md border bg-muted/40 p-3 text-sm text-muted-foreground">{CB_T.disabled}</p>}
+      {!data.enabled && (
+        <p className="rounded-md border bg-muted/40 p-3 text-sm text-muted-foreground">{CB_T.disabled}</p>
+      )}
       {w.blocked && (
         <p className="flex items-center gap-2 rounded-md border border-destructive/50 bg-destructive/10 p-3 text-sm">
           <AlertTriangle className="h-4 w-4" /> {CB_T.blocked} {w.blocked_reason ?? ''}
@@ -60,7 +70,7 @@ export function BillingView({ cid, canManage }: { cid: string; canManage: boolea
       )}
       {data.low && (
         <p className="flex items-center gap-2 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm dark:bg-amber-950/30">
-          <AlertTriangle className="h-4 w-4 text-amber-600" /> {CB_T.lowWarn(money(w.balance, cur))}
+          <AlertTriangle className="h-4 w-4 text-amber-700 dark:text-amber-400" /> {CB_T.lowWarn(money(w.balance, cur))}
         </p>
       )}
       <div className="grid gap-4 md:grid-cols-3">
@@ -69,7 +79,9 @@ export function BillingView({ cid, canManage }: { cid: string; canManage: boolea
             <CardDescription className="flex items-center gap-1">
               <Wallet className="h-4 w-4" /> {CB_T.balance}
             </CardDescription>
-            <CardTitle className={`text-3xl ${Number(w.balance) < 0 ? 'text-destructive' : ''}`}>{money(w.balance, cur)}</CardTitle>
+            <CardTitle className={`text-3xl ${Number(w.balance) < 0 ? 'text-destructive' : ''}`}>
+              {money(w.balance, cur)}
+            </CardTitle>
           </CardHeader>
           <CardContent className="text-sm text-muted-foreground">
             {CB_T.plan}: <b>{plan?.name ?? CB_T.noPlan}</b>
@@ -87,9 +99,14 @@ export function BillingView({ cid, canManage }: { cid: string; canManage: boolea
             {data.packageUsage.quantity > 0 ? (
               <>
                 <div className="h-2 w-full rounded bg-muted">
-                  <div className="h-2 rounded bg-primary" style={{ width: `${Math.min(100, (100 * data.packageUsage.used) / data.packageUsage.quantity)}%` }} />
+                  <div
+                    className="h-2 rounded bg-primary"
+                    style={{ width: `${Math.min(100, (100 * data.packageUsage.used) / data.packageUsage.quantity)}%` }}
+                  />
                 </div>
-                <p className="mt-1 text-xs text-muted-foreground">{CB_T.packageUsage(data.packageUsage.used, data.packageUsage.quantity)}</p>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  {CB_T.packageUsage(data.packageUsage.used, data.packageUsage.quantity)}
+                </p>
               </>
             ) : (
               <p className="text-sm text-muted-foreground">{CB_T.noPackages}</p>
@@ -108,7 +125,8 @@ export function BillingView({ cid, canManage }: { cid: string; canManage: boolea
               {CB_T.monthlyLimit}: {Number(w.monthly_limit) > 0 ? money(w.monthly_limit, cur) : CB_T.noLimit}
             </p>
             <p>
-              {CB_T.hourlyMessages}: {Number(w.hourly_messages) || CB_T.noLimit} · {CB_T.dailyMessages}: {Number(w.daily_messages) || CB_T.noLimit}
+              {CB_T.hourlyMessages}: {Number(w.hourly_messages) || CB_T.noLimit} · {CB_T.dailyMessages}:{' '}
+              {Number(w.daily_messages) || CB_T.noLimit}
             </p>
           </CardContent>
         </Card>
@@ -158,10 +176,22 @@ export function BillingView({ cid, canManage }: { cid: string; canManage: boolea
                 </p>
                 <p className="text-lg font-semibold">{money(p.price, p.currency)}</p>
                 <div className="flex flex-wrap gap-2">
-                  <Button size="sm" disabled={busy || Number(w.balance) < Number(p.price)} onClick={() => confirm(CB_T.confirmBuy(p.name, money(p.price, p.currency))) && post({ action: 'buy', package_id: p.id, nonce: nonce() })}>
+                  <Button
+                    size="sm"
+                    disabled={busy || Number(w.balance) < Number(p.price)}
+                    onClick={() =>
+                      confirm(CB_T.confirmBuy(p.name, money(p.price, p.currency))) &&
+                      post({ action: 'buy', package_id: p.id, nonce: nonce() })
+                    }
+                  >
                     {CB_T.buyFromBalance}
                   </Button>
-                  <Button size="sm" variant="outline" disabled={busy} onClick={() => post({ action: 'request', kind: 'package', package_id: p.id })}>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={busy}
+                    onClick={() => post({ action: 'request', kind: 'package', package_id: p.id })}
+                  >
                     {CB_T.buyByTransfer}
                   </Button>
                 </div>
@@ -178,8 +208,17 @@ export function BillingView({ cid, canManage }: { cid: string; canManage: boolea
             <CardDescription>{CB_T.topupInfo}</CardDescription>
           </CardHeader>
           <CardContent className="flex flex-wrap items-center gap-2">
-            <Input className="w-40" placeholder={`${CB_T.topupAmount} (${cur})`} value={amount} onChange={e => setAmount(e.target.value)} />
-            <Button size="sm" disabled={busy || !amount} onClick={() => post({ action: 'request', kind: 'topup', amount }).then(() => setAmount(''))}>
+            <Input
+              className="w-40"
+              placeholder={`${CB_T.topupAmount} (${cur})`}
+              value={amount}
+              onChange={e => setAmount(e.target.value)}
+            />
+            <Button
+              size="sm"
+              disabled={busy || !amount}
+              onClick={() => post({ action: 'request', kind: 'topup', amount }).then(() => setAmount(''))}
+            >
               {CB_T.topupRequest}
             </Button>
           </CardContent>
@@ -197,7 +236,9 @@ export function BillingView({ cid, canManage }: { cid: string; canManage: boolea
                 <span>{date(r.created_at)}</span>
                 <span>{r.kind === 'package' ? CB_T.kind.package_buy : CB_T.kind.topup}</span>
                 <b>{money(r.amount, r.currency)}</b>
-                <Badge variant={r.status === 'paid' ? 'default' : 'outline'}>{CB_T.requestStatus[r.status] ?? r.status}</Badge>
+                <Badge variant={r.status === 'paid' ? 'default' : 'outline'}>
+                  {CB_T.requestStatus[r.status] ?? r.status}
+                </Badge>
               </div>
             ))}
           </CardContent>
@@ -242,7 +283,9 @@ export function BillingView({ cid, canManage }: { cid: string; canManage: boolea
                 {h.meta?.name ? ` – ${h.meta.name}` : ''}
                 {h.note ? ` (${h.note})` : ''}
               </span>
-              <b className={Number(h.amount) < 0 ? 'text-destructive' : ''}>{Number(h.amount) === 0 && h.meta?.paid ? money(h.meta.paid, cur) : money(h.amount, cur)}</b>
+              <b className={Number(h.amount) < 0 ? 'text-destructive' : ''}>
+                {Number(h.amount) === 0 && h.meta?.paid ? money(h.meta.paid, cur) : money(h.amount, cur)}
+              </b>
             </div>
           ))}
         </CardContent>

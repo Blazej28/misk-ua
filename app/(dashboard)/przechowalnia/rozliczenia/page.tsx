@@ -11,7 +11,7 @@ import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { api } from '@/components/invoicing/api'
+import { api } from '@/lib/http/client'
 import { T } from '@/lib/przechowalnia/texts'
 import { COUNTRY, fmtDate, money } from '@/lib/przechowalnia/country'
 import { matchesQuery, todayLocal } from '@/lib/przechowalnia/core'
@@ -48,14 +48,24 @@ export default function ChargesPage() {
   const [q, setQ] = useState('')
   const [picked, setPicked] = useState<Set<string>>(new Set())
   const [adding, setAdding] = useState(false)
-  const [nf, setNf] = useState({ customer_id: '', description: '', amount: '', vat_rate: COUNTRY.defaultVat, due_date: todayLocal() })
+  const [nf, setNf] = useState({
+    customer_id: '',
+    description: '',
+    amount: '',
+    vat_rate: COUNTRY.defaultVat,
+    due_date: todayLocal(),
+  })
   const today = todayLocal()
 
   const load = useCallback(() => {
     if (!companyId) return
     api<{ charges: ChargeRow[] }>(`/api/przechowalnia/charges?company_id=${companyId}`)
       .then(r => setRows(r.charges))
-      .catch(e => ((e as Error & { data?: { needsMigration?: boolean } }).data?.needsMigration ? setNeedsMigration(true) : toast.error((e as Error).message)))
+      .catch(e =>
+        (e as Error & { data?: { needsMigration?: boolean } }).data?.needsMigration
+          ? setNeedsMigration(true)
+          : toast.error((e as Error).message),
+      )
   }, [companyId])
   useEffect(load, [load])
 
@@ -73,13 +83,23 @@ export default function ChargesPage() {
     const r = rows ?? []
     return {
       unpaid: r.filter(x => x.status === 'unpaid').reduce((a, x) => a + Number(x.amount), 0),
-      overdue: r.filter(x => x.status === 'unpaid' && x.due_date && x.due_date < today).reduce((a, x) => a + Number(x.amount), 0),
-      paidYear: r.filter(x => x.status === 'paid' && x.paid_at?.startsWith(today.slice(0, 4))).reduce((a, x) => a + Number(x.amount), 0),
+      overdue: r
+        .filter(x => x.status === 'unpaid' && x.due_date && x.due_date < today)
+        .reduce((a, x) => a + Number(x.amount), 0),
+      paidYear: r
+        .filter(x => x.status === 'paid' && x.paid_at?.startsWith(today.slice(0, 4)))
+        .reduce((a, x) => a + Number(x.amount), 0),
     }
   }, [rows, today])
 
   const pickedRows = (rows ?? []).filter(r => picked.has(r.id))
-  const block = !pickedRows.length ? null : new Set(pickedRows.map(r => r.customer_id)).size > 1 ? T.charges.oneCustomer : pickedRows.some(r => r.invoice_id) ? T.charges.alreadyInvoiced : null
+  const block = !pickedRows.length
+    ? null
+    : new Set(pickedRows.map(r => r.customer_id)).size > 1
+      ? T.charges.oneCustomer
+      : pickedRows.some(r => r.invoice_id)
+        ? T.charges.alreadyInvoiced
+        : null
 
   const patch = async (id: string, body: Record<string, unknown>) => {
     try {
@@ -91,7 +111,10 @@ export default function ChargesPage() {
   }
   const addCharge = async () => {
     try {
-      await api('/api/przechowalnia/charges', { method: 'POST', body: JSON.stringify({ ...nf, company_id: companyId }) })
+      await api('/api/przechowalnia/charges', {
+        method: 'POST',
+        body: JSON.stringify({ ...nf, company_id: companyId }),
+      })
       setAdding(false)
       setNf(p => ({ ...p, description: '', amount: '' }))
       load()
@@ -126,7 +149,11 @@ export default function ChargesPage() {
           <CardContent className="grid items-end gap-3 sm:grid-cols-6">
             <div className="sm:col-span-2">
               <Field label={T.sets.customer}>
-                <select className={selectCls} value={nf.customer_id} onChange={e => setNf(p => ({ ...p, customer_id: e.target.value }))}>
+                <select
+                  className={selectCls}
+                  value={nf.customer_id}
+                  onChange={e => setNf(p => ({ ...p, customer_id: e.target.value }))}
+                >
                   <option value="">{T.form.pickCustomer}</option>
                   {ov.customers
                     .filter(c => !c.archived)
@@ -145,10 +172,18 @@ export default function ChargesPage() {
               </Field>
             </div>
             <Field label={T.charges.amount}>
-              <Input inputMode="decimal" value={nf.amount} onChange={e => setNf(p => ({ ...p, amount: e.target.value }))} />
+              <Input
+                inputMode="decimal"
+                value={nf.amount}
+                onChange={e => setNf(p => ({ ...p, amount: e.target.value }))}
+              />
             </Field>
             <Field label={T.charges.vat}>
-              <select className={selectCls} value={nf.vat_rate} onChange={e => setNf(p => ({ ...p, vat_rate: e.target.value }))}>
+              <select
+                className={selectCls}
+                value={nf.vat_rate}
+                onChange={e => setNf(p => ({ ...p, vat_rate: e.target.value }))}
+              >
                 {COUNTRY.vatRates.map(v => (
                   <option key={v} value={v}>
                     {v}
@@ -168,16 +203,32 @@ export default function ChargesPage() {
       <div className="flex flex-wrap items-center gap-2">
         {FILTERS.map(f => (
           <Button key={f} size="sm" variant={filter === f ? 'default' : 'outline'} onClick={() => setFilter(f)}>
-            {{ unpaid: T.charges.filterUnpaid, overdue: T.charges.filterOverdue, paid: T.charges.filterPaid, all: T.charges.filterAll }[f]}
+            {
+              {
+                unpaid: T.charges.filterUnpaid,
+                overdue: T.charges.filterOverdue,
+                paid: T.charges.filterPaid,
+                all: T.charges.filterAll,
+              }[f]
+            }
           </Button>
         ))}
-        <Input className="ml-auto w-full sm:w-72" placeholder={T.searchPlaceholder} value={q} onChange={e => setQ(e.target.value)} />
+        <Input
+          className="ml-auto w-full sm:w-72"
+          placeholder={T.searchPlaceholder}
+          value={q}
+          onChange={e => setQ(e.target.value)}
+        />
       </div>
       {picked.size > 0 && (
         <div className="flex flex-wrap items-center gap-3 rounded-lg border bg-muted/40 p-3 text-sm">
           <span>{T.charges.selected(picked.size)}</span>
           <span className="font-medium">{money(pickedRows.reduce((a, r) => a + Number(r.amount), 0))}</span>
-          <Button size="sm" disabled={!!block} onClick={() => router.push(`/invoices/new?przechowalnia=${[...picked].join(',')}`)}>
+          <Button
+            size="sm"
+            disabled={!!block}
+            onClick={() => router.push(`/invoices/new?przechowalnia=${[...picked].join(',')}`)}
+          >
             <FileText className="mr-1.5 h-4 w-4" /> {T.charges.issueInvoice}
           </Button>
           {block && <span className="text-muted-foreground">{block}</span>}
@@ -234,11 +285,19 @@ export default function ChargesPage() {
                         r.description
                       )}
                     </TableCell>
-                    <TableCell className={`whitespace-nowrap text-sm ${r.status === 'unpaid' && r.due_date && r.due_date < today ? 'text-red-600' : ''}`}>{fmtDate(r.due_date)}</TableCell>
+                    <TableCell
+                      className={`whitespace-nowrap text-sm ${r.status === 'unpaid' && r.due_date && r.due_date < today ? 'text-red-600' : ''}`}
+                    >
+                      {fmtDate(r.due_date)}
+                    </TableCell>
                     <TableCell className="text-right font-medium">{money(r.amount)}</TableCell>
                     <TableCell>
                       <Badge variant="outline">{T.chargeStatus[r.status]}</Badge>
-                      {r.payment_method && <span className="block text-xs text-muted-foreground">{T.charges.methods[r.payment_method] ?? r.payment_method}</span>}
+                      {r.payment_method && (
+                        <span className="block text-xs text-muted-foreground">
+                          {T.charges.methods[r.payment_method] ?? r.payment_method}
+                        </span>
+                      )}
                     </TableCell>
                     <TableCell className="text-sm">
                       {r.invoice_id ? (
@@ -251,7 +310,13 @@ export default function ChargesPage() {
                     </TableCell>
                     <TableCell className="whitespace-nowrap text-right">
                       {r.status === 'unpaid' && (
-                        <select className="h-8 rounded-md border bg-background px-1 text-xs" value="" onChange={e => e.target.value && patch(r.id, { status: 'paid', payment_method: e.target.value })}>
+                        <select
+                          className="h-8 rounded-md border bg-background px-1 text-xs"
+                          value=""
+                          onChange={e =>
+                            e.target.value && patch(r.id, { status: 'paid', payment_method: e.target.value })
+                          }
+                        >
                           <option value="">{T.charges.markPaid}…</option>
                           {Object.entries(T.charges.methods).map(([k, v]) => (
                             <option key={k} value={k}>
@@ -266,7 +331,14 @@ export default function ChargesPage() {
                         </Button>
                       )}
                       {r.status === 'unpaid' && !r.invoice_id && (
-                        <Button size="sm" variant="ghost" className="text-red-600" onClick={() => window.confirm(T.charges.cancelCharge + '?') && patch(r.id, { status: 'cancelled' })}>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          className="text-red-600"
+                          onClick={() =>
+                            window.confirm(T.charges.cancelCharge + '?') && patch(r.id, { status: 'cancelled' })
+                          }
+                        >
                           {T.charges.cancelCharge}
                         </Button>
                       )}

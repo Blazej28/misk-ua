@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { requireDemoOwner } from '@/lib/demo/api'
 import { requireUser } from '@/lib/auth/company-access'
+import { enableAllModulesForSuperAdminDemo } from '@/lib/demo/all-modules'
 import { resetDemoCompany } from '@/lib/demo/server'
 
 export const dynamic = 'force-dynamic'
@@ -15,6 +16,7 @@ export async function POST(request: NextRequest) {
   if ('error' in g) return g.error
   try {
     const r = await resetDemoCompany(String(body.company_id), g.userId)
+    await enableAllModulesForSuperAdminDemo(g.userId)
     return NextResponse.json({ success: true, ...r })
   } catch (e) {
     console.error('[demo/reset]', (e as Error).message)

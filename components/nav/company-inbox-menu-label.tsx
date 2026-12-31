@@ -7,9 +7,9 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 
 const TEXTS = {
   label: 'Adres e-mail firmy',
-  hint: 'To indywidualny adres Twojego konta firmowego. Wyślij albo przekaż na niego faktury i dokumenty – trafią do tej firmy w aplikacji.',
+  hint: 'To indywidualny adres Twojego konta firmowego. Podawaj go kontrahentom jako adres firmy do faktur i dokumentów albo przekaż na niego maila z dokumentem – trafi do tej firmy w aplikacji.',
   copy: 'Kopiuj adres',
-  copied: 'Skopiowano adres e-mail firmy',
+  copied: 'Skopiowano. Podawaj ten adres kontrahentom jako adres firmy do faktur i dokumentów.',
   copyError: 'Nie udało się skopiować adresu',
 }
 
@@ -93,10 +93,19 @@ export function usePrefetchMenuInboxAddress(companyId: string | null, userEmail:
 
 /**
  * Menu konta (avatar w prawym górnym rogu): adres e-mail bieżącej firmy do przekazywania dokumentów
- * (<nazwa-firmy>@dokumenty…) z przyciskiem „Kopiuj”. Zmienia się razem z firmą w przełączniku.
- * Bez adresu (brak firmy albo brak dostępu do dokumentów) pokazuje e-mail osoby, jak wcześniej.
+ * (<nazwa-firmy>@pl.misk.work) z przyciskiem „Kopiuj”. Zmienia się razem z firmą w przełączniku.
+ * Część „Prywatne” (personal): prywatny adres konta (<imię.nazwisko>@pl.misk.work) na rachunki do „Moich finansów”.
+ * Bez adresu (brak firmy, brak dostępu do dokumentów, brak konta prywatnego) pokazuje e-mail osoby, jak wcześniej.
  */
-export function CompanyInboxMenuLabel({ companyId, userEmail, personal = false }: { companyId: string | null; userEmail: string; personal?: boolean }) {
+export function CompanyInboxMenuLabel({
+  companyId,
+  userEmail,
+  personal = false,
+}: {
+  companyId: string | null
+  userEmail: string
+  personal?: boolean
+}) {
   const key = storeKey(companyId, personal, userEmail)
   const entry = useSyncExternalStore(
     subscribe,
@@ -164,7 +173,11 @@ export function CompanyInboxMenuLabel({ companyId, userEmail, personal = false }
               aria-label={TEXTS.copy}
               className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md border bg-background px-2 text-xs font-medium hover:bg-accent"
             >
-              {copied ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : <Copy className="h-3.5 w-3.5" />}
+              {copied ? (
+                <Check className="h-3.5 w-3.5 text-emerald-700 dark:text-emerald-400" />
+              ) : (
+                <Copy className="h-3.5 w-3.5" />
+              )}
               Kopiuj
             </button>
           </div>

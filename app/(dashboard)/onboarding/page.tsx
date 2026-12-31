@@ -10,7 +10,7 @@ import { refreshOnboardingStatus } from '@/components/onboarding/onboarding-gate
 import { BusinessProfileCard, type ProfileRow } from '@/components/onboarding/business-profile'
 
 /**
- * Profil działalności firmy (wynik onboardingu): opis, analiza MiSKI, wybrane moduły.
+ * Profil działalności firmy (wynik onboardingu): opis, analiza MiSKi, wybrane moduły.
  * Właściciel/Administrator może przejść onboarding ponownie; księgowa i inni widzą sam profil.
  */
 export default function OnboardingPage() {
@@ -44,7 +44,9 @@ export default function OnboardingPage() {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h1 className="text-2xl font-semibold">Профіль діяльності</h1>
-          <p className="text-sm text-muted-foreground">Як працює фірма {activeCompany.name} і які модулі підібрала MiSKA.</p>
+          <p className="text-sm text-muted-foreground">
+            Як працює фірма {activeCompany.name} і які модулі підібрала MiSKA.
+          </p>
         </div>
         {data.canComplete && !edit && (
           <Button variant="outline" onClick={() => setEdit(true)}>
@@ -70,7 +72,11 @@ export default function OnboardingPage() {
 
       {!edit && (
         <p className="text-xs text-muted-foreground">
-          Модулі можна змінити в <Link href="/settings/program" className="underline">Налаштуваннях програми</Link> → Модулі програми.
+          Модулі можна змінити в{' '}
+          <Link href="/settings/program" className="underline">
+            Налаштуваннях програми
+          </Link>{' '}
+          → Модулі програми.
         </p>
       )}
     </div>

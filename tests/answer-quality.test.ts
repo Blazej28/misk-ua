@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import { cleanReview, detectCategory, personalDataHits, periodKey, qualityFields, qualityStats, reviewBlocker, type QualityRow } from '@/lib/si-msk/answer-quality-core'
+import {
+  cleanReview,
+  detectCategory,
+  personalDataHits,
+  periodKey,
+  qualityFields,
+  qualityStats,
+  reviewBlocker,
+  type QualityRow,
+} from '@/lib/si-msk/answer-quality-core'
 
 const row = (p: Partial<QualityRow>): QualityRow => ({
   created_at: '2026-12-01T10:00:00Z',
@@ -24,7 +33,10 @@ describe('skuteczność MiSKI – kategorie i rejestr', () => {
   })
   it('przekazana sprawa ma status „forwarded”, reszta czeka na weryfikację', () => {
     expect(qualityFields({ question: 'x', source: 'model', forwarded: true }).verification_status).toBe('forwarded')
-    expect(qualityFields({ question: 'x', source: 'code', forwarded: false })).toMatchObject({ verification_status: 'pending', answer_source: 'code' })
+    expect(qualityFields({ question: 'x', source: 'code', forwarded: false })).toMatchObject({
+      verification_status: 'pending',
+      answer_source: 'code',
+    })
   })
 })
 
@@ -32,7 +44,9 @@ describe('ocena księgowej', () => {
   it('niepoprawna wymaga przyczyny i poprawki', () => {
     expect(cleanReview({ status: 'incorrect' })).toHaveProperty('error')
     expect(cleanReview({ status: 'incorrect', error_reason: 'wrong_law' })).toHaveProperty('error')
-    expect(cleanReview({ status: 'incorrect', error_reason: 'wrong_law', corrected_answer: 'Dobra odpowiedź' })).toMatchObject({ status: 'incorrect', corrected_answer: 'Dobra odpowiedź' })
+    expect(
+      cleanReview({ status: 'incorrect', error_reason: 'wrong_law', corrected_answer: 'Dobra odpowiedź' }),
+    ).toMatchObject({ status: 'incorrect', corrected_answer: 'Dobra odpowiedź' })
   })
   it('częściowo poprawna wymaga przyczyny, poprawka opcjonalna', () => {
     expect(cleanReview({ status: 'partial' })).toHaveProperty('error')
@@ -42,7 +56,9 @@ describe('ocena księgowej', () => {
     expect(cleanReview({ status: 'correct', error_reason: 'other' })).toMatchObject({ error_reason: null })
     expect(cleanReview({ status: 'correct', send_to_client: true })).toHaveProperty('error')
     expect(cleanReview({ status: 'correct', propose_knowledge: true })).toMatchObject({ propose_knowledge: true })
-    expect(cleanReview({ status: 'partial', error_reason: 'incomplete', propose_knowledge: true })).toHaveProperty('error')
+    expect(cleanReview({ status: 'partial', error_reason: 'incomplete', propose_knowledge: true })).toHaveProperty(
+      'error',
+    )
   })
   it('nie ocenia przekazanych i błędów technicznych', () => {
     expect(reviewBlocker({ answer: null, verification_status: 'pending' })).toBeTruthy()

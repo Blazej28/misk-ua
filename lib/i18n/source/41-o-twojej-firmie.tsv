@@ -1,0 +1,40 @@
+O Twojej firmie	About your company	Über Ihre Firma	О вашей фирме	Про вашу фірму
+Dane firmy	Company details	Firmendaten	Данные фирмы	Дані фірми
+Twój panel	Your dashboard	Ihr Panel	Ваша панель	Ваша панель
+Gotowe	Done	Fertig	Готово	Готово
+Jesteś tutaj	You are here	Sie sind hier	Вы здесь	Ви тут
+Następny krok	Next step	Nächster Schritt	Следующий шаг	Наступний крок
+MiSKa dopyta o to, czego jeszcze nie wie. Potem pokaże moduły dobrane do Twojej firmy.	MiSKa will ask about what she does not know yet. Then she will show the modules chosen for your company.	MiSKa fragt nach, was sie noch nicht weiß. Danach zeigt sie die Module, die zu Ihrer Firma passen.	MiSKa спросит о том, чего ещё не знает. Потом покажет модули, подобранные для вашей фирмы.	MiSKa запитає про те, чого ще не знає. Потім покаже модулі, підібрані для вашої фірми.
+Opowiedz własnymi słowami, jak działa Twoja firma. Na tej podstawie MiSKa dobierze moduły. Ten opis liczy się bardziej niż kod PKD.	Describe in your own words how your company works. MiSKa will choose the modules based on it. This description matters more than the PKD code.	Erzählen Sie mit eigenen Worten, wie Ihre Firma arbeitet. Danach wählt MiSKa die Module aus. Diese Beschreibung zählt mehr als der PKD-Code.	Расскажите своими словами, как работает ваша фирма. На этой основе MiSKa подберёт модули. Это описание важнее кода PKD.	Розкажіть своїми словами, як працює ваша фірма. На цій основі MiSKa підбере модулі. Цей опис важливіший за код PKD.
+MiSKa zna już {n} z {n} tematów	MiSKa already knows {n} of {n} topics	MiSKa kennt schon {n} von {n} Themen	MiSKa уже знает {n} из {n} тем	MiSKa вже знає {n} з {n} тем
+Opisane tematy	Topics described	Beschriebene Themen	Описанные темы	Описані теми
+Co MiSKa już wie	What MiSKa already knows	Was MiSKa schon weiß	Что MiSKa уже знает	Що MiSKa вже знає
+Napisz o tych sprawach	Write about these things	Schreiben Sie über diese Punkte	Напишите об этом	Напишіть про це
+Czynności	Activities	Tätigkeiten	Действия	Дії
+Ludzie	People	Personal	Люди	Люди
+Sprzęt i miejsca	Equipment and places	Geräte und Orte	Техника и места	Техніка та місця
+Problemy	Problems	Probleme	Проблемы	Проблеми
+Oczekiwania	Expectations	Erwartungen	Ожидания	Очікування
+Opisane	Described	Beschrieben	Описано	Описано
+Teraz o tym	Talking about this now	Jetzt Thema	Сейчас об этом	Зараз про це
+Wymagane	Required	Pflicht	Обязательно	Обов'язково
+wymagane	required	Pflicht	обязательно	обов'язково
+Dodatkowe	Optional	Zusätzlich	Дополнительно	Додатково
+Możesz już przejść dalej	You can move on now	Sie können jetzt weitergehen	Уже можно идти дальше	Уже можна йти далі
+Zostań jeszcze na tym kroku	Stay on this step for now	Bleiben Sie noch bei diesem Schritt	Пока останьтесь на этом шаге	Поки залишіться на цьому кроці
+Kliknij zielony przycisk na dole albo odpowiedz na pytanie, a propozycja będzie trafniejsza.	Click the green button below, or answer the question to get a better match.	Klicken Sie unten auf die grüne Schaltfläche oder beantworten Sie die Frage, dann passt der Vorschlag besser.	Нажмите зелёную кнопку внизу или ответьте на вопрос, и предложение будет точнее.	Натисніть зелену кнопку внизу або дайте відповідь на запитання, і пропозиція буде точнішою.
+Odpowiedz na pytanie poniżej. Do przejścia dalej brakuje:	Answer the question below. Still needed before you can move on:	Beantworten Sie die Frage unten. Zum Weitergehen fehlt noch:	Ответьте на вопрос ниже. Чтобы идти дальше, не хватает:	Дайте відповідь на запитання нижче. Щоб іти далі, бракує:
+Ty	You	Sie	Вы	Ви
+MiSKa pyta	MiSKa asks	MiSKa fragt	MiSKa спрашивает	MiSKa запитує
+MiSKa analizuje odpowiedź	MiSKa is analysing your answer	MiSKa wertet die Antwort aus	MiSKa анализирует ответ	MiSKa аналізує відповідь
+Twoja odpowiedź	Your answer	Ihre Antwort	Ваш ответ	Ваша відповідь
+Twoja odpowiedź… (im więcej szczegółów, tym lepiej)	Your answer… (the more detail, the better)	Ihre Antwort… (je mehr Details, desto besser)	Ваш ответ… (чем больше деталей, тем лучше)	Ваша відповідь… (що більше деталей, то краще)
+Opis firmy	Company description	Firmenbeschreibung	Описание фирмы	Опис фірми
+Długość opisu	Description length	Länge der Beschreibung	Длина описания	Довжина опису
+Wyślij opis	Send description	Beschreibung senden	Отправить описание	Надіслати опис
+Opowiedz od nowa	Start over	Neu erzählen	Рассказать заново	Розповісти заново
+Dalej: zobacz swój panel	Next: see your dashboard	Weiter: Ihr Panel ansehen	Далее: посмотреть свою панель	Далі: переглянути свою панель
+Mów, a program zapisze	Speak and the program will write it down	Sprechen Sie, das Programm schreibt mit	Говорите, а программа запишет	Говоріть, а програма запише
+Zakończ nagrywanie	Stop recording	Aufnahme beenden	Закончить запись	Завершити запис
+Nagrywam. Możesz robić przerwy, mikrofon wyłączy się dopiero, gdy go klikniesz.	Recording. You can pause; the microphone turns off only when you click it.	Aufnahme läuft. Pausen sind kein Problem, das Mikrofon geht erst aus, wenn Sie darauf klicken.	Идёт запись. Можно делать паузы, микрофон выключится, только когда вы его нажмёте.	Триває запис. Можна робити паузи, мікрофон вимкнеться, лише коли ви його натиснете.
+Możesz pisać albo kliknąć mikrofon i powiedzieć to głosem.	You can type, or click the microphone and say it.	Sie können tippen oder auf das Mikrofon klicken und es sagen.	Можно писать или нажать микрофон и сказать голосом.	Можна писати або натиснути мікрофон і сказати голосом.

@@ -1,6 +1,8 @@
-import axios from 'axios'
+import { ksefApiBase } from '@/lib/ksef/environment'
+import { ksefHttp } from '@/lib/ksef/http'
+import { sleep } from '@/lib/utils'
 
-const KSEF_BASE = 'https://api.ksef.mf.gov.pl/v2'
+const KSEF_BASE = ksefApiBase()
 
 /** KSeF domyślnie zwraca tylko 10 faktur na stronę — zawsze podajemy pageSize. */
 const PAGE_SIZE = 250
@@ -17,6 +19,44 @@ export class KsefRateLimitError extends Error {
   constructor(retryAfter: number) {
     super(`KSeF ograniczył liczbę zapytań. Spróbuj ponownie za ${Math.ceil(retryAfter / 60)} min.`)
     this.retryAfter = retryAfter
+  }
+}
+
+/** Komunikat dla użytkownika, gdy serwery KSeF (Ministerstwo Finansów) nie odpowiadają. */
+export const KSEF_UNAVAILABLE_MESSAGE =
+  'KSeF chwilowo nie odpowiada (serwery Ministerstwa Finansów). Spróbujemy ponownie za kilka minut – nic nie trzeba robić.'
+
+/**
+ * Czy błąd oznacza, że KSeF nie odpowiada (przekroczony czas, zerwane połączenie, błąd 5xx po stronie MF),
+ * a nie problem z naszym zapytaniem czy uprawnieniami.
+ */
+export function isKsefUnavailable(e: unknown): boolean {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const err = e as any
+  const status = Number(err?.response?.status) || 0
+  if (status >= 500) return true
+  if (err?.response) return false
+  const code = String(err?.code ?? '')
+  if (
+    [
+      'ECONNABORTED',
+      'ETIMEDOUT',
+      'ECONNRESET',
+      'ECONNREFUSED',
+      'ENOTFOUND',
+      'EAI_AGAIN',
+      'EPIPE',
+      'ERR_NETWORK',
+    ].includes(code)
+  )
+    return true
+  return /timeout|socket hang up|network error/i.test(String(err?.message ?? ''))
+}
+
+/** Błąd „KSeF nie odpowiada” – kod synchronizacji przerywa wtedy pobieranie pozostałych typów faktur. */
+export class KsefUnavailableError extends Error {
+  constructor(public original?: unknown) {
+    super(KSEF_UNAVAILABLE_MESSAGE)
   }
 }
 
@@ -52,11 +92,14 @@ export async function fetchAllInvoiceMetadata(
   let pageSize = PAGE_SIZE
   let windowFrom = from.toISOString()
   let page = 0
+  // Jedno ponowienie przy szybkim błędzie po stronie KSeF (5xx, zerwane połączenie). Po przekroczeniu czasu
+  // nie ponawiamy od razu – to kolejne 25 s czekania, a funkcja ma limit 60 s; ponawia ekran po kilku minutach.
+  let retried = false
   for (let i = 0; i < MAX_PAGES; i++) {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     let data: any
     try {
-      const res = await axios.post(
+      const res = await ksefHttp.post(
         `${KSEF_BASE}/invoices/query/metadata?sortOrder=Asc&pageOffset=${page}&pageSize=${pageSize}`,
         { subjectType, dateRange: { dateType: 'PermanentStorage', from: windowFrom, to: to.toISOString() } },
         { headers, timeout: 25000 },
@@ -74,6 +117,16 @@ export async function fetchAllInvoiceMetadata(
         pageSize = FALLBACK_PAGE_SIZE
         i--
         continue
+      }
+      if (isKsefUnavailable(e)) {
+        const timedOut = err?.code === 'ECONNABORTED' || /timeout/i.test(String(err?.message ?? ''))
+        if (!retried && !timedOut) {
+          retried = true
+          await sleep(2000)
+          i--
+          continue
+        }
+        throw new KsefUnavailableError(e)
       }
       throw e
     }

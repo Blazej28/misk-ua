@@ -28,7 +28,9 @@ export function fopMonthlyTaxes(group: FopGroup, monthIncomeUah = 0, vatPayer = 
   else if (rules.singleTax.kind === 'rate')
     singleTax = round2(monthIncomeUah * (vatPayer ? rules.singleTax.vatPayerValue : rules.singleTax.value))
   const militaryLevy =
-    rules.militaryLevy.kind === 'monthly_uah' ? rules.militaryLevy.value : round2(monthIncomeUah * rules.militaryLevy.value)
+    rules.militaryLevy.kind === 'monthly_uah'
+      ? rules.militaryLevy.value
+      : round2(monthIncomeUah * rules.militaryLevy.value)
   return { singleTax, militaryLevy, esvMin: ESV_MIN_MONTHLY_UAH_2026 }
 }
 

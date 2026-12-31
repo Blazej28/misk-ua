@@ -1,5 +1,6 @@
 import { hasTaxIdLength } from '@/lib/country/ua/ids'
 import { z } from 'zod'
+import { round2 } from '@/lib/utils'
 
 /**
  * Faktura zakupowa / paragon ze zdjęcia (WhatsApp, „Moje dokumenty”) → faktura zakupowa jak z KSeF — część bez serwera.
@@ -129,7 +130,7 @@ Odpowiedz WYŁĄCZNIE jednym obiektem JSON (bez komentarzy, bez \`\`\`):
  "confidence": pewność odczytu numeru, sprzedawcy i kwot od 0 do 1,
  "note": jedno krótkie zdanie po ukraińsku, co jest nieczytelne albo niepewne (albo null)
 }
-Kwoty jako liczby z kropką ("1 005,29 zł" = 1005.29, "1.234,56 €" = 1234.56, "$1,234.56" = 1234.56). Daty zamień na "YYYY-MM-DD" (niemieckie i czeskie "15.12.2026", amerykańskie "12/15/2026" = miesiąc/dzień/rok, brytyjskie "15/12/2026" = dzień/miesiąc/rok). Nie zgaduj — brak danych to null.`
+Kwoty jako liczby z kropką ("1 005,29 грн" = 1005.29, "1.234,56 €" = 1234.56, "$1,234.56" = 1234.56). Daty zamień na "YYYY-MM-DD" (niemieckie i czeskie "15.12.2026", amerykańskie "12/15/2026" = miesiąc/dzień/rok – także na fakturach z USA jak Google, Apple, OpenAI, brytyjskie i europejskie "15/12/2026" = dzień/miesiąc/rok, "Dec 15, 2026", "15 déc. 2026", "15. Dezember 2026", "2026年12月15日"). Gdy kwoty są w dwóch walutach, podawaj walutę i kwoty z części "do zapłaty" / "Total" dokumentu. Nie zgaduj — brak danych to null.`
 }
 
 export interface PurchaseLine {
@@ -186,9 +187,10 @@ const str = (s: string | null | undefined, max = 300) => {
   const v = (s ?? '').replace(/\s+/g, ' ').trim().slice(0, max)
   return v || null
 }
-export const isoDate = (s: string | null | undefined) => (s && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s)) ? s : null)
-export const round2 = (n: number) => Math.round(n * 100) / 100
-const money = (n: number | null | undefined) => (typeof n === 'number' && Number.isFinite(n) && Math.abs(n) < 1e10 ? round2(n) : null)
+export const isoDate = (s: string | null | undefined) =>
+  s && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s)) ? s : null
+const money = (n: number | null | undefined) =>
+  typeof n === 'number' && Number.isFinite(n) && Math.abs(n) < 1e10 ? round2(n) : null
 const digits = (s: string | null | undefined) => (s ?? '').replace(/\D/g, '')
 
 /** Stawka VAT z odczytu („5%”, 5, „zw”, litera z paragonu). */
@@ -205,7 +207,15 @@ export function rateCode(v: number | string | null | undefined): string {
 export const rateValue = (rate: string) => (/^\d+$/.test(rate) ? Number(rate) / 100 : 0)
 
 /** Pozycja z kwotami netto / VAT / brutto (z ceny netto albo brutto). */
-export function makeLine(input: { name: string; unit?: string | null; quantity?: number | null; rate: string; value?: number | null; unitPrice?: number | null; prices: 'net' | 'gross' }): PurchaseLine | null {
+export function makeLine(input: {
+  name: string
+  unit?: string | null
+  quantity?: number | null
+  rate: string
+  value?: number | null
+  unitPrice?: number | null
+  prices: 'net' | 'gross'
+}): PurchaseLine | null {
   const name = str(input.name, 500)
   if (!name) return null
   const qty = typeof input.quantity === 'number' && input.quantity > 0 ? input.quantity : 1
@@ -251,27 +261,76 @@ export function totalsOf(lines: PurchaseLine[]) {
 
 /** Stawka obcego VAT jako ułamek (19 → 0.19), do przeliczenia netto zagranicznej pozycji na brutto. */
 function foreignRate(v: number | string | null | undefined): number {
-  const n = Number(String(v ?? '').replace('%', '').replace(',', '.').trim())
+  const n = Number(
+    String(v ?? '')
+      .replace('%', '')
+      .replace(',', '.')
+      .trim(),
+  )
   return Number.isFinite(n) && n > 0 && n < 50 ? n / 100 : 0
 }
 
-export function toPurchaseReading(ai: PurchaseAiRaw, opts: { ourNip?: string | null; categories?: string[]; projects?: string[] } = {}): PurchaseReading {
+export function toPurchaseReading(
+  ai: PurchaseAiRaw,
+  opts: { ourNip?: string | null; categories?: string[]; projects?: string[] } = {},
+): PurchaseReading {
   const prices = ai.prices === 'net' ? 'net' : 'gross'
-  const vatId = (ai.seller_vat_id ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '')
-  const country = ((ai.seller_country ?? '').toUpperCase().match(/^[A-Z]{2}$/)?.[0] ?? (/^[A-Z]{2}\d/.test(vatId) ? vatId.slice(0, 2) : null)) || null
+  const ours = digits(opts.ourNip)
+  let vatId = (ai.seller_vat_id ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '')
+  // AI wpisało nasz własny numer VAT (nabywcy) jako numer sprzedawcy – pomijamy
+  if (ours && vatId === `PL${ours}`) vatId = ''
+  const country =
+    ((ai.seller_country ?? '').toUpperCase().match(/^[A-Z]{2}$/)?.[0] ??
+      (/^[A-Z]{2}\d/.test(vatId) ? vatId.slice(0, 2) : null)) ||
+    null
   const reverseCharge = ai.reverse_charge === true || ai.items.some(it => rateCode(it.vat_rate) === 'np')
   // Faktura z zagranicy: obcy VAT (19%, 21%…) nie jest податковим кредитом – cała kwota brutto to koszt, stawka „np”
-  const foreign = (!!country && country !== 'UA') || (!!vatId && !vatId.startsWith('UA') && /^[A-Z]{2}/.test(vatId))
+  const foreignVatId = /^[A-Z]{2}/.test(vatId) && !vatId.startsWith('UA')
+  const currency = (str(ai.currency, 3) ?? 'UAH').toUpperCase()
+  const rawSellerCode = digits(ai.seller_nip)
+  const hasUaCode = hasTaxIdLength(rawSellerCode) && rawSellerCode !== ours && !foreignVatId
+  // Stawki spoza ukraińskich (19%, 21%, 23%…) albo waluta obca bez ukraińskiego kodu sprzedawcy = dokument zagraniczny
+  const foreignRates = ai.items.some(it => {
+    const n = Number(
+      String(it.vat_rate ?? '')
+        .replace('%', '')
+        .replace(',', '.')
+        .trim(),
+    )
+    return Number.isFinite(n) && n > 0 && ![20, 14, 7].includes(n)
+  })
+  const foreign =
+    (!!country && country !== 'UA') || foreignVatId || (!hasUaCode && (foreignRates || currency !== 'UAH'))
   const lines: PurchaseLine[] = []
   for (const it of ai.items) {
     if (foreign) {
       const r = reverseCharge ? 0 : foreignRate(it.vat_rate)
-      const val = typeof it.value === 'number' ? it.value : typeof it.unit_price === 'number' ? it.unit_price * (typeof it.quantity === 'number' && it.quantity > 0 ? it.quantity : 1) : null
-      const l = makeLine({ name: it.name ?? '', unit: it.unit, quantity: it.quantity, rate: 'np', value: val === null ? null : prices === 'net' ? round2(val * (1 + r)) : val, prices: 'gross' })
+      const val =
+        typeof it.value === 'number'
+          ? it.value
+          : typeof it.unit_price === 'number'
+            ? it.unit_price * (typeof it.quantity === 'number' && it.quantity > 0 ? it.quantity : 1)
+            : null
+      const l = makeLine({
+        name: it.name ?? '',
+        unit: it.unit,
+        quantity: it.quantity,
+        rate: 'np',
+        value: val === null ? null : prices === 'net' ? round2(val * (1 + r)) : val,
+        prices: 'gross',
+      })
       if (l) lines.push(l)
       continue
     }
-    const l = makeLine({ name: it.name ?? '', unit: it.unit, quantity: it.quantity, rate: rateCode(it.vat_rate), value: it.value, unitPrice: it.unit_price, prices })
+    const l = makeLine({
+      name: it.name ?? '',
+      unit: it.unit,
+      quantity: it.quantity,
+      rate: rateCode(it.vat_rate),
+      value: it.value,
+      unitPrice: it.unit_price,
+      prices,
+    })
     if (l) lines.push(l)
   }
   let gross = money(ai.gross_total)
@@ -279,13 +338,16 @@ export function toPurchaseReading(ai: PurchaseAiRaw, opts: { ourNip?: string | n
   // Pozycje nie sumują się do kwoty z dokumentu (np. rabat, nieczytelna pozycja): jedna pozycja na całą kwotę
   if (gross !== null && gross > 0 && (!lines.length || Math.abs(sum.gross - gross) > Math.max(0.05, gross * 0.01))) {
     const vatTotal = money(ai.vat_total)
-    const rate = foreign ? 'np' : vatTotal !== null && gross > vatTotal ? guessRate(gross, vatTotal) : lines[0]?.rate ?? '20'
-    const name = str(ai.summary, 200) ?? (lines.length === 1 ? lines[0].name : 'Zakup wg dokumentu')
+    const rate = foreign
+      ? 'np'
+      : vatTotal !== null && gross > vatTotal
+        ? guessRate(gross, vatTotal)
+        : (lines[0]?.rate ?? '20')
+    const name = str(ai.summary, 200) ?? (lines.length === 1 ? lines[0].name : 'Закупівля за документом')
     lines.splice(0, lines.length, makeLine({ name, quantity: 1, rate, value: gross, prices: 'gross' })!)
   }
   const t = totalsOf(lines)
   if (gross === null) gross = t.gross
-  const ours = digits(opts.ourNip)
   const sellerNip = digits(ai.seller_nip)
   const buyerNip = digits(ai.buyer_nip)
   const pick = (v: string | null | undefined, list?: string[]) => {
@@ -300,7 +362,10 @@ export function toPurchaseReading(ai: PurchaseAiRaw, opts: { ourNip?: string | n
     isPurchase: ai.is_purchase !== false,
     kind,
     number: str(ai.number, 60),
-    wz: (ai.wz ?? []).map(w => str(w, 60)).filter((w): w is string => !!w).slice(0, 50),
+    wz: (ai.wz ?? [])
+      .map(w => str(w, 60))
+      .filter((w): w is string => !!w)
+      .slice(0, 50),
     issueDate: isoDate(ai.issue_date),
     saleDate: isoDate(ai.sale_date),
     dueDate: isoDate(ai.due_date),
@@ -314,35 +379,54 @@ export function toPurchaseReading(ai: PurchaseAiRaw, opts: { ourNip?: string | n
     buyerName: str(ai.buyer_name),
     buyerNip: hasTaxIdLength(buyerNip) ? buyerNip : null,
     paymentMethod: ai.payment_method ?? null,
-    paid: ai.paid === true || (ai.paid !== false && (kind !== 'invoice' || ai.payment_method === 'cash' || ai.payment_method === 'card' || ai.payment_method === 'mobile')),
+    paid:
+      ai.paid === true ||
+      (ai.paid !== false &&
+        (kind !== 'invoice' ||
+          ai.payment_method === 'cash' ||
+          ai.payment_method === 'card' ||
+          ai.payment_method === 'mobile')),
     paidDate: isoDate(ai.paid_date),
     lines,
     net: t.net,
     vat: t.vat,
     gross: t.gross,
-    currency: (str(ai.currency, 3) ?? 'UAH').toUpperCase(),
+    currency,
     summary: str(ai.summary, 300),
     category: pick(ai.category, opts.categories),
     project: pick(ai.project, opts.projects),
     projectReason: str(ai.project_reason, 200),
     confidence: ai.confidence,
     note: foreign
-      ? [str(ai.note), reverseCharge ? 'Іноземний рахунок без ПДВ продавця: перевірте з бухгалтером, чи нарахувати ПДВ на послуги нерезидента (ст. 208 ПКУ).' : 'Іноземний рахунок: ПДВ іншої країни є витратою, до податкового кредиту він не входить.'].filter(Boolean).join(' ')
+      ? [
+          str(ai.note),
+          reverseCharge
+            ? 'Іноземний рахунок без ПДВ продавця: перевірте з бухгалтером, чи нарахувати ПДВ на послуги нерезидента (ст. 208 ПКУ).'
+            : 'Іноземний рахунок: ПДВ іншої країни є витратою, до податкового кредиту він не входить.',
+        ]
+          .filter(Boolean)
+          .join(' ')
       : str(ai.note),
   }
 }
 
-/** Stawka z proporcji VAT do brutto (20 / 14 / 7 / 0). */
+/** Stawka z proporcji VAT do brutto (23 / 8 / 5 / 0). */
 export function guessRate(gross: number, vat: number): string {
   const net = gross - vat
   if (net <= 0) return '20'
   const r = vat / net
-  for (const [code, v] of [['20', 0.2], ['14', 0.14], ['7', 0.07]] as const) if (Math.abs(r - v) < 0.01) return code
+  for (const [code, v] of [
+    ['20', 0.2],
+    ['14', 0.14],
+    ['7', 0.07],
+  ] as const)
+    if (Math.abs(r - v) < 0.01) return code
   return vat === 0 ? '0' : '20'
 }
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
-const el = (name: string, v: string | number | null | undefined) => (v === null || v === undefined || v === '' ? '' : `<${name}>${esc(String(v))}</${name}>`)
+const el = (name: string, v: string | number | null | undefined) =>
+  v === null || v === undefined || v === '' ? '' : `<${name}>${esc(String(v))}</${name}>`
 const amt = (n: number) => round2(n).toFixed(2)
 
 const P13: Record<string, [string, string | null]> = {
@@ -374,7 +458,8 @@ export function buildPurchaseXml(r: PurchaseReading, buyer: { name: string; nip:
   }
   const p13 = [...groups.entries()]
     .map(([rate, g]) => {
-      const [n, v] = P13[rate] ?? (/^np/.test(rate) ? P13.np : rateValue(rate) ? P13['20'] : /^0/.test(rate) ? P13['0'] : P13.zw)
+      const [n, v] =
+        P13[rate] ?? (/^np/.test(rate) ? P13.np : rateValue(rate) ? P13['20'] : /^0/.test(rate) ? P13['0'] : P13.zw)
       return el(n, amt(g.net)) + (v ? el(v, amt(round2(g.gross) - round2(g.net))) : '')
     })
     .join('')
@@ -395,26 +480,54 @@ export function buildPurchaseXml(r: PurchaseReading, buyer: { name: string; nip:
     `<?xml version="1.0" encoding="UTF-8"?>\n<Faktura xmlns="http://crd.gov.pl/wzor/2025/06/25/13775/">` +
     `<Naglowek><KodFormularza>FA</KodFormularza><SystemInfo>Super Księgowa – odczyt zdjęcia</SystemInfo></Naglowek>` +
     `<Podmiot1><DaneIdentyfikacyjne>${el('NIP', r.sellerNip)}${
-      r.sellerVatId && /^[A-Z]{2}/.test(r.sellerVatId) ? el('KodUE', r.sellerVatId.slice(0, 2)) + el('NrVatUE', r.sellerVatId.slice(2)) : ''
-    }${el('Nazwa', r.sellerName ?? 'Sprzedawca')}</DaneIdentyfikacyjne>${
-      r.sellerAddress ? `<Adres><KodKraju>${r.sellerCountry ?? 'UA'}</KodKraju>${el('AdresL1', r.sellerAddress)}</Adres>` : ''
+      r.sellerVatId && /^[A-Z]{2}/.test(r.sellerVatId)
+        ? el('KodUE', r.sellerVatId.slice(0, 2)) + el('NrVatUE', r.sellerVatId.slice(2))
+        : ''
+    }${el('Nazwa', r.sellerName ?? 'Продавець')}</DaneIdentyfikacyjne>${
+      r.sellerAddress
+        ? `<Adres><KodKraju>${r.sellerCountry ?? 'UA'}</KodKraju>${el('AdresL1', r.sellerAddress)}</Adres>`
+        : ''
     }</Podmiot1>` +
     `<Podmiot2><DaneIdentyfikacyjne>${el('NIP', r.buyerNip ?? buyer.nip)}${el('Nazwa', r.buyerName ?? buyer.name)}</DaneIdentyfikacyjne></Podmiot2>` +
-    `<Fa>${el('KodWaluty', r.currency)}${el('P_1', r.issueDate)}${el('P_2', r.number ?? 'bez numeru')}${el('P_6', r.saleDate)}${p13}${el('P_15', amt(r.gross))}${el('RodzajFaktury', kind)}${lines}${pay}${
+    `<Fa>${el('KodWaluty', r.currency)}${el('P_1', r.issueDate)}${el('P_2', r.number ?? 'bez numeru')}${el('P_6', r.saleDate)}${p13}${el('P_15', amt(r.gross))}${
+      // Odwrotne obciążenie z odczytu: VAT nalicza nabywca – w ewidencji JPK samonaliczenie
+      r.reverseCharge ? '<Adnotacje><P_18>1</P_18></Adnotacje>' : ''
+    }${el('RodzajFaktury', kind)}${lines}${pay}${
       r.summary ? `<DodatkowyOpis>${el('Klucz', 'Opis')}${el('Wartosc', r.summary)}</DodatkowyOpis>` : ''
     }${(r.wz ?? []).map(w => el('WZ', w)).join('')}</Fa></Faktura>`
   )
 }
 
-/** Księgowanie: paragon bez NIP-u firmy to koszt bez odliczenia VAT. */
-export function bookingFor(kind: PurchaseReading['kind']): { kpir_category: string | null; vat_deduction: string | null } {
-  return kind === 'receipt' ? { kpir_category: 'no_vat_deduction', vat_deduction: '0' } : { kpir_category: null, vat_deduction: null }
+/** Nabywca z dokumentu; dane firmy uzupełniamy tylko tam, gdzie dokument go nie podaje. */
+export function purchaseBuyer(
+  r: Pick<PurchaseReading, 'kind' | 'foreign' | 'buyerName' | 'buyerNip'>,
+  company: { name: string | null; nip: string | null },
+): { name: string | null; nip: string | null } {
+  if (r.kind !== 'invoice' || r.foreign || (!r.buyerNip && !r.buyerName))
+    return { name: r.buyerName ?? company.name, nip: r.buyerNip ?? company.nip }
+  return { name: r.buyerName ?? company.name, nip: r.buyerNip }
+}
+
+/**
+ * Księgowanie: paragon bez NIP-u firmy to koszt bez odliczenia VAT.
+ * waitsForInvoice = paragon z NIP od 2027 r. (receiptNeedsKsefInvoice): VAT dopiero po decyzji księgowej.
+ */
+export function bookingFor(
+  kind: PurchaseReading['kind'],
+  waitsForInvoice = false,
+): {
+  kpir_category: string | null
+  vat_deduction: string | null
+} {
+  return kind === 'receipt' || waitsForInvoice
+    ? { kpir_category: 'no_vat_deduction', vat_deduction: '0' }
+    : { kpir_category: null, vat_deduction: null }
 }
 
 export const KIND_LABEL: Record<PurchaseReading['kind'], string> = {
-  invoice: 'Faktura ze zdjęcia',
-  simplified: 'Paragon z NIP (faktura uproszczona)',
-  receipt: 'Paragon',
+  invoice: 'Рахунок із фото',
+  simplified: 'Чек із кодом покупця',
+  receipt: 'Чек',
 }
 
 /** Edycja pozycji ze zdjęcia przez użytkownika (kwoty brutto albo netto, stawka). */
@@ -430,7 +543,11 @@ export type EditLineInput = z.infer<typeof EditLine>
 
 /** Pozycje z XML (podgląd) → wiersze do edycji. */
 export function readingFromEdit(base: PurchaseReading, lines: EditLineInput[]): PurchaseReading {
-  const out = lines.map(l => makeLine({ name: l.name, unit: l.unit, quantity: l.quantity, rate: l.rate, value: l.value, prices: l.prices })).filter((l): l is PurchaseLine => !!l)
+  const out = lines
+    .map(l =>
+      makeLine({ name: l.name, unit: l.unit, quantity: l.quantity, rate: l.rate, value: l.value, prices: l.prices }),
+    )
+    .filter((l): l is PurchaseLine => !!l)
   const t = totalsOf(out)
   return { ...base, lines: out, net: t.net, vat: t.vat, gross: t.gross }
 }

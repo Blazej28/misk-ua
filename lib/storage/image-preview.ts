@@ -57,7 +57,8 @@ export async function getOrCreatePreview(pathname: string): Promise<Uint8Array |
   const previewPath = previewPathFor(pathname)
   try {
     const existing = await get(previewPath, { access: 'private' })
-    if (existing && existing.statusCode === 200 && existing.stream) return new Uint8Array(await new Response(existing.stream).arrayBuffer())
+    if (existing && existing.statusCode === 200 && existing.stream)
+      return new Uint8Array(await new Response(existing.stream).arrayBuffer())
   } catch {
     // brak podglądu – zrobimy go niżej
   }
@@ -71,9 +72,12 @@ export async function getOrCreatePreview(pathname: string): Promise<Uint8Array |
       .resize({ width: PREVIEW_MAX_SIDE, height: PREVIEW_MAX_SIDE, fit: 'inside', withoutEnlargement: true })
       .webp({ quality: PREVIEW_QUALITY })
       .toBuffer()
-    await put(previewPath, out, { access: 'private', contentType: 'image/webp', addRandomSuffix: false, allowOverwrite: true }).catch(e =>
-      console.error('[files] preview save error:', (e as Error).message),
-    )
+    await put(previewPath, out, {
+      access: 'private',
+      contentType: 'image/webp',
+      addRandomSuffix: false,
+      allowOverwrite: true,
+    }).catch(e => console.error('[files] preview save error:', (e as Error).message))
     return new Uint8Array(out)
   } catch (e) {
     console.error('[files] preview error:', (e as Error).message)

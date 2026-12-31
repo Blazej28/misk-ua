@@ -37,7 +37,15 @@ const GROUPS: PanelGroup[] = ['client', 'accountant', 'settings', 'other']
  * Pełna lista paneli i zakładek z zaznaczeniem, co jest używane, a co nie.
  * Strony szczegółów („Pozostałe”) pokazujemy tylko, gdy ktoś na nie wchodził.
  */
-export function Coverage({ panels, catalog, compact = false }: { panels: CoveragePanel[]; catalog: CatalogData; compact?: boolean }) {
+export function Coverage({
+  panels,
+  catalog,
+  compact = false,
+}: {
+  panels: CoveragePanel[]
+  catalog: CatalogData
+  compact?: boolean
+}) {
   const [onlyUnused, setOnlyUnused] = useState(compact)
   const used = useMemo(() => new Map(panels.map(p => [p.path, p])), [panels])
 
@@ -79,7 +87,12 @@ export function Coverage({ panels, catalog, compact = false }: { panels: Coverag
           </Badge>
         </div>
         <label className="flex cursor-pointer items-center gap-2 text-xs text-zinc-300">
-          <input type="checkbox" checked={onlyUnused} onChange={e => setOnlyUnused(e.target.checked)} className="accent-amber-500" />
+          <input
+            type="checkbox"
+            checked={onlyUnused}
+            onChange={e => setOnlyUnused(e.target.checked)}
+            className="accent-amber-500"
+          />
           Pokaż tylko nieużywane
         </label>
       </div>
@@ -89,16 +102,18 @@ export function Coverage({ panels, catalog, compact = false }: { panels: Coverag
         if (!items.length) return null
         return (
           <div key={g.group}>
-            <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-zinc-500">{PANEL_GROUP_LABEL[g.group]}</div>
+            <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-zinc-500">
+              {PANEL_GROUP_LABEL[g.group]}
+            </div>
             <div className="divide-y divide-zinc-800/70 rounded-md border border-zinc-800">
               {items.map(p => {
                 const tabs = onlyUnused && p.stat ? p.tabs.filter(t => !t.stat) : p.tabs
                 return (
                   <div key={p.path} className="px-3 py-2">
                     <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-                      <span className={`text-sm ${p.stat ? 'text-zinc-100' : 'text-zinc-400'}`}>
+                      <span className={`min-w-0 text-sm ${p.stat ? 'text-zinc-100' : 'text-zinc-400'}`}>
                         {p.label}
-                        <span className="ml-2 text-xs text-zinc-600">{p.path}</span>
+                        <span className="ml-2 text-xs break-all text-zinc-600">{p.path}</span>
                       </span>
                       {p.stat ? (
                         <span className="text-xs text-emerald-300">
@@ -116,9 +131,15 @@ export function Coverage({ panels, catalog, compact = false }: { panels: Coverag
                           <span
                             key={t.name}
                             className={`rounded-md border px-1.5 py-0.5 text-[11px] ${
-                              t.stat ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-200' : 'border-red-500/30 text-red-300/90'
+                              t.stat
+                                ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-200'
+                                : 'border-red-500/30 text-red-300/90'
                             }`}
-                            title={t.stat ? `${formatDuration(t.stat.seconds)}, ${t.stat.visits} wejść` : 'nikt nie otworzył tej zakładki'}
+                            title={
+                              t.stat
+                                ? `${formatDuration(t.stat.seconds)}, ${t.stat.visits} wejść`
+                                : 'nikt nie otworzył tej zakładki'
+                            }
                           >
                             {t.name}
                             {t.stat ? ` · ${formatDuration(t.stat.seconds)}` : ' · 0'}
@@ -134,7 +155,8 @@ export function Coverage({ panels, catalog, compact = false }: { panels: Coverag
         )
       })}
       <p className="text-[11px] text-zinc-500">
-        Zakładki trafiają na listę, gdy ktokolwiek (także Ty jako superadmin) otworzy dany panel, więc najpełniejszą listę uzyskasz, przeklikując raz wszystkie panele. Moduły wyłączone dla firmy też będą tu jako nieużywane.
+        Zakładki trafiają na listę, gdy ktokolwiek (także Ty jako superadmin) otworzy dany panel, więc najpełniejszą
+        listę uzyskasz, przeklikując raz wszystkie panele. Moduły wyłączone dla firmy też będą tu jako nieużywane.
       </p>
     </div>
   )
@@ -153,11 +175,15 @@ export function ActionsList({ actions, showUsers = true }: { actions: ActionItem
               <span className="ml-2 text-xs text-zinc-500">{a.label}</span>
             </span>
             <span className="shrink-0 text-xs text-zinc-400">
-              <span className="font-semibold text-zinc-100">{a.clicks}</span> kliknięć{showUsers ? ` · ${a.users} os.` : ''}
+              <span className="font-semibold text-zinc-100">{a.clicks}</span> kliknięć
+              {showUsers ? ` · ${a.users} os.` : ''}
             </span>
           </div>
           <div className="mt-0.5 h-1 overflow-hidden rounded-full bg-zinc-800">
-            <div className="h-full rounded-full bg-violet-500" style={{ width: `${Math.max(2, (a.clicks / max) * 100)}%` }} />
+            <div
+              className="h-full rounded-full bg-violet-500"
+              style={{ width: `${Math.max(2, (a.clicks / max) * 100)}%` }}
+            />
           </div>
         </div>
       ))}

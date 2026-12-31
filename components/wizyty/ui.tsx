@@ -7,7 +7,7 @@ import { CalendarClock, Send } from 'lucide-react'
 import { toast } from 'sonner'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
-import { api } from '@/components/invoicing/api'
+import { api } from '@/lib/http/client'
 import { T } from '@/lib/bookings/texts'
 import type { BookingSettings, Channel, Hours, ResourceKind } from '@/lib/bookings/core'
 
@@ -85,7 +85,15 @@ const TABS = [
   { href: '/wizyty/ustawienia', label: T.tabs.settings },
 ]
 
-export function BookingsHeader({ title, subtitle, actions }: { title: string; subtitle?: string; actions?: React.ReactNode }) {
+export function BookingsHeader({
+  title,
+  subtitle,
+  actions,
+}: {
+  title: string
+  subtitle?: string
+  actions?: React.ReactNode
+}) {
   const pathname = usePathname() ?? ''
   return (
     <div className="space-y-4">
@@ -102,7 +110,11 @@ export function BookingsHeader({ title, subtitle, actions }: { title: string; su
         {TABS.map(t => {
           const active = t.exact ? pathname === t.href : pathname.startsWith(t.href)
           return (
-            <Link key={t.href} href={t.href} className={`rounded-md px-3 py-1.5 text-sm ${active ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-muted'}`}>
+            <Link
+              key={t.href}
+              href={t.href}
+              className={`rounded-md px-3 py-1.5 text-sm ${active ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-muted'}`}
+            >
               {t.label}
             </Link>
           )
@@ -170,20 +182,42 @@ export function MessageOutcome({ message, text }: { message: MessageResult | nul
       </div>
     )
   if (message.status === 'failed') return <p className="text-sm text-red-600">{message.error}</p>
-  return <p className="text-sm text-emerald-700">{T.calendar.sentOk} ({T.channel[message.channel]})</p>
+  return (
+    <p className="text-sm text-emerald-700">
+      {T.calendar.sentOk} ({T.channel[message.channel]})
+    </p>
+  )
 }
 
-export function CustomerFields({ v, set }: { v: { customer_name: string; customer_phone: string; customer_email: string; channel: Channel }; set: (patch: Partial<{ customer_name: string; customer_phone: string; customer_email: string; channel: Channel }>) => void }) {
+export function CustomerFields({
+  v,
+  set,
+}: {
+  v: { customer_name: string; customer_phone: string; customer_email: string; channel: Channel }
+  set: (
+    patch: Partial<{ customer_name: string; customer_phone: string; customer_email: string; channel: Channel }>,
+  ) => void
+}) {
   return (
     <>
       <Field label={T.calendar.customer}>
         <input className={selectCls} value={v.customer_name} onChange={e => set({ customer_name: e.target.value })} />
       </Field>
       <Field label={T.calendar.phone}>
-        <input className={selectCls} inputMode="tel" value={v.customer_phone} onChange={e => set({ customer_phone: e.target.value })} />
+        <input
+          className={selectCls}
+          inputMode="tel"
+          value={v.customer_phone}
+          onChange={e => set({ customer_phone: e.target.value })}
+        />
       </Field>
       <Field label={T.calendar.email}>
-        <input className={selectCls} type="email" value={v.customer_email} onChange={e => set({ customer_email: e.target.value })} />
+        <input
+          className={selectCls}
+          type="email"
+          value={v.customer_email}
+          onChange={e => set({ customer_email: e.target.value })}
+        />
       </Field>
       <Field label={T.calendar.channel}>
         <select className={selectCls} value={v.channel} onChange={e => set({ channel: e.target.value as Channel })}>
@@ -198,4 +232,9 @@ export function CustomerFields({ v, set }: { v: { customer_name: string; custome
   )
 }
 
-export const emptyCustomer = { customer_name: '', customer_phone: '', customer_email: '', channel: 'whatsapp' as Channel }
+export const emptyCustomer = {
+  customer_name: '',
+  customer_phone: '',
+  customer_email: '',
+  channel: 'whatsapp' as Channel,
+}

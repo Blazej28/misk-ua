@@ -13,7 +13,10 @@ const num = (v: unknown, min: number, max: number, round: (n: number) => number)
 }
 const uuid = (v: unknown) => (typeof v === 'string' && /^[0-9a-f-]{36}$/i.test(v) ? v : null)
 
-export function cleanLeaseInput(b: Record<string, unknown>, partial: boolean): { fields: Record<string, unknown>; error?: string } {
+export function cleanLeaseInput(
+  b: Record<string, unknown>,
+  partial: boolean,
+): { fields: Record<string, unknown>; error?: string } {
   const out: Record<string, unknown> = {}
   const has = (k: string) => !partial || k in b
   if (has('lessor_name')) {
@@ -40,14 +43,18 @@ export function cleanLeaseInput(b: Record<string, unknown>, partial: boolean): {
     if (!allowed.includes(v)) return { fields: out, error: 'Zła wartość pola' }
     out[k] = v
   }
-  for (const [k, allowed] of [['car_category', ['passenger', 'truck']], ['emission', ['electric', 'low', 'other']]] as const) {
+  for (const [k, allowed] of [
+    ['car_category', ['passenger', 'truck']],
+    ['emission', ['electric', 'low', 'other']],
+  ] as const) {
     if (!has(k)) continue
     const v = b[k] === null || b[k] === undefined || b[k] === '' ? null : String(b[k])
     if (v !== null && !(allowed as readonly string[]).includes(v)) return { fields: out, error: 'Zła wartość pola' }
     out[k] = v
   }
   // Pola auta mają sens tylko dla pojazdu
-  if (out.subject_kind && out.subject_kind !== 'vehicle') Object.assign(out, { vehicle_id: null, car_category: null, emission: null })
+  if (out.subject_kind && out.subject_kind !== 'vehicle')
+    Object.assign(out, { vehicle_id: null, car_category: null, emission: null })
   else if (out.subject_kind === 'vehicle') {
     if (!partial || 'car_category' in out) out.car_category = out.car_category ?? 'passenger'
     if (!partial || 'emission' in out) out.emission = out.emission ?? 'other'
@@ -60,7 +67,8 @@ export function cleanLeaseInput(b: Record<string, unknown>, partial: boolean): {
     if (v === undefined) return { fields: out, error: 'Zła data' }
     out[k] = v
   }
-  if (out.start_date && out.end_date && String(out.end_date) < String(out.start_date)) return { fields: out, error: 'Koniec umowy jest przed jej początkiem' }
+  if (out.start_date && out.end_date && String(out.end_date) < String(out.start_date))
+    return { fields: out, error: 'Koniec umowy jest przed jej początkiem' }
   if (has('installments_count')) {
     const v = num(b.installments_count, 1, 240, Math.round)
     if (v === undefined) return { fields: out, error: 'Liczba rat: 1–240' }

@@ -25,7 +25,13 @@ const base: CostModel = {
 
 describe('kalkulator cennika zużycia', () => {
   it('liczy podstawę, koszty bezpośrednie i marżę', () => {
-    const r = computePrices(base, { sales_invoice: 100, cost_invoice: 300, whatsapp_in: 0, whatsapp_out: 10, ai_1k_tokens: 500 })
+    const r = computePrices(base, {
+      sales_invoice: 100,
+      cost_invoice: 300,
+      whatsapp_in: 0,
+      whatsapp_out: 10,
+      ai_1k_tokens: 500,
+    })
     expect(r.server_pln).toBe(400)
     expect(r.work_pln).toBe(1000)
     expect(r.pool_pln).toBe(1400)
@@ -41,13 +47,22 @@ describe('kalkulator cennika zużycia', () => {
   })
 
   it('abonamenty pomniejszają koszty do rozłożenia', () => {
-    const r = computePrices({ ...base, subscriptions_pln: 2000 }, { sales_invoice: 10, cost_invoice: 0, whatsapp_in: 0, whatsapp_out: 0, ai_1k_tokens: 0 })
+    const r = computePrices(
+      { ...base, subscriptions_pln: 2000 },
+      { sales_invoice: 10, cost_invoice: 0, whatsapp_in: 0, whatsapp_out: 0, ai_1k_tokens: 0 },
+    )
     expect(r.pool_pln).toBe(0)
     expect(r.base_pln).toBe(0)
   })
 
   it('bez zużycia podstawa jest zerem, a nie nieskończonością', () => {
-    const r = computePrices(base, { sales_invoice: 0, cost_invoice: 0, whatsapp_in: 0, whatsapp_out: 0, ai_1k_tokens: 0 })
+    const r = computePrices(base, {
+      sales_invoice: 0,
+      cost_invoice: 0,
+      whatsapp_in: 0,
+      whatsapp_out: 0,
+      ai_1k_tokens: 0,
+    })
     expect(r.base_pln).toBe(0)
     expect(r.rows.every(x => Number.isFinite(x.price))).toBe(true)
   })

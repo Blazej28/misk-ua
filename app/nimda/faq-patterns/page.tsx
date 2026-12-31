@@ -2,9 +2,19 @@
 
 import { useState, useEffect } from 'react'
 import Link from 'next/link'
-import { 
-  ArrowLeft, Brain, Plus, Edit, Trash2, Check, X, Loader2,
-  Search, MessageSquare, AlertTriangle, HelpCircle
+import {
+  ArrowLeft,
+  Brain,
+  Plus,
+  Edit,
+  Trash2,
+  Check,
+  X,
+  Loader2,
+  Search,
+  MessageSquare,
+  AlertTriangle,
+  HelpCircle,
 } from 'lucide-react'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -14,33 +24,30 @@ import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { Switch } from '@/components/ui/switch'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { 
-  Dialog, 
-  DialogContent, 
-  DialogDescription, 
-  DialogFooter, 
-  DialogHeader, 
-  DialogTitle 
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
 } from '@/components/ui/dialog'
-import { 
-  Table, 
-  TableBody, 
-  TableCell, 
-  TableHead, 
-  TableHeader, 
-  TableRow 
-} from '@/components/ui/table'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { toast } from 'sonner'
 import type { FAQPattern, FAQCategory } from '@/lib/types'
 import { FAQ_CATEGORY_LABELS } from '@/lib/types'
-import { ConfirmationDialog, type ConfirmationState, initialConfirmationState } from '@/components/nimda/confirmation-dialog'
+import {
+  ConfirmationDialog,
+  type ConfirmationState,
+  initialConfirmationState,
+} from '@/components/nimda/confirmation-dialog'
 
 const CATEGORY_COLORS: Record<FAQCategory, string> = {
   zus: 'bg-blue-500/20 text-blue-600 border-blue-500/30',
   taxes: 'bg-red-500/20 text-red-600 border-red-500/30',
-  costs: 'bg-amber-500/20 text-amber-600 border-amber-500/30',
+  costs: 'bg-amber-500/20 text-amber-700 dark:text-amber-400 border-amber-500/30',
   leasing: 'bg-purple-500/20 text-purple-600 border-purple-500/30',
-  vat: 'bg-emerald-500/20 text-emerald-600 border-emerald-500/30',
+  vat: 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-400 border-emerald-500/30',
   general: 'bg-zinc-500/20 text-zinc-600 border-zinc-500/30',
 }
 
@@ -50,7 +57,7 @@ export default function FAQPatternsPage() {
   const [patterns, setPatterns] = useState<FAQPattern[]>([])
   const [searchQuery, setSearchQuery] = useState('')
   const [categoryFilter, setCategoryFilter] = useState<string>('all')
-  
+
   // Dialog state
   const [isDialogOpen, setIsDialogOpen] = useState(false)
   const [editingPattern, setEditingPattern] = useState<FAQPattern | null>(null)
@@ -64,14 +71,14 @@ export default function FAQPatternsPage() {
     category: 'general' as FAQCategory,
     is_active: true,
   })
-  
+
   // Fetch patterns
   const fetchPatterns = async () => {
     setIsLoading(true)
     try {
       const res = await fetch('/api/jdg?action=get-all-faq-patterns')
       const data = await res.json()
-      
+
       if (data.success) {
         setPatterns(data.patterns || [])
       }
@@ -82,23 +89,24 @@ export default function FAQPatternsPage() {
       setIsLoading(false)
     }
   }
-  
+
   useEffect(() => {
     fetchPatterns()
   }, [])
-  
+
   // Filter patterns
   const filteredPatterns = patterns.filter(p => {
-    const matchesSearch = !searchQuery || 
+    const matchesSearch =
+      !searchQuery ||
       p.display_name.toLowerCase().includes(searchQuery.toLowerCase()) ||
       p.intent_key.toLowerCase().includes(searchQuery.toLowerCase()) ||
       p.sample_questions?.some(q => q.toLowerCase().includes(searchQuery.toLowerCase()))
-    
+
     const matchesCategory = categoryFilter === 'all' || p.category === categoryFilter
-    
+
     return matchesSearch && matchesCategory
   })
-  
+
   // Open dialog for new pattern
   const handleAddNew = () => {
     setEditingPattern(null)
@@ -113,7 +121,7 @@ export default function FAQPatternsPage() {
     })
     setIsDialogOpen(true)
   }
-  
+
   // Open dialog for editing
   const handleEdit = (pattern: FAQPattern) => {
     setEditingPattern(pattern)
@@ -128,14 +136,14 @@ export default function FAQPatternsPage() {
     })
     setIsDialogOpen(true)
   }
-  
+
   // Save pattern
   const handleSave = async () => {
     if (!formData.intent_key || !formData.display_name) {
       toast.error('Wypełnij wymagane pola')
       return
     }
-    
+
     setIsSaving(true)
     try {
       const res = await fetch('/api/jdg', {
@@ -149,9 +157,9 @@ export default function FAQPatternsPage() {
           },
         }),
       })
-      
+
       const data = await res.json()
-      
+
       if (data.success) {
         toast.success(editingPattern ? 'Wzorzec został zaktualizowany' : 'Wzorzec został dodany')
         setIsDialogOpen(false)
@@ -165,7 +173,7 @@ export default function FAQPatternsPage() {
       setIsSaving(false)
     }
   }
-  
+
   // Delete pattern
   const handleDelete = async (pattern: FAQPattern) => {
     setConfirmation({
@@ -180,10 +188,10 @@ export default function FAQPatternsPage() {
       onConfirm: () => executeDelete(pattern),
     })
   }
-  
+
   const executeDelete = async (pattern: FAQPattern) => {
     setConfirmation(prev => ({ ...prev, loading: true }))
-    
+
     try {
       const res = await fetch('/api/jdg', {
         method: 'POST',
@@ -193,9 +201,9 @@ export default function FAQPatternsPage() {
           patternId: pattern.id,
         }),
       })
-      
+
       const data = await res.json()
-      
+
       if (data.success) {
         toast.success('Wzorzec został usunięty')
         fetchPatterns()
@@ -209,7 +217,7 @@ export default function FAQPatternsPage() {
       setConfirmation(prev => ({ ...prev, loading: false }))
     }
   }
-  
+
   // Toggle active status
   const handleToggleActive = async (pattern: FAQPattern) => {
     setIsSaving(true)
@@ -230,9 +238,9 @@ export default function FAQPatternsPage() {
           },
         }),
       })
-      
+
       const data = await res.json()
-      
+
       if (data.success) {
         toast.success(pattern.is_active ? 'Wzorzec wyłączony' : 'Wzorzec włączony')
         fetchPatterns()
@@ -245,7 +253,7 @@ export default function FAQPatternsPage() {
       setIsSaving(false)
     }
   }
-  
+
   // Add sample question field
   const addSampleQuestion = () => {
     setFormData({
@@ -253,7 +261,7 @@ export default function FAQPatternsPage() {
       sample_questions: [...formData.sample_questions, ''],
     })
   }
-  
+
   // Remove sample question field
   const removeSampleQuestion = (index: number) => {
     const newQuestions = formData.sample_questions.filter((_, i) => i !== index)
@@ -262,7 +270,7 @@ export default function FAQPatternsPage() {
       sample_questions: newQuestions.length ? newQuestions : [''],
     })
   }
-  
+
   // Update sample question
   const updateSampleQuestion = (index: number, value: string) => {
     const newQuestions = [...formData.sample_questions]
@@ -272,7 +280,7 @@ export default function FAQPatternsPage() {
       sample_questions: newQuestions,
     })
   }
-  
+
   return (
     <div className="space-y-6 p-6">
       {/* Header */}
@@ -283,25 +291,23 @@ export default function FAQPatternsPage() {
             Wróć do panelu admina
           </Link>
         </Button>
-        
+
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
             <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2">
               <Brain className="h-6 w-6 text-primary" />
               Wzorce FAQ / AI
             </h1>
-            <p className="text-muted-foreground">
-              Zarządzaj wzorcami pytań i odpowiedzi dla AI asystenta
-            </p>
+            <p className="text-muted-foreground">Zarządzaj wzorcami pytań i odpowiedzi dla AI asystenta</p>
           </div>
-          
+
           <Button onClick={handleAddNew}>
             <Plus className="h-4 w-4 mr-2" />
             Dodaj wzorzec
           </Button>
         </div>
       </div>
-      
+
       {/* Stats */}
       <div className="grid gap-4 md:grid-cols-4">
         <Card>
@@ -317,12 +323,12 @@ export default function FAQPatternsPage() {
             </div>
           </CardContent>
         </Card>
-        
+
         <Card>
           <CardContent className="p-4">
             <div className="flex items-center gap-3">
               <div className="p-2 rounded-lg bg-emerald-50">
-                <Check className="h-5 w-5 text-emerald-600" />
+                <Check className="h-5 w-5 text-emerald-700 dark:text-emerald-400" />
               </div>
               <div>
                 <p className="text-sm text-muted-foreground">Aktywne</p>
@@ -331,12 +337,12 @@ export default function FAQPatternsPage() {
             </div>
           </CardContent>
         </Card>
-        
+
         <Card>
           <CardContent className="p-4">
             <div className="flex items-center gap-3">
               <div className="p-2 rounded-lg bg-amber-50">
-                <AlertTriangle className="h-5 w-5 text-amber-600" />
+                <AlertTriangle className="h-5 w-5 text-amber-700 dark:text-amber-400" />
               </div>
               <div>
                 <p className="text-sm text-muted-foreground">Wymagające zatwierdzenia</p>
@@ -345,7 +351,7 @@ export default function FAQPatternsPage() {
             </div>
           </CardContent>
         </Card>
-        
+
         <Card>
           <CardContent className="p-4">
             <div className="flex items-center gap-3">
@@ -360,7 +366,7 @@ export default function FAQPatternsPage() {
           </CardContent>
         </Card>
       </div>
-      
+
       {/* Filters */}
       <div className="flex flex-col md:flex-row gap-4">
         <div className="relative flex-1">
@@ -368,11 +374,11 @@ export default function FAQPatternsPage() {
           <Input
             placeholder="Szukaj po nazwie, kluczu lub pytaniach..."
             value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
+            onChange={e => setSearchQuery(e.target.value)}
             className="pl-10"
           />
         </div>
-        
+
         <Select value={categoryFilter} onValueChange={setCategoryFilter}>
           <SelectTrigger className="w-[180px]">
             <SelectValue placeholder="Kategoria" />
@@ -380,12 +386,14 @@ export default function FAQPatternsPage() {
           <SelectContent>
             <SelectItem value="all">Wszystkie</SelectItem>
             {Object.entries(FAQ_CATEGORY_LABELS).map(([value, label]) => (
-              <SelectItem key={value} value={value}>{label}</SelectItem>
+              <SelectItem key={value} value={value}>
+                {label}
+              </SelectItem>
             ))}
           </SelectContent>
         </Select>
       </div>
-      
+
       {/* Table */}
       {isLoading ? (
         <div className="flex items-center justify-center py-12">
@@ -397,9 +405,7 @@ export default function FAQPatternsPage() {
             <Brain className="h-12 w-12 text-muted-foreground mb-4" />
             <p className="text-lg font-medium text-muted-foreground">Brak wzorców</p>
             <p className="text-sm text-muted-foreground mb-4">
-              {patterns.length === 0 
-                ? 'Dodaj pierwszy wzorzec FAQ'
-                : 'Brak wyników dla wybranych filtrów'}
+              {patterns.length === 0 ? 'Dodaj pierwszy wzorzec FAQ' : 'Brak wyników dla wybranych filtrów'}
             </p>
             {patterns.length === 0 && (
               <Button onClick={handleAddNew}>
@@ -423,7 +429,7 @@ export default function FAQPatternsPage() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {filteredPatterns.map((pattern) => (
+              {filteredPatterns.map(pattern => (
                 <TableRow key={pattern.id} className={!pattern.is_active ? 'opacity-50' : ''}>
                   <TableCell>
                     <div>
@@ -452,11 +458,11 @@ export default function FAQPatternsPage() {
                   </TableCell>
                   <TableCell>
                     {pattern.requires_accountant_approval ? (
-                      <Badge variant="outline" className="text-amber-600 border-amber-500/30">
+                      <Badge variant="outline" className="text-amber-700 dark:text-amber-400 border-amber-500/30">
                         Wymagane
                       </Badge>
                     ) : (
-                      <Badge variant="outline" className="text-emerald-600 border-emerald-500/30">
+                      <Badge variant="outline" className="text-emerald-700 dark:text-emerald-400 border-emerald-500/30">
                         Automatyczne
                       </Badge>
                     )}
@@ -470,14 +476,11 @@ export default function FAQPatternsPage() {
                   </TableCell>
                   <TableCell>
                     <div className="flex items-center gap-1">
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        onClick={() => handleEdit(pattern)}
-                      >
+                      <Button aria-label="Edytuj" variant="ghost" size="icon" onClick={() => handleEdit(pattern)}>
                         <Edit className="h-4 w-4" />
                       </Button>
                       <Button
+                        aria-label="Usuń"
                         variant="ghost"
                         size="icon"
                         onClick={() => handleDelete(pattern)}
@@ -494,19 +497,15 @@ export default function FAQPatternsPage() {
           </Table>
         </Card>
       )}
-      
+
       {/* Edit/Add Dialog */}
       <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
         <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>
-              {editingPattern ? 'Edytuj wzorzec FAQ' : 'Dodaj nowy wzorzec FAQ'}
-            </DialogTitle>
-            <DialogDescription>
-              Wzorce pomagają AI rozpoznawać intencje i generować odpowiedzi.
-            </DialogDescription>
+            <DialogTitle>{editingPattern ? 'Edytuj wzorzec FAQ' : 'Dodaj nowy wzorzec FAQ'}</DialogTitle>
+            <DialogDescription>Wzorce pomagają AI rozpoznawać intencje i generować odpowiedzi.</DialogDescription>
           </DialogHeader>
-          
+
           <div className="space-y-4">
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-2">
@@ -514,7 +513,7 @@ export default function FAQPatternsPage() {
                 <Input
                   id="intent_key"
                   value={formData.intent_key}
-                  onChange={(e) => setFormData({ ...formData, intent_key: e.target.value })}
+                  onChange={e => setFormData({ ...formData, intent_key: e.target.value })}
                   placeholder="np. ask_zus_amount"
                   disabled={!!editingPattern}
                 />
@@ -522,35 +521,37 @@ export default function FAQPatternsPage() {
                   Unikalny identyfikator (nie można zmienić po utworzeniu)
                 </p>
               </div>
-              
+
               <div className="space-y-2">
                 <Label htmlFor="category">Kategoria</Label>
-                <Select 
-                  value={formData.category} 
-                  onValueChange={(v) => setFormData({ ...formData, category: v as FAQCategory })}
+                <Select
+                  value={formData.category}
+                  onValueChange={v => setFormData({ ...formData, category: v as FAQCategory })}
                 >
                   <SelectTrigger>
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
                     {Object.entries(FAQ_CATEGORY_LABELS).map(([value, label]) => (
-                      <SelectItem key={value} value={value}>{label}</SelectItem>
+                      <SelectItem key={value} value={value}>
+                        {label}
+                      </SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
               </div>
             </div>
-            
+
             <div className="space-y-2">
               <Label htmlFor="display_name">Nazwa wyświetlana *</Label>
               <Input
                 id="display_name"
                 value={formData.display_name}
-                onChange={(e) => setFormData({ ...formData, display_name: e.target.value })}
+                onChange={e => setFormData({ ...formData, display_name: e.target.value })}
                 placeholder="np. Pytanie o kwotę ZUS"
               />
             </div>
-            
+
             <div className="space-y-2">
               <div className="flex items-center justify-between">
                 <Label>Przykładowe pytania</Label>
@@ -564,11 +565,12 @@ export default function FAQPatternsPage() {
                   <div key={index} className="flex gap-2">
                     <Input
                       value={q}
-                      onChange={(e) => updateSampleQuestion(index, e.target.value)}
+                      onChange={e => updateSampleQuestion(index, e.target.value)}
                       placeholder={`Pytanie ${index + 1}...`}
                     />
                     {formData.sample_questions.length > 1 && (
                       <Button
+                        aria-label="Zamknij"
                         type="button"
                         variant="ghost"
                         size="icon"
@@ -585,13 +587,13 @@ export default function FAQPatternsPage() {
                 Przykłady pytań, które AI będzie rozpoznawać jako tę intencję
               </p>
             </div>
-            
+
             <div className="space-y-2">
               <Label htmlFor="answer_template">Szablon odpowiedzi</Label>
               <Textarea
                 id="answer_template"
                 value={formData.answer_template}
-                onChange={(e) => setFormData({ ...formData, answer_template: e.target.value })}
+                onChange={e => setFormData({ ...formData, answer_template: e.target.value })}
                 placeholder="Szablon odpowiedzi AI... Możesz użyć placeholderów jak {{amount}}, {{date}}"
                 className="min-h-[100px]"
               />
@@ -599,7 +601,7 @@ export default function FAQPatternsPage() {
                 Pozostaw puste, jeśli odpowiedź wymaga zawsze indywidualnego podejścia
               </p>
             </div>
-            
+
             <div className="flex items-center justify-between p-4 rounded-lg border">
               <div>
                 <Label>Wymaga zatwierdzenia księgowej</Label>
@@ -609,24 +611,19 @@ export default function FAQPatternsPage() {
               </div>
               <Switch
                 checked={formData.requires_accountant_approval}
-                onCheckedChange={(v) => setFormData({ ...formData, requires_accountant_approval: v })}
+                onCheckedChange={v => setFormData({ ...formData, requires_accountant_approval: v })}
               />
             </div>
-            
+
             <div className="flex items-center justify-between p-4 rounded-lg border">
               <div>
                 <Label>Aktywny</Label>
-                <p className="text-xs text-muted-foreground">
-                  Czy wzorzec jest używany przez AI
-                </p>
+                <p className="text-xs text-muted-foreground">Czy wzorzec jest używany przez AI</p>
               </div>
-              <Switch
-                checked={formData.is_active}
-                onCheckedChange={(v) => setFormData({ ...formData, is_active: v })}
-              />
+              <Switch checked={formData.is_active} onCheckedChange={v => setFormData({ ...formData, is_active: v })} />
             </div>
           </div>
-          
+
           <DialogFooter>
             <Button variant="outline" onClick={() => setIsDialogOpen(false)}>
               Anuluj
@@ -638,11 +635,11 @@ export default function FAQPatternsPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-      
+
       {/* Confirmation Dialog for delete */}
       <ConfirmationDialog
         open={confirmation.open}
-        onOpenChange={(open) => !confirmation.loading && setConfirmation(prev => ({ ...prev, open }))}
+        onOpenChange={open => !confirmation.loading && setConfirmation(prev => ({ ...prev, open }))}
         title={confirmation.title}
         description={confirmation.description}
         helperText={confirmation.helperText}

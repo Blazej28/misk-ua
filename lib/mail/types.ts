@@ -96,8 +96,10 @@ export interface MailAccountPublic {
   /** Nadawca i podpis zalogowanej osoby (u współużytkownika – jego własne). */
   sender_name: string | null
   my_signature: string | null
-  /** Firmy, w których osoba ukryła tę skrzynkę (Poczta tej firmy jej nie pokazuje; połączenie zostaje). */
-  hidden_in?: string[]
+  /** Udostępniona zalogowanej osobie tylko do podglądu (bez wysyłania, usuwania i oznaczania). */
+  read_only?: boolean
+  /** Firmy, w których właściciel pokazuje tę skrzynkę (Poczta innych firm jej nie pokazuje; połączenie zostaje). */
+  shown_in?: string[]
 }
 
 export interface MailMemberInfo {
@@ -105,10 +107,16 @@ export interface MailMemberInfo {
   name: string
   email: string
   member: boolean
+  /** Ma dostęp tylko do podglądu (ustawiony w Dostępach firmy). */
+  read_only?: boolean
 }
 
 export class MailError extends Error {
-  constructor(message: string, public status = 400, public code?: string) {
+  constructor(
+    message: string,
+    public status = 400,
+    public code?: string,
+  ) {
     super(message)
   }
 }

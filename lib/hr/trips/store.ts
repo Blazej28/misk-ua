@@ -1,3 +1,5 @@
+import { rowsIn } from '@/lib/supabase/fetch-all'
+import { safeErrorText } from '@/lib/security/safe-error'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import {
   candidateWindow,
@@ -9,6 +11,7 @@ import {
   type TripItem,
 } from './docs-core'
 import { settleTrip, type TripInput } from './core'
+import { todayInCountry } from '@/lib/today'
 import { BASE_CURRENCY, toBase } from './base-currency'
 
 /**
@@ -48,19 +51,23 @@ export async function loadTripItems(
 ): Promise<Map<string, TripItem[]>> {
   const out = new Map<string, TripItem[]>()
   if (!tripIds.length) return out
-  const { data, error } = await supabase
-    .from('business_trip_items')
-    .select(
-      'id, trip_id, kind, source, purchase_id, document_id, label, amount, currency, amount_base, paid_by, nights',
-    )
-    .eq('company_id', companyId)
-    .in('trip_id', tripIds)
-    .order('created_at')
+  const { data, error } = await rowsIn(tripIds, part =>
+    supabase
+      .from('business_trip_items')
+      .select(
+        'id, trip_id, kind, source, purchase_id, document_id, label, amount, currency, amount_base, paid_by, nights',
+      )
+      .eq('company_id', companyId)
+      .in('trip_id', part)
+      .order('created_at'),
+  )
   if (error || !data) return out
   const pIds = data.flatMap(r => (r.purchase_id ? [r.purchase_id as string] : []))
-  const { data: ps } = pIds.length
-    ? await supabase.from('ksef_imported_invoices').select('id, issue_date, refund_status').in('id', pIds)
-    : { data: [] as Row[] }
+  const { data: ps, error: pErr } = await rowsIn(pIds, part =>
+    supabase.from('ksef_imported_invoices').select('id, issue_date, refund_status').in('id', part),
+  )
+  // Bez tego wydatek „do zwrotu” wyglądałby jak wolny i zwrócilibyśmy go dwa razy
+  if (pErr) throw new Error(pErr.message)
   const pMap = new Map((ps ?? []).map(p => [p.id as string, p]))
   for (const r of data) {
     const p = r.purchase_id ? pMap.get(r.purchase_id as string) : null
@@ -96,14 +103,15 @@ export async function resolveItems(supabase: SupabaseClient, companyId: string, 
   })
   const pIds = [...new Set(inputs.filter(i => i.source === 'purchase').map(i => i.ref_id))]
   const dIds = [...new Set(inputs.filter(i => i.source === 'document').map(i => i.ref_id))]
-  const [{ data: ps }, { data: ds }] = await Promise.all([
+  const [{ data: ps, error: pErr }, { data: ds, error: dErr }] = await Promise.all([
     pIds.length
       ? supabase.from('ksef_imported_invoices').select(PURCHASE_COLS).eq('company_id', companyId).in('id', pIds)
-      : Promise.resolve({ data: [] as Row[] }),
+      : Promise.resolve({ data: [] as Row[], error: null }),
     dIds.length
       ? supabase.from('documents').select(DOC_COLS).eq('company_id', companyId).in('id', dIds)
-      : Promise.resolve({ data: [] as Row[] }),
+      : Promise.resolve({ data: [] as Row[], error: null }),
   ])
+  if (pErr ?? dErr) throw new Error((pErr ?? dErr)!.message)
   const pMap = new Map(((ps ?? []) as Row[]).map(p => [p.id as string, p]))
   const dMap = new Map(((ds ?? []) as Row[]).map(d => [d.id as string, d]))
   const seen = new Set<string>()
@@ -184,7 +192,7 @@ export async function saveTripItems(
       created_by: o.userId,
     })),
   )
-  return error ? { ok: false, error: error.message } : { ok: true }
+  return error ? { ok: false, error: safeErrorText(error.message) } : { ok: true }
 }
 
 /** Wejście do rozliczenia z zapisanej delegacji (pola formularza trzymane w meals/costs). */
@@ -231,7 +239,17 @@ export async function recomputeTrip(supabase: SupabaseClient, companyId: string,
  */
 export async function tripCandidates(
   supabase: SupabaseClient,
-  o: { companyId: string; start: string; end: string; personKey: string | null; q?: string; tripId?: string | null },
+  o: {
+    companyId: string
+    start: string
+    end: string
+    personKey: string | null
+    q?: string
+    tripId?: string | null
+    /** Osoba bez „Faktur” / „Dokumentów” (np. sama rola Kadry) – patrz niżej */
+    seesPurchases?: boolean
+    seesDocuments?: boolean
+  },
 ): Promise<TripCandidate[]> {
   const w = candidateWindow(o.start, o.end)
   const q = (o.q ?? '')
@@ -239,6 +257,14 @@ export async function tripCandidates(
     .trim()
     .slice(0, 60)
   const yearAgo = new Date(Date.parse(w.to) - 400 * 86_400_000).toISOString().slice(0, 10)
+  const { data: taken } = await supabase
+    .from('business_trip_items')
+    .select('trip_id, purchase_id, document_id')
+    .eq('company_id', o.companyId)
+  // Kadry bez dostępu do Faktur i Dokumentów nie przeszukują całej firmy: tylko to, co jest już w tej delegacji,
+  // i zakupy oznaczone „Komu zwrócić” na osobę z delegacji (audyt P2-02)
+  const inTrip = (k: 'purchase_id' | 'document_id') =>
+    ((taken ?? []) as Row[]).flatMap(t => (o.tripId && t.trip_id === o.tripId && t[k] ? [String(t[k])] : []))
   let pq = supabase
     .from('ksef_imported_invoices')
     .select(PURCHASE_COLS)
@@ -250,6 +276,12 @@ export async function tripCandidates(
   pq = q
     ? pq.gte('issue_date', yearAgo).or(`seller_name.ilike.%${q}%,invoice_number.ilike.%${q}%`)
     : pq.gte('issue_date', w.from).lte('issue_date', w.to)
+  if (o.seesPurchases === false) {
+    const mine = inTrip('purchase_id')
+    if (o.personKey && mine.length) pq = pq.or(`refund_to.eq.${o.personKey},id.in.(${mine.join(',')})`)
+    else if (o.personKey) pq = pq.eq('refund_to', o.personKey)
+    else pq = pq.in('id', mine)
+  }
   let dq = supabase
     .from('documents')
     .select(DOC_COLS)
@@ -266,11 +298,8 @@ export async function tripCandidates(
           `counterparty.ilike.%${q}%,ai_contractor_name.ilike.%${q}%,original_file_name.ilike.%${q}%,description.ilike.%${q}%`,
         )
     : dq.gte('created_at', w.from).lte('created_at', w.to + 'T23:59:59Z')
-  const [{ data: ps }, { data: ds }, { data: taken }] = await Promise.all([
-    pq,
-    dq,
-    supabase.from('business_trip_items').select('trip_id, purchase_id, document_id').eq('company_id', o.companyId),
-  ])
+  if (o.seesDocuments === false) dq = dq.in('id', inTrip('document_id'))
+  const [{ data: ps, error: pErr }, { data: ds, error: dErr }] = await Promise.all([pq, dq])
   const takenIds = new Set(
     ((taken ?? []) as Row[])
       .filter(t => t.trip_id !== o.tripId)
@@ -342,7 +371,7 @@ export async function closeTripRefunds(supabase: SupabaseClient, companyId: stri
   if (paid)
     await supabase
       .from('ksef_imported_invoices')
-      .update({ refund_status: 'refunded', refunded_at: new Date().toISOString().slice(0, 10) })
+      .update({ refund_status: 'refunded', refunded_at: todayInCountry() })
       .eq('company_id', companyId)
       .in('id', ids)
       .in('refund_status', IN_REFUNDS)

@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useRef } from 'react'
 import { useParams, useRouter } from 'next/navigation'
-import { 
+import {
   ArrowLeft,
   Send,
   Paperclip,
@@ -37,12 +37,7 @@ import {
   DropdownMenuTrigger,
   DropdownMenuSeparator,
 } from '@/components/ui/dropdown-menu'
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { useApp } from '@/lib/context'
 import { useAuth } from '@/lib/auth'
 import type { Conversation, WhatsAppMessage, AIDocumentClass, MissingDocument } from '@/lib/types'
@@ -60,10 +55,10 @@ export default function ConversationPage() {
   const conversationId = params.conversationId as string
   const { activeCompany, currentUser } = useApp()
   const { currentUser: authUser } = useAuth()
-  
+
   // Get the actual user
   const user = authUser || currentUser
-  
+
   const [conversation, setConversation] = useState<Conversation | null>(null)
   const [messages, setMessages] = useState<WhatsAppMessage[]>([])
   const [loading, setLoading] = useState(true)
@@ -87,7 +82,7 @@ export default function ConversationPage() {
 
   const fetchConversation = async () => {
     if (!user) return
-    
+
     setLoading(true)
     setAccessDenied(false)
     try {
@@ -95,16 +90,16 @@ export default function ConversationPage() {
       const params = new URLSearchParams()
       params.set('user_id', user.id)
       params.set('user_role', user.role)
-      
+
       const response = await fetch(`/api/ai-center/conversations/${conversationId}?${params.toString()}`)
       const data = await response.json()
-      
+
       if (response.status === 403) {
         setAccessDenied(true)
         toast.error('Brak dostępu do tej konwersacji')
         return
       }
-      
+
       if (data.success) {
         setConversation(data.conversation)
         setMessages(data.messages || [])
@@ -174,14 +169,17 @@ export default function ConversationPage() {
   }
 
   // Grupuj wiadomości po dniu
-  const groupedMessages = messages.reduce((groups, message) => {
-    const date = format(new Date(message.created_at), 'yyyy-MM-dd')
-    if (!groups[date]) {
-      groups[date] = []
-    }
-    groups[date].push(message)
-    return groups
-  }, {} as Record<string, WhatsAppMessage[]>)
+  const groupedMessages = messages.reduce(
+    (groups, message) => {
+      const date = format(new Date(message.created_at), 'yyyy-MM-dd')
+      if (!groups[date]) {
+        groups[date] = []
+      }
+      groups[date].push(message)
+      return groups
+    },
+    {} as Record<string, WhatsAppMessage[]>,
+  )
 
   if (loading) {
     return (
@@ -224,10 +222,15 @@ export default function ConversationPage() {
       <div className="flex-1 flex flex-col min-w-0">
         {/* Chat Header */}
         <div className="flex items-center gap-4 p-4 border-b bg-background">
-          <Button variant="ghost" size="icon" onClick={() => goBackInApp('/ai-center', router.push)}>
+          <Button
+            aria-label="Wstecz"
+            variant="ghost"
+            size="icon"
+            onClick={() => goBackInApp('/ai-center', router.push)}
+          >
             <ArrowLeft className="h-5 w-5" />
           </Button>
-          
+
           <Avatar className="h-10 w-10">
             <AvatarFallback className={conversation.company ? 'bg-primary/10 text-primary' : 'bg-muted'}>
               {conversation.company ? (
@@ -250,7 +253,7 @@ export default function ConversationPage() {
 
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button variant="ghost" size="icon">
+              <Button aria-label="Więcej opcji" variant="ghost" size="icon">
                 <MoreVertical className="h-5 w-5" />
               </Button>
             </DropdownMenuTrigger>
@@ -283,21 +286,23 @@ export default function ConversationPage() {
                 </div>
 
                 {/* Messages for this day */}
-                {dayMessages.map((message) => (
-                  <MessageBubble 
-                    key={message.id} 
-                    message={message} 
+                {dayMessages.map(message => (
+                  <MessageBubble
+                    key={message.id}
+                    message={message}
                     onImageClick={setPreviewImage}
                     accountantId={user?.id}
                     companyId={conversation.company?.id}
                     conversationPhone={conversation.contact_phone}
                     onFeedbackSubmitted={(messageId, feedbackType) => {
                       // Update local state to hide the panel
-                      setMessages(prev => prev.map(m => 
-                        m.id === messageId 
-                          ? { ...m, ai_feedback_id: 'submitted', ai_feedback_type: feedbackType } as typeof m
-                          : m
-                      ))
+                      setMessages(prev =>
+                        prev.map(m =>
+                          m.id === messageId
+                            ? ({ ...m, ai_feedback_id: 'submitted', ai_feedback_type: feedbackType } as typeof m)
+                            : m,
+                        ),
+                      )
                     }}
                   />
                 ))}
@@ -310,27 +315,19 @@ export default function ConversationPage() {
         {/* Message Input */}
         <div className="p-4 border-t bg-background">
           <div className="flex items-end gap-2 max-w-3xl mx-auto">
-            <Button variant="ghost" size="icon" className="flex-shrink-0">
+            <Button aria-label="Dodaj załącznik" variant="ghost" size="icon" className="flex-shrink-0">
               <Paperclip className="h-5 w-5" />
             </Button>
             <Textarea
               placeholder="Napisz wiadomość..."
               value={messageText}
-              onChange={(e) => setMessageText(e.target.value)}
+              onChange={e => setMessageText(e.target.value)}
               onKeyDown={handleKeyPress}
               className="min-h-[44px] max-h-32 resize-none"
               rows={1}
             />
-            <Button 
-              onClick={handleSendMessage} 
-              disabled={!messageText.trim() || sending}
-              className="flex-shrink-0"
-            >
-              {sending ? (
-                <Loader2 className="h-5 w-5 animate-spin" />
-              ) : (
-                <Send className="h-5 w-5" />
-              )}
+            <Button onClick={handleSendMessage} disabled={!messageText.trim() || sending} className="flex-shrink-0">
+              {sending ? <Loader2 className="h-5 w-5 animate-spin" /> : <Send className="h-5 w-5" />}
             </Button>
           </div>
         </div>
@@ -341,7 +338,7 @@ export default function ConversationPage() {
         <div className="p-4 border-b">
           <h3 className="font-semibold">Kontekst</h3>
         </div>
-        
+
         <ScrollArea className="flex-1">
           <div className="p-4 space-y-6">
             {/* Company Info */}
@@ -355,9 +352,7 @@ export default function ConversationPage() {
                 </CardHeader>
                 <CardContent className="text-sm space-y-1">
                   <p className="font-medium">{conversation.company.name}</p>
-                  {conversation.company.nip && (
-                    <p className="text-muted-foreground">NIP: {conversation.company.nip}</p>
-                  )}
+                  {conversation.company.nip && <p className="text-muted-foreground">NIP: {conversation.company.nip}</p>}
                 </CardContent>
               </Card>
             )}
@@ -379,7 +374,7 @@ export default function ConversationPage() {
                       .filter(m => m.num_media > 0)
                       .slice(-5)
                       .reverse()
-                      .map((msg) => (
+                      .map(msg => (
                         <li key={msg.id} className="flex items-center gap-2 text-xs">
                           {msg.media_content_type?.startsWith('image/') ? (
                             <ImageIcon className="h-4 w-4 text-blue-500" />
@@ -387,13 +382,11 @@ export default function ConversationPage() {
                             <FileText className="h-4 w-4 text-red-500" />
                           )}
                           <span className="truncate flex-1">
-                            {msg.ai_document_class 
+                            {msg.ai_document_class
                               ? AI_DOCUMENT_CLASS_LABELS[msg.ai_document_class as AIDocumentClass]
                               : 'Załącznik'}
                           </span>
-                          <span className="text-muted-foreground">
-                            {formatTime(msg.created_at)}
-                          </span>
+                          <span className="text-muted-foreground">{formatTime(msg.created_at)}</span>
                         </li>
                       ))}
                   </ul>
@@ -438,11 +431,7 @@ export default function ConversationPage() {
           </DialogHeader>
           {previewImage && (
             <div className="flex items-center justify-center">
-              <img 
-                src={previewImage} 
-                alt="Preview" 
-                className="max-h-[70vh] object-contain rounded-lg"
-              />
+              <img src={previewImage} alt="Preview" className="max-h-[70vh] object-contain rounded-lg" />
             </div>
           )}
         </DialogContent>
@@ -452,14 +441,14 @@ export default function ConversationPage() {
 }
 
 // Komponent bąbelka wiadomości
-function MessageBubble({ 
-  message, 
+function MessageBubble({
+  message,
   onImageClick,
   accountantId,
   companyId,
   conversationPhone,
-  onFeedbackSubmitted
-}: { 
+  onFeedbackSubmitted,
+}: {
   message: WhatsAppMessage
   onImageClick: (url: string) => void
   accountantId?: string
@@ -468,10 +457,11 @@ function MessageBubble({
   onFeedbackSubmitted?: (messageId: string, feedbackType: string) => void
 }) {
   const isOutgoing = message.direction === 'outgoing'
-  const isAiMessage = message.answer_source?.toLowerCase().includes('ai') || 
-                       message.answer_source?.toLowerCase().includes('pattern') ||
-                       (isOutgoing && message.ai_confidence !== undefined && message.ai_confidence !== null)
-  
+  const isAiMessage =
+    message.answer_source?.toLowerCase().includes('ai') ||
+    message.answer_source?.toLowerCase().includes('pattern') ||
+    (isOutgoing && message.ai_confidence !== undefined && message.ai_confidence !== null)
+
   const formatTime = (dateStr: string) => {
     try {
       return format(new Date(dateStr), 'HH:mm', { locale: pl })
@@ -482,18 +472,16 @@ function MessageBubble({
 
   return (
     <div className={`flex ${isOutgoing ? 'justify-end' : 'justify-start'} mb-2`}>
-      <div 
+      <div
         className={`max-w-[70%] rounded-2xl px-4 py-2 ${
-          isOutgoing 
-            ? 'bg-primary text-primary-foreground rounded-br-md' 
-            : 'bg-muted rounded-bl-md'
+          isOutgoing ? 'bg-primary text-primary-foreground rounded-br-md' : 'bg-muted rounded-bl-md'
         }`}
       >
         {/* Media attachment */}
         {message.num_media > 0 && (message.stored_file_url || message.media_url) && (
           <div className="mb-2">
             {message.media_content_type?.startsWith('image/') ? (
-              <img 
+              <img
                 src={message.stored_file_url || message.media_url}
                 alt="Załącznik"
                 className="max-w-full rounded-lg cursor-pointer hover:opacity-90 transition-opacity"
@@ -501,9 +489,9 @@ function MessageBubble({
                 onClick={() => onImageClick(message.stored_file_url || message.media_url || '')}
               />
             ) : (
-              <a 
-                href={message.stored_file_url || message.media_url} 
-                target="_blank" 
+              <a
+                href={message.stored_file_url || message.media_url}
+                target="_blank"
                 rel="noopener noreferrer"
                 className={`flex items-center gap-2 p-2 rounded-lg ${
                   isOutgoing ? 'bg-primary-foreground/10' : 'bg-background'
@@ -511,12 +499,8 @@ function MessageBubble({
               >
                 <FileText className="h-8 w-8" />
                 <div className="flex-1 min-w-0">
-                  <p className="text-sm font-medium truncate">
-                    {message.file_name || 'Dokument'}
-                  </p>
-                  <p className="text-xs opacity-70">
-                    {message.media_content_type}
-                  </p>
+                  <p className="text-sm font-medium truncate">{message.file_name || 'Dokument'}</p>
+                  <p className="text-xs opacity-70">{message.media_content_type}</p>
                 </div>
                 <ExternalLink className="h-4 w-4" />
               </a>
@@ -526,13 +510,13 @@ function MessageBubble({
 
         {/* AI Analysis Badge */}
         {message.ai_document_class && (
-          <div className={`flex items-center gap-1 mb-1 text-xs ${
-            isOutgoing ? 'text-primary-foreground/80' : 'text-muted-foreground'
-          }`}>
+          <div
+            className={`flex items-center gap-1 mb-1 text-xs ${
+              isOutgoing ? 'text-primary-foreground/80' : 'text-muted-foreground'
+            }`}
+          >
             <Sparkles className="h-3 w-3" />
-            <span>
-              {AI_DOCUMENT_CLASS_LABELS[message.ai_document_class as AIDocumentClass]}
-            </span>
+            <span>{AI_DOCUMENT_CLASS_LABELS[message.ai_document_class as AIDocumentClass]}</span>
           </div>
         )}
 
@@ -540,9 +524,7 @@ function MessageBubble({
         {(message as { raw_payload?: { voice?: boolean } | null }).raw_payload?.voice && (
           <p className="mb-1 text-xs opacity-70">🎤 Wiadomość głosowa – przepisana na tekst</p>
         )}
-        {message.body && (
-          <p className="text-sm whitespace-pre-wrap break-words">{message.body}</p>
-        )}
+        {message.body && <p className="text-sm whitespace-pre-wrap break-words">{message.body}</p>}
 
         {/* AI Feedback Panel - for AI messages without feedback yet */}
         {isAiMessage && accountantId && !(message as unknown as { ai_feedback_id?: string }).ai_feedback_id && (
@@ -557,7 +539,7 @@ function MessageBubble({
               detectedIntent={message.detected_intent || undefined}
               aiConfidence={message.ai_confidence || undefined}
               compact
-              onFeedbackSubmitted={(feedbackType) => {
+              onFeedbackSubmitted={feedbackType => {
                 onFeedbackSubmitted?.(message.id, feedbackType)
               }}
             />
@@ -565,13 +547,9 @@ function MessageBubble({
         )}
 
         {/* Time */}
-        <div className={`flex justify-end mt-1 ${
-          isOutgoing ? 'text-primary-foreground/60' : 'text-muted-foreground'
-        }`}>
+        <div className={`flex justify-end mt-1 ${isOutgoing ? 'text-primary-foreground/60' : 'text-muted-foreground'}`}>
           <span className="text-xs">{formatTime(message.created_at)}</span>
-          {isOutgoing && (
-            <CheckCircle2 className="h-3 w-3 ml-1" />
-          )}
+          {isOutgoing && <CheckCircle2 className="h-3 w-3 ml-1" />}
         </div>
       </div>
     </div>

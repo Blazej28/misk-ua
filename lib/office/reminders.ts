@@ -1,10 +1,17 @@
+import { outOfTime } from '@/lib/cron/partial'
+import { chunks, fetchAllByKey } from '@/lib/supabase/fetch-all'
+import { APP_LOCALE } from '@/lib/country'
 import { createServiceRoleClient } from '@/lib/supabase/server'
-import { emailConfigured, sendEmail, textToHtml } from '@/lib/email/send'
+import { logMailError } from '@/lib/email/log'
+import { emailConfigured, sendEmail } from '@/lib/email/send'
+import { notificationEmailHtml } from '@/lib/email/brand-layout'
 import { withCompany } from '@/lib/company-link'
 import { monthLabelLower, shiftMonth } from '@/lib/months'
 import { todayInPoland } from '@/lib/insurance/reminders'
 import { OBLIGATION_LABEL, daysBetween, documentsReminderDue, reminderDue } from './core'
 import { clientEmails } from './server'
+import { resolveAllSettledTaxNotices } from '@/lib/tax/payments'
+import { withEffectiveDue } from '@/lib/tax/due-dates'
 
 /**
  * Przypomnienia panelu biura (codzienny cron /api/cron/daily). Oba działają tylko dla klientów,
@@ -15,20 +22,32 @@ import { clientEmails } from './server'
  *    za poprzedni miesiąc, chyba że klient potwierdził już komplet.
  */
 
-const pln = (n: number) => n.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+const pln = (n: number) => n.toLocaleString(APP_LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 const plDate = (iso: string) => iso.split('-').reverse().join('.')
 const baseUrl = () => (process.env.NEXT_PUBLIC_APP_URL || 'https://mojasuperksiegowa.pl').replace(/\/$/, '')
 
 export async function runTaxReminders(deadline?: number, today = todayInPoland()) {
+  await resolveAllSettledTaxNotices(deadline).catch(e =>
+    console.error('[office-tax-reminders] resolve failed:', (e as Error).message),
+  )
   const supabase = createServiceRoleClient()
-  const { data: settings, error } = await supabase.from('office_client_settings').select('company_id, tax_reminder_days').not('tax_reminder_days', 'is', null)
-  if (error) throw new Error(error.message)
-  const out = { companies: (settings ?? []).length, sent: 0, emailed: 0 }
-  for (const s of settings ?? []) {
-    if (deadline && Date.now() > deadline) break
+  const settings = await fetchAllByKey<{ id: string; company_id: string; tax_reminder_days: number }>((after, size) => {
+    const q = supabase
+      .from('office_client_settings')
+      .select('id, company_id, tax_reminder_days')
+      .not('tax_reminder_days', 'is', null)
+      .order('id')
+      .limit(size)
+    return after ? q.gt('id', after) : q
+  }, 'id')
+  const out = { companies: settings.length, sent: 0, emailed: 0 }
+  for (const [i, s] of settings.entries()) {
+    if (outOfTime(deadline, 'przypomnienia o podatkach (firmy)', settings.length - i)) break
     const { data: obs } = await supabase
       .from('tax_obligations')
-      .select('id, month, tax_type, amount, paid_amount, due_date, status, sent_at, client_paid_at, reminder_sent_at, account_number')
+      .select(
+        'id, month, tax_type, amount, paid_amount, due_date, status, sent_at, client_paid_at, reminder_sent_at, account_number',
+      )
       .eq('company_id', s.company_id)
       .not('sent_at', 'is', null)
       .is('reminder_sent_at', null)
@@ -36,13 +55,22 @@ export async function runTaxReminders(deadline?: number, today = todayInPoland()
       .neq('status', 'paid')
       .lte('due_date', today)
       .limit(200)
-    const due = (obs ?? []).filter(o => reminderDue({ ...o, amount: Number(o.amount), paid_amount: Number(o.paid_amount || 0) }, today, s.tax_reminder_days))
+    const due = withEffectiveDue(obs).filter(o =>
+      reminderDue(
+        { ...o, amount: Number(o.amount), paid_amount: Number(o.paid_amount || 0) },
+        today,
+        s.tax_reminder_days,
+      ),
+    )
     if (!due.length) continue
     const left = (o: (typeof due)[number]) => Math.round((Number(o.amount) - Number(o.paid_amount || 0)) * 100) / 100
     const total = due.reduce((sum, o) => sum + left(o), 0)
-    const lines = due.map(o => `${OBLIGATION_LABEL[o.tax_type] ?? o.tax_type} za ${monthLabelLower(o.month)}: ${pln(left(o))} PLN, termin ${plDate(o.due_date!)} (${daysBetween(o.due_date!, today)} dni temu)${o.account_number ? `, rachunek ${o.account_number}` : ''}`)
-    const title = `Przypomnienie: do zapłaty ${pln(total)} PLN po terminie`
-    const body = `Nie widzimy jeszcze zapłaty: ${lines.join('; ')}. Jeśli już zapłaciłeś, kliknij „Zapłaciłem” przy pozycji na pulpicie.`
+    const lines = due.map(
+      o =>
+        `${OBLIGATION_LABEL[o.tax_type] ?? o.tax_type} за ${monthLabelLower(o.month)}: ${pln(left(o))} грн, строк ${plDate(o.due_date!)} (${daysBetween(o.due_date!, today)} дн. тому)${o.account_number ? `, рахунок ${o.account_number}` : ''}`,
+    )
+    const title = `Нагадування: прострочено до сплати ${pln(total)} грн`
+    const body = `Ми ще не бачимо оплати: ${lines.join('; ')}. Якщо ви вже сплатили, натисніть «Сплачено» біля позиції на панелі.`
     const { error: insErr } = await supabase.from('client_notifications').insert({
       company_id: s.company_id,
       title,
@@ -55,13 +83,27 @@ export async function runTaxReminders(deadline?: number, today = todayInPoland()
       console.error('[office-tax-reminders] insert failed:', insErr.message)
       continue
     }
-    await supabase.from('tax_obligations').update({ reminder_sent_at: new Date().toISOString() }).in('id', due.map(o => o.id))
+    await supabase
+      .from('tax_obligations')
+      .update({ reminder_sent_at: new Date().toISOString() })
+      .in(
+        'id',
+        due.map(o => o.id),
+      )
     out.sent++
     if (emailConfigured()) {
       const to = await clientEmails(s.company_id, 'finance')
       if (to.length) {
-        const r = await sendEmail({ to, subject: title, text: body, html: textToHtml(body, { label: 'Zobacz kwoty do zapłaty', url: withCompany(`${baseUrl()}/client`, s.company_id) }) })
-        if ('error' in r) console.error('[office-tax-reminders] email failed:', r.error)
+        const r = await sendEmail({
+          to,
+          subject: title,
+          text: body,
+          html: notificationEmailHtml(title, body, {
+            label: 'Переглянути суми до сплати',
+            url: withCompany(`${baseUrl()}/client`, s.company_id),
+          }),
+        })
+        if ('error' in r) logMailError('[office-tax-reminders] email failed:', r.error)
         else out.emailed++
       }
     }
@@ -71,25 +113,54 @@ export async function runTaxReminders(deadline?: number, today = todayInPoland()
 
 export async function runDocumentsReminders(deadline?: number, today = todayInPoland()) {
   const supabase = createServiceRoleClient()
-  const { data: settings, error } = await supabase
-    .from('office_client_settings')
-    .select('company_id, documents_reminder_day, documents_reminder_sent_month')
-    .not('documents_reminder_day', 'is', null)
-  if (error) throw new Error(error.message)
+  const settings = await fetchAllByKey<{
+    id: string
+    company_id: string
+    documents_reminder_day: number
+    documents_reminder_sent_month: string | null
+  }>((after, size) => {
+    const q = supabase
+      .from('office_client_settings')
+      .select('id, company_id, documents_reminder_day, documents_reminder_sent_month')
+      .not('documents_reminder_day', 'is', null)
+      .order('id')
+      .limit(size)
+    return after ? q.gt('id', after) : q
+  }, 'id')
   const thisMonth = today.slice(0, 7)
   const period = shiftMonth(thisMonth, -1)
-  const ids = (settings ?? []).map(s => s.company_id)
-  const { data: lists } = ids.length
-    ? await supabase.from('monthly_checklists').select('company_id, client_confirmed_complete').in('company_id', ids).eq('month', period)
-    : { data: [] }
-  const confirmed = new Set((lists ?? []).filter(l => l.client_confirmed_complete).map(l => l.company_id))
+  const ids = settings.map(s => s.company_id)
+  // Klient dwóch biur: jedna prośba w miesiącu, nawet gdy oba ustawiły przypomnienie
+  const sentThisMonth = new Set(
+    settings.filter(s => s.documents_reminder_sent_month === thisMonth).map(s => s.company_id),
+  )
+  const confirmed = new Set<string>()
+  for (const part of chunks(ids)) {
+    const { data: lists, error } = await supabase
+      .from('monthly_checklists')
+      .select('company_id')
+      .in('company_id', part)
+      .eq('month', period)
+      .eq('client_confirmed_complete', true)
+    // Bez tej listy przypomnienie poszłoby też do klientów, którzy potwierdzili komplet
+    if (error) throw new Error(error.message)
+    for (const l of lists ?? []) confirmed.add(String(l.company_id))
+  }
   const out = { companies: ids.length, sent: 0, emailed: 0 }
-  for (const s of settings ?? []) {
-    if (deadline && Date.now() > deadline) break
-    if (!documentsReminderDue({ day: s.documents_reminder_day, sentMonth: s.documents_reminder_sent_month, today, confirmed: confirmed.has(s.company_id) })) continue
+  for (const [i, s] of settings.entries()) {
+    if (outOfTime(deadline, 'przypomnienia o dokumentach (firmy)', settings.length - i)) break
+    if (
+      !documentsReminderDue({
+        day: s.documents_reminder_day,
+        sentMonth: sentThisMonth.has(s.company_id) ? thisMonth : s.documents_reminder_sent_month,
+        today,
+        confirmed: confirmed.has(s.company_id),
+      })
+    )
+      continue
     const dueDay = `${String(s.documents_reminder_day).padStart(2, '0')}.${thisMonth.slice(5, 7)}.${thisMonth.slice(0, 4)}`
-    const title = `Dokumenty za ${monthLabelLower(period)} prześlij do ${dueDay}`
-    const body = `Przypominamy o dokumentach za ${monthLabelLower(period)}: faktury kosztowe, wyciągi, umowy i inne dowody. Prześlij je do ${dueDay}, a na koniec kliknij „Potwierdzam komplet dokumentów” na pulpicie.`
+    const title = `Надішліть документи за ${monthLabelLower(period)} до ${dueDay}`
+    const body = `Нагадуємо про документи за ${monthLabelLower(period)}: рахунки постачальників, виписки, договори та інші документи. Надішліть їх до ${dueDay}, а потім натисніть «Підтверджую, що документи всі» на панелі.`
     const { error: insErr } = await supabase.from('client_notifications').insert({
       company_id: s.company_id,
       title,
@@ -102,13 +173,25 @@ export async function runDocumentsReminders(deadline?: number, today = todayInPo
       console.error('[office-docs-reminders] insert failed:', insErr.message)
       continue
     }
-    await supabase.from('office_client_settings').update({ documents_reminder_sent_month: thisMonth }).eq('company_id', s.company_id)
+    await supabase
+      .from('office_client_settings')
+      .update({ documents_reminder_sent_month: thisMonth })
+      .eq('company_id', s.company_id)
+    sentThisMonth.add(s.company_id)
     out.sent++
     if (emailConfigured()) {
       const to = await clientEmails(s.company_id, 'documents')
       if (to.length) {
-        const r = await sendEmail({ to, subject: title, text: body, html: textToHtml(body, { label: 'Przejdź do pulpitu', url: withCompany(`${baseUrl()}/client`, s.company_id) }) })
-        if ('error' in r) console.error('[office-docs-reminders] email failed:', r.error)
+        const r = await sendEmail({
+          to,
+          subject: title,
+          text: body,
+          html: notificationEmailHtml(title, body, {
+            label: 'Перейти до панелі',
+            url: withCompany(`${baseUrl()}/client`, s.company_id),
+          }),
+        })
+        if ('error' in r) logMailError('[office-docs-reminders] email failed:', r.error)
         else out.emailed++
       }
     }

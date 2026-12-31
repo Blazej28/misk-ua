@@ -18,8 +18,17 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   const m = await composeForSet(companyId, id, kind)
   if (!m) return notFound()
   const channel = CHANNELS.includes(body.channel as Channel) ? (body.channel as Channel) : null
-  const r = await sendCustomerMessage(companyId, { customer: m.customer, setId: id, kind, body: m.body, channel, actor: g.actor, withLink: kind !== 'release' })
+  const r = await sendCustomerMessage(companyId, {
+    customer: m.customer,
+    setId: id,
+    kind,
+    body: m.body,
+    channel,
+    actor: g.actor,
+    withLink: kind !== 'release',
+  })
   if ('error' in r) return errorJson(r.error)
-  if (kind === 'replacement') await db().from('tire_sets').update({ replacement_notified_at: new Date().toISOString() }).eq('id', id)
+  if (kind === 'replacement')
+    await db().from('tire_sets').update({ replacement_notified_at: new Date().toISOString() }).eq('id', id)
   return NextResponse.json(r)
 }

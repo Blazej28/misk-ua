@@ -11,10 +11,18 @@ const db: Record<string, Row[]> = {}
 let seq = 0
 let sessionUser: { id: string; role: string; email: string; name: string } | null = null
 
-const FK_TABLE: Record<string, string> = { company_id: 'companies', user_id: 'users', created_by: 'users', project_id: 'projects' }
+const FK_TABLE: Record<string, string> = {
+  company_id: 'companies',
+  user_id: 'users',
+  created_by: 'users',
+  project_id: 'projects',
+}
 const TABLE_FK: Record<string, string> = { companies: 'company_id', users: 'user_id', projects: 'project_id' }
 // Domyślne wartości kolumn jak w bazie
-const DEFAULTS: Record<string, Row> = { company_invitations: { status: 'pending', shared_by: null }, company_users: { shared_by: null } }
+const DEFAULTS: Record<string, Row> = {
+  company_invitations: { status: 'pending', shared_by: null },
+  company_users: { shared_by: null },
+}
 
 function get(r: Row, path: string): unknown {
   return path.split('.').reduce<unknown>((o, k) => (o && typeof o === 'object' ? (o as Row)[k] : undefined), r)
@@ -95,6 +103,9 @@ class Q {
   order() {
     return this
   }
+  range() {
+    return this
+  }
   limit(n: number) {
     this.lim = n
     return this
@@ -158,7 +169,10 @@ class Q {
   }
 }
 
-vi.mock('@/lib/session', () => ({ getSessionUser: async () => sessionUser, getRealSessionUser: async () => sessionUser }))
+vi.mock('@/lib/session', () => ({
+  getSessionUser: async () => sessionUser,
+  getRealSessionUser: async () => sessionUser,
+}))
 vi.mock('@/lib/supabase/server', () => ({ createServiceRoleClient: () => ({ from: (t: string) => new Q(t) }) }))
 const mails: { to: string[]; subject: string; html: string }[] = []
 vi.mock('@/lib/email/send', () => ({
@@ -167,11 +181,15 @@ vi.mock('@/lib/email/send', () => ({
   textToHtml: (t: string, b?: { url: string }) => `${t} ${b?.url ?? ''}`,
 }))
 vi.mock('@/lib/push/send', () => ({ sendPushToUser: async () => undefined }))
-vi.mock('@/lib/whatsapp/send', () => ({ whatsappConfigured: () => false, sessionOpen: async () => false, sendWhatsAppText: async () => ({ ok: false }) }))
+vi.mock('@/lib/whatsapp/send', () => ({
+  whatsappConfigured: () => false,
+  sessionOpen: async () => false,
+  sendWhatsAppText: async () => ({ ok: false }),
+}))
 vi.mock('@/lib/modules/server', () => ({ moduleDisabledMessage: async () => null }))
 
 import { POST as invite } from '@/app/api/team/invitations/route'
-import { POST as myInvitations } from '@/app/api/team/my-invitations/route'
+import { POST as acceptInApp } from '@/app/api/me/invitations/[id]/route'
 import { POST as acceptByLink } from '@/app/api/join/[token]/route'
 import { PATCH as changeMember, DELETE as removeMember } from '@/app/api/team/members/[id]/route'
 import { GET as teamList } from '@/app/api/team/route'
@@ -180,7 +198,13 @@ import { GET as accessHistory } from '@/app/api/team/access-history/route'
 import { POST as assignAccountant } from '@/app/api/user-accountants/route'
 import { POST as joinApi } from '@/app/api/join/route'
 import { POST as decideRequest } from '@/app/api/team/requests/[id]/route'
-import { requireCompanyAccess, requireRowCompanyAccess, companyIdsForUser, hasClientCompanies, accountantCompanyIds } from '@/lib/auth/company-access'
+import {
+  requireCompanyAccess,
+  requireRowCompanyAccess,
+  companyIdsForUser,
+  hasClientCompanies,
+  accountantCompanyIds,
+} from '@/lib/auth/company-access'
 import { landingPath } from '@/lib/auth/landing'
 import { acceptInvitation, DEMO_CANNOT_JOIN, INVITE_LINK_REQUIRED } from '@/lib/team-server'
 
@@ -190,13 +214,15 @@ const as = (id: string) => {
   sessionUser = { id, role: String(u.role), email: String(u.email), name: String(u.name) }
 }
 const req = (url: string, body?: unknown, method = body ? 'POST' : 'GET') =>
-  new NextRequest(`https://misk.test${url}`, { method, body: body ? JSON.stringify(body) : undefined, headers: { 'content-type': 'application/json' } })
+  new NextRequest(`https://misk.test${url}`, {
+    method,
+    body: body ? JSON.stringify(body) : undefined,
+    headers: { 'content-type': 'application/json' },
+  })
 const p = <T extends Record<string, string>>(o: T) => ({ params: Promise.resolve(o) })
-// okno/baner „Masz dostęp do firmy” w SK/UA: POST /api/team/my-invitations { id, action: 'accept' }
-const acceptInApp = (_r: unknown, ctx: { params: Promise<{ id: string }> }) =>
-  ctx.params.then(({ id }) => myInvitations(req('/api/team/my-invitations', { id, action: 'accept' })))
 const join = (inv: Row) => acceptByLink(req(`/api/join/${inv.token}`, {}), p({ token: String(inv.token) }))
-const memberRow = (company: string, user: string) => db.company_users.find(r => r.company_id === company && r.user_id === user)
+const memberRow = (company: string, user: string) =>
+  db.company_users.find(r => r.company_id === company && r.user_id === user)
 
 beforeEach(() => {
   seq = 0
@@ -209,10 +235,12 @@ beforeEach(() => {
     { id: 'acc', email: 'ksiegowa@biuro.test', name: 'Księgowa Testowa', role: 'client', created_at: T0 },
     { id: 'demo', email: 'demo@biuro.test', name: 'Demo', role: 'company_owner', is_demo: true, created_at: T0 },
   ]
+  // Firmy potwierdzone (jak firmy sprzed potwierdzania – 'legacy'); niepotwierdzone: bezp-company-verify-soft-block
+  const verified = { owner_verified_at: T0, owner_verified_method: 'legacy' }
   db.companies = [
-    { id: 'A', name: 'Firma A', nip: '1111111111', deleted_at: null },
-    { id: 'B', name: 'Firma B (nieprzypisana)', nip: '2222222222', deleted_at: null },
-    { id: 'C', name: 'Firma C', nip: '3333333333', deleted_at: null },
+    { id: 'A', name: 'Firma A', nip: '1111111111', deleted_at: null, ...verified },
+    { id: 'B', name: 'Firma B (nieprzypisana)', nip: '2222222222', deleted_at: null, ...verified },
+    { id: 'C', name: 'Firma C', nip: '3333333333', deleted_at: null, ...verified },
   ]
   db.company_users = [
     { id: 'cu-oa', company_id: 'A', user_id: 'owner-a', role: 'company_owner', permissions: null },
@@ -220,14 +248,21 @@ beforeEach(() => {
     { id: 'cu-oc', company_id: 'C', user_id: 'owner-c', role: 'company_owner', permissions: null },
   ]
   db.company_invitations = []
-  db.whatsapp_messages = [{ id: 'wa-b', company_id: 'B', direction: 'incoming', num_media: 1, user_phone: '+48600000000' }]
+  db.whatsapp_messages = [
+    { id: 'wa-b', company_id: 'B', direction: 'incoming', num_media: 1, user_phone: '+48600000000' },
+  ]
   db.documents = [{ id: 'doc-b', company_id: 'B' }]
   db.company_access_events = []
   sessionUser = null
   mails.length = 0
 })
 
-async function inviteAccountant(owner: string, company: string, email: string, permissions = ['invoices', 'documents', 'ksef', 'finance']) {
+async function inviteAccountant(
+  owner: string,
+  company: string,
+  email: string,
+  permissions = ['invoices', 'documents', 'ksef', 'finance'],
+) {
   as(owner)
   const r = await invite(req('/api/team/invitations', { companyId: company, email, role: 'accountant', permissions }))
   const j = await r.json()
@@ -240,7 +275,13 @@ describe('Zapraszanie własnej księgowej – audyt', () => {
     const inv = await inviteAccountant('owner-a', 'A', 'nowa@biuro.test')
     expect(inv.status).toBe('pending')
     // rejestracja z linku = konto nowsze niż zaproszenie, ale z tokenem (link z e-maila)
-    db.users.push({ id: 'nowa', email: 'nowa@biuro.test', name: 'Nowa Księgowa', role: 'client', created_at: new Date(Date.now() + 60_000).toISOString() })
+    db.users.push({
+      id: 'nowa',
+      email: 'nowa@biuro.test',
+      name: 'Nowa Księgowa',
+      role: 'client',
+      created_at: new Date(Date.now() + 60_000).toISOString(),
+    })
     as('nowa')
     const r = await acceptByLink(req(`/api/join/${inv.token}`, {}), p({ token: String(inv.token) }))
     expect(r.status).toBe(200)
@@ -250,7 +291,13 @@ describe('Zapraszanie własnej księgowej – audyt', () => {
 
   it('konto założone PO zaproszeniu na cudzy adres nie przejmie zaproszenia bez linku z e-maila', async () => {
     const inv = await inviteAccountant('owner-a', 'A', 'ofiara@biuro.test')
-    db.users.push({ id: 'intruz', email: 'ofiara@biuro.test', name: 'Intruz', role: 'client', created_at: new Date(Date.now() + 60_000).toISOString() })
+    db.users.push({
+      id: 'intruz',
+      email: 'ofiara@biuro.test',
+      name: 'Intruz',
+      role: 'client',
+      created_at: new Date(Date.now() + 60_000).toISOString(),
+    })
     as('intruz')
     // „Wyślij link” w oknie: link idzie tylko na zaproszony adres, intruz nie dostaje dostępu
     const r = await acceptInApp(req(`/api/me/invitations/${inv.id}`, {}), p({ id: String(inv.id) }))
@@ -281,7 +328,7 @@ describe('Zapraszanie własnej księgowej – audyt', () => {
     const inv = await inviteAccountant('owner-a', 'A', 'ktos@inny.test')
     as('acc')
     const r = await acceptInApp(req(`/api/me/invitations/${inv.id}`, {}), p({ id: String(inv.id) }))
-    expect(r.status).toBe(404) // SK/UA: cudze zaproszenie wygląda jak nieistniejące
+    expect(r.status).toBe(403)
     expect(memberRow('A', 'acc')).toBeUndefined()
   })
 
@@ -322,15 +369,25 @@ describe('Zapraszanie własnej księgowej – audyt', () => {
     // historia dostępów cudzej firmy
     expect((await accessHistory(req('/api/team/access-history?companyId=B'))).status).toBe(403)
     // dopisanie się (albo kogoś) jako księgowa do cudzej firmy
-    const r = await assignAccountant(req('/api/user-accountants', { action: 'assign_accountant_to_company', companyId: 'B', accountantUserId: 'acc' }))
+    const r = await assignAccountant(
+      req('/api/user-accountants', { action: 'assign_accountant_to_company', companyId: 'B', accountantUserId: 'acc' }),
+    )
     expect(r.status).toBe(403)
     expect(memberRow('B', 'acc')).toBeUndefined()
   })
 
   it('„Przypisz do mnie” nie dopisuje innego konta jako księgowej (z pominięciem zaproszenia)', async () => {
-    db.company_users.push({ id: 'cu-inv', company_id: 'A', user_id: 'owner-c', role: 'invoicer', permissions: ['invoices', 'team'] })
+    db.company_users.push({
+      id: 'cu-inv',
+      company_id: 'A',
+      user_id: 'owner-c',
+      role: 'invoicer',
+      permissions: ['invoices', 'team'],
+    })
     as('owner-c') // fakturzysta firmy A z zaznaczonym „team”
-    const r = await assignAccountant(req('/api/user-accountants', { action: 'assign_accountant_to_company', companyId: 'A', accountantUserId: 'acc' }))
+    const r = await assignAccountant(
+      req('/api/user-accountants', { action: 'assign_accountant_to_company', companyId: 'A', accountantUserId: 'acc' }),
+    )
     expect(r.status).toBe(403)
     expect(memberRow('A', 'acc')).toBeUndefined()
   })
@@ -341,12 +398,18 @@ describe('Zapraszanie własnej księgowej – audyt', () => {
     await join(inv)
     const m = memberRow('A', 'acc')!
     // próba podniesienia sobie uprawnień
-    const self = await changeMember(req(`/api/team/members/${m.id}`, { role: 'company_admin', permissions: ['team'] }, 'PATCH'), p({ id: String(m.id) }))
+    const self = await changeMember(
+      req(`/api/team/members/${m.id}`, { role: 'company_admin', permissions: ['team'] }, 'PATCH'),
+      p({ id: String(m.id) }),
+    )
     expect(self.status).toBe(403)
     expect(memberRow('A', 'acc')?.role).toBe('accountant')
     // właściciel odbiera „Podatki”
     as('owner-a')
-    const r = await changeMember(req(`/api/team/members/${m.id}`, { role: 'accountant', permissions: ['invoices', 'documents', 'ksef'] }, 'PATCH'), p({ id: String(m.id) }))
+    const r = await changeMember(
+      req(`/api/team/members/${m.id}`, { role: 'accountant', permissions: ['invoices', 'documents', 'ksef'] }, 'PATCH'),
+      p({ id: String(m.id) }),
+    )
     expect(r.status).toBe(200)
     as('acc')
     expect((await requireCompanyAccess('A', { permission: 'finance' })).error?.status).toBe(403)
@@ -361,9 +424,13 @@ describe('Zapraszanie własnej księgowej – audyt', () => {
     await join(invC)
     const m = memberRow('A', 'acc')!
     // księgowa nie usunie właściciela
-    expect((await removeMember(req(`/api/team/members/cu-oa`, undefined, 'DELETE'), p({ id: 'cu-oa' }))).status).toBe(403)
+    expect((await removeMember(req(`/api/team/members/cu-oa`, undefined, 'DELETE'), p({ id: 'cu-oa' }))).status).toBe(
+      403,
+    )
     as('owner-a')
-    expect((await removeMember(req(`/api/team/members/${m.id}`, undefined, 'DELETE'), p({ id: String(m.id) }))).status).toBe(200)
+    expect(
+      (await removeMember(req(`/api/team/members/${m.id}`, undefined, 'DELETE'), p({ id: String(m.id) }))).status,
+    ).toBe(200)
     as('acc')
     expect((await requireCompanyAccess('A')).error?.status).toBe(403)
     expect((await requireCompanyAccess('C')).error).toBeUndefined() // inny klient bez zmian
@@ -375,9 +442,16 @@ describe('Zapraszanie własnej księgowej – audyt', () => {
     await join(inv)
     const client = await hasClientCompanies('acc')
     expect(client).toBe(false)
-    expect(landingPath({ role: 'client', has_companies: true, company_accountant: true, client_companies: client }, 'client')).toBe('/')
+    expect(
+      landingPath(
+        { role: 'client', has_companies: true, company_accountant: true, client_companies: client },
+        'client',
+      ),
+    ).toBe('/')
     // właściciel firmy zostaje w Panelu klienta
-    expect(landingPath({ role: 'client', has_companies: true, company_accountant: false, client_companies: true }, null)).toBe('/client')
+    expect(
+      landingPath({ role: 'client', has_companies: true, company_accountant: false, client_companies: true }, null),
+    ).toBe('/client')
   })
 
   it('11. historia nadawania i odbierania dostępu', async () => {
@@ -386,7 +460,10 @@ describe('Zapraszanie własnej księgowej – audyt', () => {
     await join(inv)
     const m = memberRow('A', 'acc')!
     as('owner-a')
-    await changeMember(req(`/api/team/members/${m.id}`, { role: 'accountant', permissions: ['documents'] }, 'PATCH'), p({ id: String(m.id) }))
+    await changeMember(
+      req(`/api/team/members/${m.id}`, { role: 'accountant', permissions: ['documents'] }, 'PATCH'),
+      p({ id: String(m.id) }),
+    )
     await removeMember(req(`/api/team/members/${m.id}`, undefined, 'DELETE'), p({ id: String(m.id) }))
     const ev = db.company_access_events.filter(e => e.company_id === 'A')
     expect(ev.map(e => e.action)).toEqual(['invited', 'granted', 'changed', 'removed'])
@@ -415,10 +492,15 @@ describe('Zapraszanie własnej księgowej – audyt', () => {
     expect(memberRow('B', 'acc')).toBeUndefined()
     const request = db.company_invitations.find(i => i.kind === 'request' && i.company_id === 'B')!
     as('owner-b')
-    const d = await decideRequest(req(`/api/team/requests/${request.id}`, { action: 'approve', role: 'accountant', permissions: ['documents'] }), p({ id: String(request.id) }))
+    const d = await decideRequest(
+      req(`/api/team/requests/${request.id}`, { action: 'approve', role: 'accountant', permissions: ['documents'] }),
+      p({ id: String(request.id) }),
+    )
     expect(d.status).toBe(200)
     expect(memberRow('B', 'acc')).toBeUndefined()
-    const inv = db.company_invitations.find(i => i.kind === 'invite' && i.company_id === 'B' && i.email === 'ksiegowa@biuro.test')!
+    const inv = db.company_invitations.find(
+      i => i.kind === 'invite' && i.company_id === 'B' && i.email === 'ksiegowa@biuro.test',
+    )!
     expect(inv.status).toBe('pending')
     expect(mails.at(-1)?.to).toEqual(['ksiegowa@biuro.test'])
     expect(mails.at(-1)?.html).toContain(`/join/${inv.token}`)

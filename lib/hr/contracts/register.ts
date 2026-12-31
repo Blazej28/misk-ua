@@ -54,7 +54,8 @@ export interface RegisterRowLike {
 }
 
 const DAY = 86_400_000
-const days = (from: string, to: string) => Math.round((Date.parse(`${to}T12:00:00Z`) - Date.parse(`${from}T12:00:00Z`)) / DAY)
+const days = (from: string, to: string) =>
+  Math.round((Date.parse(`${to}T12:00:00Z`) - Date.parse(`${from}T12:00:00Z`)) / DAY)
 
 /** Status do pokazania (z dat). */
 export function shownStatus(r: RegisterRowLike, today: string): ShownStatus {
@@ -71,7 +72,11 @@ export function shownStatus(r: RegisterRowLike, today: string): ShownStatus {
 export const statusLabel = (s: ShownStatus) => RT.status[s]
 
 /** Czego brakuje w projekcie umowy (klucze RT.fields), w kolejności pytań. */
-export function missingFor(kind: RegisterKind | null, p: ContractParams, worker: { pesel?: string | null; address?: string | null } | null): string[] {
+export function missingFor(
+  kind: RegisterKind | null,
+  p: ContractParams,
+  worker: { pesel?: string | null; address?: string | null } | null,
+): string[] {
   const out: string[] = []
   if (!worker) out.push('worker')
   if (!p.start) out.push('start')
@@ -99,7 +104,15 @@ export function missingForAnnex(p: ContractParams): string[] {
 }
 
 export const annexHasChange = (p: ContractParams) =>
-  !!(p.position?.trim() || Number(p.salary) > 0 || Number(p.hourly_rate) > 0 || p.work_time?.trim() || p.workplace?.trim() || p.end || p.indefinite)
+  !!(
+    p.position?.trim() ||
+    Number(p.salary) > 0 ||
+    Number(p.hourly_rate) > 0 ||
+    p.work_time?.trim() ||
+    p.workplace?.trim() ||
+    p.end ||
+    p.indefinite
+  )
 
 export const fieldList = (keys: string[]) => keys.map(k => RT.fields[k] ?? k).join(', ')
 
@@ -156,7 +169,9 @@ export interface KindRowLike extends RegisterRowLike {
 }
 
 /** Rodzaj umowy o pracę z wiersza rejestru (null = zlecenie albo aneks). */
-export function rowEmploymentKind(r: Pick<KindRowLike, 'doc_type' | 'kind' | 'params' | 'end_date'>): EmploymentKind | null {
+export function rowEmploymentKind(
+  r: Pick<KindRowLike, 'doc_type' | 'kind' | 'params' | 'end_date'>,
+): EmploymentKind | null {
   if (r.doc_type !== 'contract' || r.kind !== 'employment_contract') return null
   const p = r.params ?? {}
   return employmentKindOf({ ...p, end: p.end ?? r.end_date ?? null })
@@ -183,7 +198,12 @@ export interface FixedTermUsage {
  * Liczy podpisane / do podpisu / zakończone umowy tej osoby, które zaczęły się nie później niż sprawdzana,
  * plus samą sprawdzaną (także projekt).
  */
-export function fixedTermUsage(rows: KindRowLike[], target: Pick<KindRowLike, 'id' | 'worker_id' | 'start_date' | 'end_date' | 'terminated_at'> & { kind?: EmploymentKind | null }): FixedTermUsage {
+export function fixedTermUsage(
+  rows: KindRowLike[],
+  target: Pick<KindRowLike, 'id' | 'worker_id' | 'start_date' | 'end_date' | 'terminated_at'> & {
+    kind?: EmploymentKind | null
+  },
+): FixedTermUsage {
   const L = KT.limit
   const counts = (k: EmploymentKind | null) => k === 'fixed' || (k === 'trial' && L.countTrial)
   const periods: { start: string; end: string }[] = []
@@ -195,7 +215,8 @@ export function fixedTermUsage(rows: KindRowLike[], target: Pick<KindRowLike, 'i
     if (end) periods.push({ start: r.start_date, end })
   }
   const targetEnd = target.terminated_at || target.end_date
-  if (counts(target.kind ?? null) && target.start_date && targetEnd) periods.push({ start: target.start_date, end: targetEnd })
+  if (counts(target.kind ?? null) && target.start_date && targetEnd)
+    periods.push({ start: target.start_date, end: targetEnd })
   periods.sort((a, b) => a.start.localeCompare(b.start))
   // SK: przerwa co najmniej resetGapDays zaczyna liczenie od nowa
   let chain = periods
@@ -244,14 +265,22 @@ export function nextContractSuggestion(row: KindRowLike, rows: KindRowLike[], to
   const toEnd = days(today, row.end_date)
   if (toEnd > EXPIRING_DAYS || toEnd < -NEXT_AFTER_END_DAYS) return null
   const later = rows.some(
-    r => r.id !== row.id && r.worker_id === row.worker_id && r.doc_type === 'contract' && r.status !== 'terminated' && ((r.start_date ?? '9999') > row.end_date! || (!r.start_date && r.status === 'draft')),
+    r =>
+      r.id !== row.id &&
+      r.worker_id === row.worker_id &&
+      r.doc_type === 'contract' &&
+      r.status !== 'terminated' &&
+      ((r.start_date ?? '9999') > row.end_date! || (!r.start_date && r.status === 'draft')),
   )
   if (later) return null
   const start = addDay(row.end_date, 1)
   const usageNow = fixedTermUsage(rows, { ...row, kind })
   if (kind === 'trial') return { options: ['fixed', 'indefinite'], reason: 'after_trial', start, usage: usageNow }
   const L = KT.limit
-  const noMore = (L.maxCount !== null && usageNow.count >= L.maxCount) || (L.maxMonths !== null && usageNow.months >= L.maxMonths - 0.05) || L.repeatNeedsReason
+  const noMore =
+    (L.maxCount !== null && usageNow.count >= L.maxCount) ||
+    (L.maxMonths !== null && usageNow.months >= L.maxMonths - 0.05) ||
+    L.repeatNeedsReason
   if (noMore) return { options: ['indefinite', 'fixed'], reason: 'limit_reached', start, usage: usageNow }
   return { options: ['fixed', 'indefinite'], reason: 'fixed_left', start, usage: usageNow }
 }
@@ -273,7 +302,7 @@ export function nextContractParams(prev: ContractParams, start: string, kind: Em
   }
 }
 
-// ——— odczyt poleceń z tekstu (MiSKA, WhatsApp) ———
+// ——— odczyt poleceń z tekstu (MiSKa, WhatsApp) ———
 
 /** Małe litery bez znaków diakrytycznych, znak po znaku (indeksy zgodne z oryginałem). */
 export function fold(s: string): string {
@@ -305,7 +334,8 @@ function isoDate(d: number, m: number, y: number | null, today: string): string 
 export function parseDates(f: string, today: string): { start: string | null; end: string | null } {
   let start: string | null = null
   let end: string | null = null
-  const re = /(?<![\d.,/])(\d{4})-(\d{2})-(\d{2})(?!\d)|(?<![\d.,/])(\d{1,2})([.\-/])(\d{1,2})(?:\5(\d{4}|\d{2}))?(?!\d|[.,]\d)/g
+  const re =
+    /(?<![\d.,/])(\d{4})-(\d{2})-(\d{2})(?!\d)|(?<![\d.,/])(\d{1,2})([.\-/])(\d{1,2})(?:\5(\d{4}|\d{2}))?(?!\d|[.,]\d)/g
   for (const m of f.matchAll(re)) {
     let iso: string | null
     if (m[1]) iso = isoDate(Number(m[3]), Number(m[2]), Number(m[1]), today)
@@ -365,11 +395,18 @@ function textAfter(orig: string, f: string, key: RegExp, stops: RegExp[]): strin
 }
 
 /** Wszystko, co da się odczytać z wiadomości o umowie albo aneksie. */
-export function parseContractText(text: string, today: string): { kind: RegisterKind | null; annex: boolean; params: ContractParams } {
+export function parseContractText(
+  text: string,
+  today: string,
+): { kind: RegisterKind | null; annex: boolean; params: ContractParams } {
   const orig = text
   const f = fold(text)
   const p: ContractParams = {}
-  const kind: RegisterKind | null = LEX.employment.test(f) ? 'employment_contract' : LEX.civil.test(f) ? 'civil_law' : null
+  const kind: RegisterKind | null = LEX.employment.test(f)
+    ? 'employment_contract'
+    : LEX.civil.test(f)
+      ? 'civil_law'
+      : null
   const { start, end } = parseDates(f, today)
   const annex = LEX.annex.test(f)
   if (annex) {
@@ -395,7 +432,18 @@ export function parseContractText(text: string, today: string): { kind: Register
       else if (kind === 'civil_law' && v < 500) p.hourly_rate = v
     }
   }
-  const stops = [LEX.salary, LEX.rate, LEX.workplace, LEX.position, LEX.workTimeWord, LEX.fullTime, LEX.halfTime, LEX.pesel, LEX.address, LEX.subject]
+  const stops = [
+    LEX.salary,
+    LEX.rate,
+    LEX.workplace,
+    LEX.position,
+    LEX.workTimeWord,
+    LEX.fullTime,
+    LEX.halfTime,
+    LEX.pesel,
+    LEX.address,
+    LEX.subject,
+  ]
   const position = textAfter(orig, f, LEX.position, stops)
   if (position) p.position = position
   const workplace = textAfter(orig, f, LEX.workplace, stops)
@@ -414,7 +462,7 @@ export function parseContractText(text: string, today: string): { kind: Register
       if (a > 0 && b > 0 && a <= b) p.work_time = workTimeText(a, b)
     }
   }
-  const pesel = /\b(\d{10,11})\b/.exec(f.slice((LEX.pesel.exec(f)?.index ?? f.length)))
+  const pesel = /\b(\d{10,11})\b/.exec(f.slice(LEX.pesel.exec(f)?.index ?? f.length))
   if (pesel) p.pesel = pesel[1]
   const address = textAfter(orig, f, LEX.address, [LEX.pesel, LEX.salary, LEX.rate, LEX.position, LEX.workplace])
   if (address) {
@@ -494,4 +542,5 @@ export const money = (v: number) =>
   `${v.toLocaleString(RT.locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 }).replace(/ /g, ' ')} ${RT.currency}`
 
 /** 2026-12-01 → 01.12.2026 */
-export const dmy = (iso: string | null | undefined) => (iso && /^\d{4}-\d{2}-\d{2}$/.test(iso) ? iso.split('-').reverse().join('.') : '')
+export const dmy = (iso: string | null | undefined) =>
+  iso && /^\d{4}-\d{2}-\d{2}$/.test(iso) ? iso.split('-').reverse().join('.') : ''

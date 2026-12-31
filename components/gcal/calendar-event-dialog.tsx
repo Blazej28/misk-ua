@@ -8,7 +8,14 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
 import { GT } from '@/lib/gcal/texts'
 
 /**
@@ -33,9 +40,27 @@ interface Form {
 }
 
 const today = () => new Date().toLocaleDateString('en-CA')
-const empty = (): Form => ({ title: '', date: today(), start: '', end: '', allDay: false, location: '', description: '' })
+const empty = (): Form => ({
+  title: '',
+  date: today(),
+  start: '',
+  end: '',
+  allDay: false,
+  location: '',
+  description: '',
+})
 
-export function CalendarEventDialog({ open, onOpenChange, source, initial }: { open: boolean; onOpenChange: (v: boolean) => void; source?: CalendarEventSource | null; initial?: Partial<Form> }) {
+export function CalendarEventDialog({
+  open,
+  onOpenChange,
+  source,
+  initial,
+}: {
+  open: boolean
+  onOpenChange: (v: boolean) => void
+  source?: CalendarEventSource | null
+  initial?: Partial<Form>
+}) {
   const [form, setForm] = useState<Form>(empty)
   const [reading, setReading] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -54,11 +79,23 @@ export function CalendarEventDialog({ open, onOpenChange, source, initial }: { o
     if (!source?.text) return
     let cancelled = false
     setReading(true)
-    fetch('/api/kalendarz-google/z-tekstu', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ subject: source.subject, from: source.from, text: source.text.slice(0, 8000) }) })
+    fetch('/api/kalendarz-google/z-tekstu', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ subject: source.subject, from: source.from, text: source.text.slice(0, 8000) }),
+    })
       .then(r => (r.ok ? r.json() : null))
       .then(d => {
         if (cancelled) return
-        const s = d?.suggestion as { title: string | null; date: string | null; start: string | null; end: string | null; allDay: boolean; location: string | null; description: string | null } | null
+        const s = d?.suggestion as {
+          title: string | null
+          date: string | null
+          start: string | null
+          end: string | null
+          allDay: boolean
+          location: string | null
+          description: string | null
+        } | null
         if (!s?.date) {
           setHint(GT.fNoDate)
           if (s?.title) setForm(f => ({ ...f, title: s.title! }))
@@ -92,7 +129,12 @@ export function CalendarEventDialog({ open, onOpenChange, source, initial }: { o
     const r = await fetch('/api/kalendarz-google/events', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ...form, start: form.allDay ? null : form.start, end: form.allDay ? null : form.end || null, check }),
+      body: JSON.stringify({
+        ...form,
+        start: form.allDay ? null : form.start,
+        end: form.allDay ? null : form.end || null,
+        check,
+      }),
     })
     const d = await r.json().catch(() => ({}))
     if (!r.ok) {
@@ -115,7 +157,12 @@ export function CalendarEventDialog({ open, onOpenChange, source, initial }: { o
         }
       }
       const d = await send(false)
-      toast.success(GT.added(d.title ?? form.title), d.link ? { action: { label: GT.openInGoogle, onClick: () => window.open(d.link, '_blank', 'noopener') } } : undefined)
+      toast.success(
+        GT.added(d.title ?? form.title),
+        d.link
+          ? { action: { label: GT.openInGoogle, onClick: () => window.open(d.link, '_blank', 'noopener') } }
+          : undefined,
+      )
       onOpenChange(false)
     } catch (e) {
       setError((e as Error).message)
@@ -151,23 +198,47 @@ export function CalendarEventDialog({ open, onOpenChange, source, initial }: { o
               </div>
               <div className="space-y-1">
                 <Label htmlFor="gcal-start">{GT.fStart}</Label>
-                <Input id="gcal-start" type="time" value={form.start} disabled={form.allDay} onChange={e => set('start', e.target.value)} />
+                <Input
+                  id="gcal-start"
+                  type="time"
+                  value={form.start}
+                  disabled={form.allDay}
+                  onChange={e => set('start', e.target.value)}
+                />
               </div>
               <div className="space-y-1">
                 <Label htmlFor="gcal-end">{GT.fEnd}</Label>
-                <Input id="gcal-end" type="time" value={form.end} disabled={form.allDay} onChange={e => set('end', e.target.value)} />
+                <Input
+                  id="gcal-end"
+                  type="time"
+                  value={form.end}
+                  disabled={form.allDay}
+                  onChange={e => set('end', e.target.value)}
+                />
               </div>
             </div>
             <label className="flex items-center gap-2 text-sm">
-              <input type="checkbox" checked={form.allDay} onChange={e => set('allDay', e.target.checked)} /> {GT.fAllDay}
+              <input type="checkbox" checked={form.allDay} onChange={e => set('allDay', e.target.checked)} />{' '}
+              {GT.fAllDay}
             </label>
             <div className="space-y-1">
               <Label htmlFor="gcal-loc">{GT.fLocation}</Label>
-              <Input id="gcal-loc" value={form.location} onChange={e => set('location', e.target.value)} maxLength={300} />
+              <Input
+                id="gcal-loc"
+                value={form.location}
+                onChange={e => set('location', e.target.value)}
+                maxLength={300}
+              />
             </div>
             <div className="space-y-1">
               <Label htmlFor="gcal-desc">{GT.fDescription}</Label>
-              <Textarea id="gcal-desc" rows={3} value={form.description} onChange={e => set('description', e.target.value)} maxLength={4000} />
+              <Textarea
+                id="gcal-desc"
+                rows={3}
+                value={form.description}
+                onChange={e => set('description', e.target.value)}
+                maxLength={4000}
+              />
             </div>
             {conflicts && conflicts.length > 0 && (
               <p className="flex items-start gap-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
@@ -186,7 +257,10 @@ export function CalendarEventDialog({ open, onOpenChange, source, initial }: { o
           <Button variant="ghost" onClick={() => onOpenChange(false)}>
             {GT.fCancel}
           </Button>
-          <Button onClick={save} disabled={busy || reading || !form.title.trim() || !form.date || (!form.allDay && !form.start)}>
+          <Button
+            onClick={save}
+            disabled={busy || reading || !form.title.trim() || !form.date || (!form.allDay && !form.start)}
+          >
             {busy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
             {GT.fSave}
           </Button>

@@ -3,7 +3,15 @@ import { createServiceRoleClient } from '@/lib/supabase/server'
 import { guardCompany, dbError } from '@/lib/invoicing/api-guard'
 import { getCompanyModules } from '@/lib/modules/server'
 import { loadCostItems, loadProjectRevenues } from '@/lib/reports/data'
-import { expensesByCategory, expensesByScope, filterByScope, overheadForYear, projectProfitability } from '@/lib/reports/cost-spread'
+import {
+  expensesByCategory,
+  expensesByScope,
+  filterByScope,
+  overheadForYear,
+  projectProfitability,
+} from '@/lib/reports/cost-spread'
+import { allRows } from '@/lib/supabase/fetch-all'
+import { todayInCountry } from '@/lib/today'
 
 export const dynamic = 'force-dynamic'
 
@@ -24,7 +32,7 @@ export async function GET(request: NextRequest) {
   const g = await guardCompany(companyId, undefined, 'reports', 'reports')
   if (g.error) return g.error
 
-  const today = new Date().toISOString().slice(0, 10)
+  const today = todayInCountry()
   const thisYear = Number(today.slice(0, 4))
   const year = Math.min(thisYear + 1, Math.max(2000, Math.floor(Number(sp.get('year'))) || thisYear))
   const from = isDate(sp.get('from')) ? sp.get('from')! : `${thisYear}-01-01`
@@ -36,11 +44,13 @@ export async function GET(request: NextRequest) {
     const [{ items, categories, scopes }, projectsRes] = await Promise.all([
       // Wszystkie koszty: marża projektu obejmuje cały projekt, a koszty rozłożone mogą zaczynać się lata wcześniej
       loadCostItems(companyId!, '2000-01-01'),
-      supabase
-        .from('projects')
-        .select('id, name, status, buyer_name, start_date, end_date')
-        .eq('company_id', companyId!)
-        .order('created_at', { ascending: false }),
+      allRows(
+        supabase
+          .from('projects')
+          .select('id, name, status, buyer_name, start_date, end_date')
+          .eq('company_id', companyId!)
+          .order('created_at', { ascending: false }),
+      ),
     ])
     if (projectsRes.error) return dbError(projectsRes.error.message)
     const projects = projectsRes.data ?? []

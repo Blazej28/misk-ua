@@ -32,7 +32,13 @@ export async function POST(request: NextRequest) {
   }
   if (b.preview) {
     const p = await prepareEvent(input)
-    return NextResponse.json({ text: p.text, missing: p.missing, auto: p.template.auto, active: p.template.active, channel: p.template.channel })
+    return NextResponse.json({
+      text: p.text,
+      missing: p.missing,
+      auto: p.template.auto,
+      active: p.template.active,
+      channel: p.template.channel,
+    })
   }
   const r = await notifyEvent({
     ...input,

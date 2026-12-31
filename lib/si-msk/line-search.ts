@@ -7,6 +7,7 @@ import { escapeData } from '@/lib/si-msk/scope'
 import { resolvePeriod, sellerMatches } from '@/lib/si-msk/purchases-core'
 import { startCronJob } from '@/lib/cron/self-call'
 import { describeLines, findLines, prefilterPattern, type LineInvoice } from '@/lib/si-msk/line-search-core'
+import { allRows } from '@/lib/supabase/fetch-all'
 
 type Row = Record<string, unknown>
 const str = (v: unknown) => (typeof v === 'string' && v ? v : null)
@@ -18,10 +19,16 @@ export interface LineQuery {
   do?: string | null
 }
 
-/** Pozycje faktur zakupowych firmy zawierające frazę (z treści XML z KSeF) – tekst dla MiSKI. */
-export async function lineSearch(supabase: SupabaseClient, companyId: string, q: LineQuery, now = new Date()): Promise<string> {
+/** Pozycje faktur zakupowych firmy zawierające frazę (z treści XML z KSeF) – tekst dla MiSKi. */
+export async function lineSearch(
+  supabase: SupabaseClient,
+  companyId: string,
+  q: LineQuery,
+  now = new Date(),
+): Promise<string> {
   const query = q.fraza.trim().slice(0, 100)
-  if (query.replace(/[^\p{L}\p{N}]/gu, '').length < 2) return 'Podaj słowo albo fragment nazwy towaru (co najmniej 2 litery).'
+  if (query.replace(/[^\p{L}\p{N}]/gu, '').length < 2)
+    return 'Podaj słowo albo fragment nazwy towaru (co najmniej 2 litery).'
   // Domyślnie cała historia (6 lat), a nie bieżący rok – pytanie „ile pozycji z X” zwykle dotyczy wszystkiego
   const period = resolvePeriod(q.od || '2000-01-01', q.do, todayInPoland(now))
   const seller = q.dostawca?.trim().slice(0, 100) || null
@@ -42,7 +49,9 @@ export async function lineSearch(supabase: SupabaseClient, companyId: string, q:
   for (let from = 0; from < 5000; from += 200) {
     const { data, error } = await supabase
       .from('ksef_imported_invoices')
-      .select('id, invoice_number, seller_name, seller_nip, issue_date, currency, project_id, cost_split, review_status, xml_content')
+      .select(
+        'id, invoice_number, seller_name, seller_nip, issue_date, currency, project_id, cost_split, review_status, xml_content',
+      )
       .eq('company_id', companyId)
       .eq('subject_type', 'Subject2')
       .gte('issue_date', period.from)
@@ -56,17 +65,21 @@ export async function lineSearch(supabase: SupabaseClient, companyId: string, q:
     if (!data || data.length < 200) break
   }
   const live = rows.filter(
-    r => r.review_status !== 'hidden' && r.review_status !== 'rejected' && (!seller || sellerMatches(seller, str(r.seller_name), str(r.seller_nip))),
+    r =>
+      r.review_status !== 'hidden' &&
+      r.review_status !== 'rejected' &&
+      (!seller || sellerMatches(seller, str(r.seller_name), str(r.seller_nip))),
   )
 
   const splitIds = live.filter(r => r.cost_split).map(r => String(r.id))
   const lineProjects = new Map<string, Map<number, string | null>>()
   for (let i = 0; i < splitIds.length; i += 200) {
-    const { data } = await supabase
-      .from('invoice_line_allocations')
-      .select('invoice_id, line_no, project_id')
-      .in('invoice_id', splitIds.slice(i, i + 200))
-      .limit(10000)
+    const { data } = await allRows(
+      supabase
+        .from('invoice_line_allocations')
+        .select('invoice_id, line_no, project_id')
+        .in('invoice_id', splitIds.slice(i, i + 200)),
+    )
     for (const l of (data ?? []) as Row[]) {
       const k = String(l.invoice_id)
       if (!lineProjects.has(k)) lineProjects.set(k, new Map())
@@ -111,7 +124,8 @@ export async function lineSearch(supabase: SupabaseClient, companyId: string, q:
       .limit(1)
       .maybeSingle()
     const lastAt = last?.xml_downloaded_at ? Date.parse(String(last.xml_downloaded_at)) : 0
-    if (Date.now() - lastAt > 6 * 60_000) await startCronJob('/api/cron/ksef-xml?trigger=miska', process.env.CRON_SECRET)
+    if (Date.now() - lastAt > 6 * 60_000)
+      await startCronJob('/api/cron/ksef-xml?trigger=miska', process.env.CRON_SECRET)
   }
   // Licznik faktur bez treści nie uwzględnia filtra dostawcy (byłby dokładny tylko po pobraniu wszystkich wierszy)
   return describeLines(
@@ -129,7 +143,7 @@ const dateSchema = z
   .nullable()
 
 /**
- * Narzędzie MiSKI „pozycje_faktur”. Firma zawsze z sesji (nie od modelu).
+ * Narzędzie MiSKi „pozycje_faktur”. Firma zawsze z sesji (nie od modelu).
  * Błąd pobrania trafia do `missing` (zgłoszenie „brak danych” u superadmina).
  */
 export function lineSearchTool(supabase: SupabaseClient, companyId: string, missing: string[]) {
@@ -139,8 +153,17 @@ export function lineSearchTool(supabase: SupabaseClient, companyId: string, miss
       'Zwraca liczbę pozycji i faktur, ilości wg jednostek, netto i brutto, z podziałem na dostawców, miesiące, projekty i nazwy pozycji. ' +
       'Użyj przy pytaniach typu „policz pozycje ze słowem X”, „ile kupiliśmy X”, „na jakich fakturach był X”.',
     inputSchema: z.object({
-      fraza: z.string().min(2).max(100).describe('Słowo albo fragment nazwy pozycji, tak jak napisał użytkownik (np. „rigips”).'),
-      dostawca: z.string().max(100).optional().nullable().describe('Fragment nazwy dostawcy albo NIP. Puste = wszyscy.'),
+      fraza: z
+        .string()
+        .min(2)
+        .max(100)
+        .describe('Słowo albo fragment nazwy pozycji, tak jak napisał użytkownik (np. „rigips”).'),
+      dostawca: z
+        .string()
+        .max(100)
+        .optional()
+        .nullable()
+        .describe('Fragment nazwy dostawcy albo NIP. Puste = wszyscy.'),
       od: dateSchema.describe('Pierwszy dzień okresu (data wystawienia), RRRR-MM-DD. Puste = cała historia.'),
       do: dateSchema.describe('Ostatni dzień okresu, RRRR-MM-DD. Puste = dziś.'),
     }),

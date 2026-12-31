@@ -42,11 +42,18 @@ export default function VacationsPage() {
         <div>
           <h1 className="text-3xl font-bold tracking-tight">Urlopy</h1>
           <p className="mt-1 text-muted-foreground">
-            Wymiar urlopu wypoczynkowego pracowników na etacie: 20 albo 26 dni wg stażu (szkoła + poprzednia praca z historii ubezpieczeń), proporcjonalnie do etatu i miesięcy zatrudnienia w roku.
+            Wymiar urlopu wypoczynkowego pracowników na etacie: 20 albo 26 dni wg stażu (szkoła + poprzednia praca z
+            historii ubezpieczeń), proporcjonalnie do etatu i miesięcy zatrudnienia w roku.
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <Input type="number" value={year} onChange={e => setYear(parseInt(e.target.value) || year)} className="w-24" />
+          <Input
+            aria-label="Rok"
+            type="number"
+            value={year}
+            onChange={e => setYear(parseInt(e.target.value) || year)}
+            className="w-24"
+          />
           <Button asChild size="sm">
             <Link href="/hr/absences">
               <CalendarPlus className="mr-2 h-4 w-4" />
@@ -60,7 +67,8 @@ export default function VacationsPage() {
         <CardHeader>
           <CardTitle>Karta urlopowa {year}</CardTitle>
           <CardDescription>
-            Wykorzystany = urlopy do dziś, zaplanowany = urlopy wpisane w Nieobecnościach na kolejne dni. Wykształcenie uzupełnisz w kartotece pracownika.
+            Wykorzystany = urlopy do dziś, zaplanowany = urlopy wpisane w Nieobecnościach na kolejne dni. Wykształcenie
+            uzupełnisz w kartotece pracownika.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -87,14 +95,20 @@ export default function VacationsPage() {
                   {rows.map(r => (
                     <TableRow key={r.employee_id}>
                       <TableCell className="font-medium">
-                        <Link href={`/hr/employees/${r.employee_id}`} className="hover:underline">{r.name}</Link>
+                        <Link href={`/hr/employees/${r.employee_id}`} className="hover:underline">
+                          {r.name}
+                        </Link>
                       </TableCell>
                       <TableCell className="text-right">{r.seniorityYears} lat</TableCell>
-                      <TableCell className="text-right">{r.entitlement} z {r.base}</TableCell>
+                      <TableCell className="text-right">
+                        {r.entitlement} z {r.base}
+                      </TableCell>
                       <TableCell className="text-right">{r.carryOver}</TableCell>
                       <TableCell className="text-right">{r.used}</TableCell>
                       <TableCell className="text-right">{r.planned}</TableCell>
-                      <TableCell className={`text-right font-semibold ${r.remaining < 0 ? 'text-red-600' : ''}`}>{r.remaining}</TableCell>
+                      <TableCell className={`text-right font-semibold ${r.remaining < 0 ? 'text-red-600' : ''}`}>
+                        {r.remaining}
+                      </TableCell>
                       <TableCell className="text-xs text-muted-foreground">{r.notes.join(' · ')}</TableCell>
                     </TableRow>
                   ))}

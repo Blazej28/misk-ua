@@ -8,7 +8,7 @@ import { todayIn } from '@/lib/cal-panel/core'
 
 /**
  * MiSKa-asystentka: planowane nieobecności firmy (panel kalendarza → „Planowane nieobecności”).
- * Odczyt dla każdego z dostępem do firmy; dodanie zapisuje od razu (wpis można usunąć w panelu, koszem).
+ * Odczyt dla każdego z dostępem do firmy; dodanie zapisuje się po kliknięciu „Zapisz” na karcie w czacie (F-15).
  * Plik identyczny w PL, SK i UA.
  */
 const dateOk = z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
@@ -38,7 +38,7 @@ export function assistantAbsenceTools(o: { supabase: SupabaseClient; companyId: 
       description:
         'Zapisuje planowaną nieobecność osoby (np. „nie ma mnie od 21 grudnia do 4 stycznia”, „Marka nie będzie w piątek”). ' +
         'Zespół widzi ją w panelu kalendarza i na starcie, MiSKa przypomina dzień wcześniej. Nie dotyczy urlopów w Kadrach. ' +
-        'Zapis od razu – po użyciu powiedz krótko, że zapisano, i że można usunąć w panelu kalendarza.',
+        'Zapis po potwierdzeniu osoby na karcie w czacie; potem można usunąć w panelu kalendarza.',
       inputSchema: z.object({
         kto: z
           .string()

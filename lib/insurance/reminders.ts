@@ -1,39 +1,32 @@
 import { createServiceRoleClient } from '@/lib/supabase/server'
-import { emailConfigured, sendEmail, textToHtml } from '@/lib/email/send'
+import { emailConfigured, sendEmail } from '@/lib/email/send'
+import { notificationEmailHtml } from '@/lib/email/brand-layout'
+import { DEMO_BLOCKED_MESSAGE } from '@/lib/demo/guard'
 import { effectivePermissions } from '@/lib/team'
-import { INSURANCE_POLICY_TYPE_LABELS, type InsurancePolicyType } from '@/lib/types'
+import { INSURANCE_POLICY_TYPE_LABELS, type InsurancePolicy, type InsurancePolicyType } from '@/lib/types'
 import { companiesWithModuleDisabled } from '@/lib/modules/server'
 import { withCompany } from '@/lib/company-link'
+import { daysUntil, todayInPoland } from './status'
 
 /**
- * Przypomnienia o kończącej się polisie: 30 dni (miesiąc) i 7 dni (tydzień) przed datą końca.
- * Wołane z codziennego crona (/api/cron/daily). Każde przypomnienie idzie raz na polisę:
- * powiadomienie w aplikacji (dzwonek) oraz e-mail do osób z uprawnieniem „finance”, gdy e-mail jest skonfigurowany.
- * Zmiana daty końca polisy zeruje znaczniki (trasa PATCH), więc po przedłużeniu przypomnienia przyjdą znowu.
+ * Przypomnienia o polisach (cron /api/cron/polisy, kilka razy dziennie):
+ * - o końcu polisy: 30 dni (miesiąc) i 7 dni (tydzień) przed datą końca, każde raz na okres polisy,
+ * - o brakującym potwierdzeniu płatności („Dołączę później”): raz dziennie, aż zostanie dołączone.
+ * Kolejka policy_reminder_outbox (migracja 483) pilnuje, żeby każde poszło dokładnie raz: najpierw powiadomienia
+ * w aplikacji (dzwonek), potem e-maile do osób z uprawnieniem „fleet”, ponawiane niezależnie od dzwonka.
  */
+
+export { daysUntil, todayInPoland }
 
 export const POLICY_REMINDER_DAYS = { month: 30, week: 7 } as const
 export type PolicyReminderKind = 'month' | 'week'
 
-/** Dzisiejsza data w Polsce (YYYY-MM-DD). */
-export function todayInPoland(now = new Date()): string {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Warsaw', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now)
-}
-
-export function daysUntil(endDate: string, today: string): number {
-  return Math.round((Date.parse(endDate + 'T12:00:00Z') - Date.parse(today + 'T12:00:00Z')) / 86_400_000)
-}
-
-/** Które przypomnienie należy wysłać dziś (albo null). */
-export function dueReminder(
-  p: { end_date: string; reminder_month_sent_at?: string | null; reminder_week_sent_at?: string | null },
-  today: string,
-): PolicyReminderKind | null {
-  const d = daysUntil(p.end_date, today)
+/** Rodzaj przypomnienia o końcu polisy właściwy na dziś (albo null). */
+export function reminderKind(endDate: string, today: string): PolicyReminderKind | null {
+  const d = daysUntil(endDate, today)
   if (d < 0) return null
-  if (d <= POLICY_REMINDER_DAYS.week) return p.reminder_week_sent_at ? null : 'week'
-  if (d <= POLICY_REMINDER_DAYS.month) return p.reminder_month_sent_at ? null : 'month'
-  return null
+  if (d <= POLICY_REMINDER_DAYS.week) return 'week'
+  return d <= POLICY_REMINDER_DAYS.month ? 'month' : null
 }
 
 function fmtDate(iso: string) {
@@ -42,17 +35,26 @@ function fmtDate(iso: string) {
 }
 
 export function reminderMessage(
-  p: { policy_number: string; policy_type: string; insurer_name: string; insured_object?: string | null; end_date: string; agent_name?: string | null; agent_phone?: string | null; agent_email?: string | null },
+  p: {
+    policy_number: string
+    policy_type: string
+    insurer_name: string
+    insured_object?: string | null
+    end_date: string
+    agent_name?: string | null
+    agent_phone?: string | null
+    agent_email?: string | null
+  },
   today: string,
 ) {
   const d = daysUntil(p.end_date, today)
-  const when = d === 0 ? 'dziś' : d === 1 ? 'jutro' : `za ${d} dni`
-  const type = INSURANCE_POLICY_TYPE_LABELS[p.policy_type as InsurancePolicyType] ?? 'Polisa'
-  const title = `Polisa kończy się ${when}: ${p.policy_number}`
+  const when = d === 0 ? 'сьогодні' : d === 1 ? 'завтра' : `через ${d} дн.`
+  const type = INSURANCE_POLICY_TYPE_LABELS[p.policy_type as InsurancePolicyType] ?? 'Поліс'
+  const title = `Поліс закінчується ${when}: ${p.policy_number}`
   const agent = [p.agent_name, p.agent_phone, p.agent_email].filter(Boolean).join(', ')
   const body =
-    `${type} nr ${p.policy_number} (${p.insurer_name})${p.insured_object ? `, dotyczy: ${p.insured_object}` : ''} ` +
-    `kończy się ${fmtDate(p.end_date)} (${when}). Pomyśl o odnowieniu lub porównaj oferty.` +
+    `${type} № ${p.policy_number} (${p.insurer_name})${p.insured_object ? `, об’єкт: ${p.insured_object}` : ''} ` +
+    `закінчується ${fmtDate(p.end_date)} (${when}). Подумайте про поновлення або порівняйте пропозиції.` +
     (agent ? ` Agent: ${agent}.` : '')
   return { title, body }
 }
@@ -64,135 +66,213 @@ export async function fleetEmails(companyId: string): Promise<string[]> {
     .select('role, permissions, users:user_id (email)')
     .eq('company_id', companyId)
   const emails = new Set<string>()
-  for (const r of (data ?? []) as unknown as { role: string; permissions: string[] | null; users: { email: string } | null }[]) {
+  for (const r of (data ?? []) as unknown as {
+    role: string
+    permissions: string[] | null
+    users: { email: string } | null
+  }[]) {
     if (r.users?.email && effectivePermissions(r.role, r.permissions).includes('fleet')) emails.add(r.users.email)
   }
   return [...emails]
 }
 
-export async function runPolicyReminders(deadline?: number, today = todayInPoland()) {
-  const supabase = createServiceRoleClient()
-  const limit = new Date(Date.parse(today + 'T12:00:00Z') + POLICY_REMINDER_DAYS.month * 86_400_000).toISOString().slice(0, 10)
-  const { data, error } = await supabase
-    .from('insurance_policies')
-    .select('*')
-    .neq('status', 'cancelled')
-    .eq('reminders_enabled', true)
-    .gte('end_date', today)
-    .lte('end_date', limit)
-    .limit(500)
-  if (error) throw new Error(error.message)
-
-  const out = { checked: (data ?? []).length, sent: 0, emailed: 0, email: emailConfigured() ? 'on' : 'off' }
-  const baseUrl = (process.env.NEXT_PUBLIC_APP_URL || 'https://mojasuperksiegowa.pl').replace(/\/$/, '')
-  const emailCache = new Map<string, string[]>()
-
-  const moduleOff = await companiesWithModuleDisabled([...new Set((data ?? []).map(r => r.company_id as string))], 'insurance')
-  for (const p of data ?? []) {
-    if (deadline && Date.now() > deadline) break
-    if (moduleOff.has(p.company_id as string)) continue
-    const kind = dueReminder(p, today)
-    if (!kind) continue
-    const { title, body } = reminderMessage(p, today)
-    const { error: insErr } = await supabase.from('client_notifications').insert({
-      company_id: p.company_id,
-      title,
-      body,
-      type: 'policy_reminder',
-      status: 'unread',
-      metadata: { policy_id: p.id, end_date: p.end_date, kind, link: '/client/insurance' },
-    })
-    if (insErr) {
-      console.error('[policy-reminders] insert failed:', insErr.message)
-      continue
-    }
-    const now = new Date().toISOString()
-    // Przypomnienie tygodniowe zamyka też miesięczne (polisa dodana tuż przed końcem nie dostanie obu naraz)
-    const stamp = kind === 'week' ? { reminder_week_sent_at: now, reminder_month_sent_at: p.reminder_month_sent_at ?? now } : { reminder_month_sent_at: now }
-    await supabase.from('insurance_policies').update(stamp).eq('id', p.id)
-    out.sent++
-
-    if (emailConfigured()) {
-      if (!emailCache.has(p.company_id)) emailCache.set(p.company_id, await fleetEmails(p.company_id))
-      const to = emailCache.get(p.company_id) ?? []
-      if (to.length) {
-        const res = await sendEmail({ to, subject: title, text: body, html: textToHtml(body, { label: 'Zobacz polisy', url: withCompany(`${baseUrl}/client/insurance`, p.company_id) }) })
-        if ('error' in res) console.error('[policy-reminders] email failed:', res.error)
-        else out.emailed++
-      }
-    }
-  }
-  return out
-}
-
-// ==================== POTWIERDZENIE PŁATNOŚCI ====================
-
 /** Treść codziennego przypomnienia o brakującym potwierdzeniu płatności polisy. */
-export function paymentReminderMessage(p: { policy_number: string; insurer_name: string; payment_due_date: string }, today: string) {
+export function paymentReminderMessage(
+  p: { policy_number: string; insurer_name: string; payment_due_date: string },
+  today: string,
+) {
   const d = daysUntil(p.payment_due_date, today)
   const due = fmtDate(p.payment_due_date)
   if (d < 0) {
     return {
-      title: `Minął termin: brak potwierdzenia płatności polisy ${p.policy_number}`,
-      body: `Termin dołączenia potwierdzenia płatności polisy ${p.policy_number} (${p.insurer_name}) minął ${due}. Dołącz potwierdzenie przelewu z banku w „Moje polisy”.`,
+      title: `Строк минув: немає підтвердження оплати поліса ${p.policy_number}`,
+      body: `Строк додавання підтвердження оплати поліса ${p.policy_number} (${p.insurer_name}) минув ${due}. Додайте підтвердження переказу з банку в «Мої поліси».`,
       overdue: true,
     }
   }
-  const left = d === 0 ? 'ostatni dzień' : d === 1 ? 'został 1 dzień' : `zostało ${d} dni`
+  const left = d === 0 ? 'останній день' : d === 1 ? 'залишився 1 день' : `залишилося ${d} дн.`
   return {
-    title: `Dołącz potwierdzenie płatności polisy ${p.policy_number} (${left})`,
-    body: `Polisa ${p.policy_number} (${p.insurer_name}) nie ma jeszcze potwierdzenia płatności. Dołącz potwierdzenie przelewu z banku w „Moje polisy” do ${due} (${left}).`,
+    title: `Додайте підтвердження оплати поліса ${p.policy_number} (${left})`,
+    body: `Поліс ${p.policy_number} (${p.insurer_name}) ще не має підтвердження оплати. Додайте підтвердження переказу з банку в «Мої поліси» до ${due} (${left}).`,
     overdue: false,
   }
 }
 
-/**
- * Codziennie, dopóki potwierdzenie nie zostanie dołączone: powiadomienie w aplikacji i e-mail (gdy skonfigurowany).
- * Dotyczy polis zapisanych z opcją „Dołączę później (do 7 dni)”; po terminie przypomnienie mówi, że termin minął.
- */
-export async function runPaymentConfirmationReminders(deadline?: number, today = todayInPoland()) {
-  const supabase = createServiceRoleClient()
-  const { data, error } = await supabase
-    .from('insurance_policies')
-    .select('id, company_id, policy_number, insurer_name, payment_due_date, payment_reminder_sent_on')
-    .is('payment_confirmation_url', null)
-    .not('payment_due_date', 'is', null)
-    .neq('status', 'cancelled')
-    .or(`payment_reminder_sent_on.is.null,payment_reminder_sent_on.lt.${today}`)
-    .limit(500)
-  if (error) throw new Error(error.message)
+interface OutboxRow {
+  id: string
+  policy_id: string
+  company_id: string
+  kind: PolicyReminderKind | 'payment_confirmation'
+  period: string
+  email_attempts: number
+  lease_token: string
+}
 
-  const out = { checked: (data ?? []).length, sent: 0, emailed: 0 }
-  const baseUrl = (process.env.NEXT_PUBLIC_APP_URL || 'https://mojasuperksiegowa.pl').replace(/\/$/, '')
-  const emailCache = new Map<string, string[]>()
-  const moduleOff = await companiesWithModuleDisabled([...new Set((data ?? []).map(r => r.company_id as string))], 'insurance')
-  for (const p of data ?? []) {
-    if (deadline && Date.now() > deadline) break
-    if (moduleOff.has(p.company_id as string)) continue
-    const m = paymentReminderMessage(p, today)
-    const { error: insErr } = await supabase.from('client_notifications').insert({
-      company_id: p.company_id,
+type ReminderPolicy = Pick<
+  InsurancePolicy,
+  | 'id'
+  | 'status'
+  | 'policy_number'
+  | 'policy_type'
+  | 'insurer_name'
+  | 'insured_object'
+  | 'end_date'
+  | 'agent_name'
+  | 'agent_phone'
+  | 'agent_email'
+  | 'reminders_enabled'
+  | 'payment_due_date'
+  | 'payment_confirmation_url'
+>
+
+/** Treść przypomnienia z kolejki według stanu polisy na teraz; null = już nieaktualne (odnowiona, opłacona, anulowana…). */
+export function outboxMessage(row: Pick<OutboxRow, 'kind' | 'period'>, p: ReminderPolicy | undefined, today: string) {
+  if (!p || p.status === 'cancelled') return null
+  if (row.kind === 'payment_confirmation') {
+    if (row.period !== today || p.payment_confirmation_url || !p.payment_due_date) return null
+    const m = paymentReminderMessage({ ...p, payment_due_date: p.payment_due_date }, today)
+    return {
       title: m.title,
       body: m.body,
-      type: 'policy_reminder',
-      status: 'unread',
-      metadata: { policy_id: p.id, kind: 'payment_confirmation', payment_due_date: p.payment_due_date, overdue: m.overdue, link: '/client/insurance' },
-    })
-    if (insErr) {
-      console.error('[payment-confirmation-reminders] insert failed:', insErr.message)
-      continue
+      button: 'Додати підтвердження',
+      metadata: { payment_due_date: p.payment_due_date, overdue: m.overdue },
     }
-    await supabase.from('insurance_policies').update({ payment_reminder_sent_on: today }).eq('id', p.id)
-    out.sent++
-    if (emailConfigured()) {
-      if (!emailCache.has(p.company_id)) emailCache.set(p.company_id, await fleetEmails(p.company_id))
-      const to = emailCache.get(p.company_id) ?? []
-      if (to.length) {
-        const res = await sendEmail({ to, subject: m.title, text: m.body, html: textToHtml(m.body, { label: 'Dołącz potwierdzenie', url: withCompany(`${baseUrl}/client/insurance`, p.company_id) }) })
-        if ('error' in res) console.error('[payment-confirmation-reminders] email failed:', res.error)
-        else out.emailed++
+  }
+  if (!p.reminders_enabled || row.period !== p.end_date || reminderKind(p.end_date, today) !== row.kind) return null
+  return { ...reminderMessage(p, today), button: 'Zobacz polisy', metadata: { end_date: p.end_date } }
+}
+
+const BATCH = 100
+const PARALLEL_BELLS = 10
+const MAX_EMAIL_ATTEMPTS = 6
+
+export async function runPolicyReminders(deadline: number, today = todayInPoland()) {
+  const supabase = createServiceRoleClient()
+  const fail = (error: { message: string } | null) => {
+    if (error) throw new Error(error.message)
+  }
+  const queued = await supabase.rpc('policy_reminders_enqueue', { p_today: today })
+  fail(queued.error)
+
+  const out = { queued: Number(queued.data ?? 0), sent: 0, emailed: 0, skipped: 0 }
+  let bellErrors = 0
+  let emailErrors = 0
+
+  /** Kolejne paczki jednej fazy z aktualnymi danymi polis, aż kolejka będzie pusta albo skończy się czas. */
+  async function* batches(phase: 'bell' | 'email') {
+    while (Date.now() < deadline) {
+      const claimed = await supabase.rpc('policy_reminders_claim', { p_phase: phase, p_limit: BATCH })
+      fail(claimed.error)
+      const rows = (claimed.data ?? []) as OutboxRow[]
+      if (!rows.length) return
+      const [{ data, error }, moduleOff] = await Promise.all([
+        supabase
+          .from('insurance_policies')
+          .select(
+            'id, status, policy_number, policy_type, insurer_name, insured_object, end_date, agent_name, agent_phone, agent_email, reminders_enabled, payment_due_date, payment_confirmation_url',
+          )
+          .in(
+            'id',
+            rows.map(r => r.policy_id),
+          ),
+        companiesWithModuleDisabled([...new Set(rows.map(r => r.company_id))], 'insurance'),
+      ])
+      fail(error)
+      const byId = new Map(((data ?? []) as ReminderPolicy[]).map(p => [p.id, p]))
+      yield rows.map(row => ({
+        row,
+        message: moduleOff.has(row.company_id) ? null : outboxMessage(row, byId.get(row.policy_id), today),
+      }))
+    }
+  }
+
+  for await (const batch of batches('bell')) {
+    for (let i = 0; i < batch.length && Date.now() < deadline; i += PARALLEL_BELLS) {
+      await Promise.all(
+        batch.slice(i, i + PARALLEL_BELLS).map(async ({ row, message }) => {
+          if (!message) {
+            // Nieaktualne albo moduł wyłączony: wiersz znika, a gdy znów będzie należne, kolejka doda je ponownie
+            await supabase.from('policy_reminder_outbox').delete().eq('id', row.id).eq('lease_token', row.lease_token)
+            out.skipped++
+            return
+          }
+          const { data, error } = await supabase.rpc('policy_reminder_deliver', {
+            p_id: row.id,
+            p_lease: row.lease_token,
+            p_title: message.title,
+            p_body: message.body,
+            p_metadata: { policy_id: row.policy_id, kind: row.kind, link: '/client/insurance', ...message.metadata },
+          })
+          if (error) {
+            console.error('[policy-reminders] bell failed:', error.message)
+            bellErrors++
+          } else if (data) out.sent++
+        }),
+      )
+    }
+  }
+
+  if (emailConfigured()) {
+    const baseUrl = (process.env.NEXT_PUBLIC_APP_URL || 'https://mojasuperksiegowa.pl').replace(/\/$/, '')
+    const emailCache = new Map<string, string[]>()
+    for await (const batch of batches('email')) {
+      for (const { row, message } of batch) {
+        if (Date.now() >= deadline) break
+        const finish = async (values: Record<string, unknown>) => {
+          const { error } = await supabase
+            .from('policy_reminder_outbox')
+            .update(values)
+            .eq('id', row.id)
+            .eq('lease_token', row.lease_token)
+          if (error) console.error('[policy-reminders] email status not saved:', error.message)
+        }
+        if (message && !emailCache.has(row.company_id))
+          emailCache.set(row.company_id, await fleetEmails(row.company_id))
+        const to = emailCache.get(row.company_id) ?? []
+        if (!message || !to.length) {
+          await finish({ email_status: 'skipped' })
+          continue
+        }
+        const res = await sendEmail({
+          to,
+          subject: message.title,
+          text: message.body,
+          html: notificationEmailHtml(message.title, message.body, {
+            label: message.button,
+            url: withCompany(`${baseUrl}/client/insurance`, row.company_id),
+          }),
+          // Przerwanie między wysyłką a zapisem statusu: ponowienie tego samego dnia nie wyśle drugiego e-maila
+          idempotencyKey: `polisa-${row.id}-${today}`,
+        })
+        if (!('error' in res)) {
+          await finish({ email_status: 'sent', email_attempts: row.email_attempts + 1, last_error: null })
+          out.emailed++
+        } else if (res.error === DEMO_BLOCKED_MESSAGE) await finish({ email_status: 'skipped' })
+        else {
+          // Dzierżawa zostaje do wygaśnięcia, więc ponowi dopiero następny przebieg
+          console.error('[policy-reminders] email failed:', res.error)
+          const attempts = row.email_attempts + 1
+          await finish({
+            email_attempts: attempts,
+            last_error: res.error,
+            ...(attempts >= MAX_EMAIL_ATTEMPTS ? { email_status: 'failed' } : {}),
+          })
+          emailErrors++
+        }
       }
     }
   }
-  return out
+
+  // Zaległości: `error` zapisuje się przy zadaniu „polisy” w panelu superadmina (/nimda/bledy)
+  const left = await supabase
+    .from('policy_reminder_outbox')
+    .select('id', { count: 'exact', head: true })
+    .is('notified_at', null)
+  fail(left.error)
+  const problems = [
+    left.count ? `niewysłane powiadomienia: ${left.count}` : null,
+    bellErrors ? `błędy zapisu powiadomień: ${bellErrors}` : null,
+    emailErrors ? `nieudane e-maile: ${emailErrors}` : null,
+  ].filter(Boolean)
+  return { ...out, ...(problems.length ? { error: `Przypomnienia o polisach – ${problems.join(', ')}` } : {}) }
 }

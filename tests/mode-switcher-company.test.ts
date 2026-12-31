@@ -5,13 +5,13 @@ const owner = { role: 'client', company_accountant: true, accountant_company_ids
 
 describe('przełącznik trybu tylko przy firmie, w której osoba jest księgową', () => {
   it('właściciel bez roli księgowej w wybranej firmie nie widzi Trybu księgowej', () => {
-    expect(canUseAccountantModeIn(owner, 'goldfish')).toBe(false)
+    expect(canUseAccountantModeIn(owner, 'zefir')).toBe(false)
     expect(canUseAccountantModeIn(owner, 'dop')).toBe(true)
     expect(canUseAccountantModeIn(owner, null)).toBe(false)
   })
   it('bez kontekstu firmy albo ze starą sesją wystarczy rola księgowej gdziekolwiek', () => {
     expect(canUseAccountantModeIn(owner, undefined)).toBe(true)
-    expect(canUseAccountantModeIn({ role: 'client', company_accountant: true }, 'goldfish')).toBe(true)
+    expect(canUseAccountantModeIn({ role: 'client', company_accountant: true }, 'zefir')).toBe(true)
   })
   it('konto księgowe i superadmin – zawsze; zwykły klient – nigdy', () => {
     expect(canUseAccountantModeIn({ role: 'accountant' }, 'x')).toBe(true)
@@ -21,13 +21,15 @@ describe('przełącznik trybu tylko przy firmie, w której osoba jest księgową
 })
 
 describe('lista firm w Trybie księgowej', () => {
-  const all = [{ id: 'goldfish' }, { id: 'dop' }, { id: 'fach' }, { id: 'vtask' }]
+  const all = [{ id: 'zefir' }, { id: 'dop' }, { id: 'fach' }, { id: 'vtask' }]
   it('tylko firmy księgowej', () => {
     expect(companiesForViewMode(all, 'accountant', owner).map(c => c.id)).toEqual(['dop', 'fach'])
   })
   it('Tryb użytkownika, superadmin i konto bez przypisań – pełna lista', () => {
     expect(companiesForViewMode(all, 'client', owner)).toHaveLength(4)
-    expect(companiesForViewMode(all, 'accountant', { role: 'super_admin', accountant_company_ids: ['dop'] })).toHaveLength(4)
+    expect(
+      companiesForViewMode(all, 'accountant', { role: 'super_admin', accountant_company_ids: ['dop'] }),
+    ).toHaveLength(4)
     expect(companiesForViewMode(all, 'accountant', { role: 'accountant', accountant_company_ids: [] })).toHaveLength(4)
   })
 })

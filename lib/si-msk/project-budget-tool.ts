@@ -13,12 +13,26 @@ export function projectBudgetTool(o: { companyId: string; withJournal: boolean; 
       '(np. „elektryka”, „stan surowy”), z ostrzeżeniami (przekroczenia, opóźnione etapy, brak gotówki). Użyj przy „ile zostało na …”, „czy mieszczę się w budżecie”, ' +
       '„ile wydaliśmy na …”, „prognoza kosztów projektu”. Odpowiedz krótko liczbami z wyniku i podaj link.',
     inputSchema: z.object({
-      projekt: z.string().max(120).optional().nullable().describe('Nazwa projektu (fragment). Puste = jedyny aktywny projekt z budżetem.'),
-      pozycja: z.string().max(120).optional().nullable().describe('Nazwa pozycji budżetu / kosztorysu (fragment). Puste = cały projekt.'),
+      projekt: z
+        .string()
+        .max(120)
+        .optional()
+        .nullable()
+        .describe('Nazwa projektu (fragment). Puste = jedyny aktywny projekt z budżetem.'),
+      pozycja: z
+        .string()
+        .max(120)
+        .optional()
+        .nullable()
+        .describe('Nazwa pozycji budżetu / kosztorysu (fragment). Puste = cały projekt.'),
     }),
     execute: async ({ projekt, pozycja }) => {
       try {
-        return await budgetAnswer(o.companyId, [projekt, pozycja].filter(Boolean).join(' '), { projectHint: projekt ?? null, lineHint: pozycja ?? null, withJournal: o.withJournal })
+        return await budgetAnswer(o.companyId, [projekt, pozycja].filter(Boolean).join(' '), {
+          projectHint: projekt ?? null,
+          lineHint: pozycja ?? null,
+          withJournal: o.withJournal,
+        })
       } catch (e) {
         o.missing.push(`Budżet projektu: ${(e as Error)?.message?.slice(0, 120) ?? 'błąd'}`)
         return 'brak danych – nie udało się wczytać budżetu projektu'

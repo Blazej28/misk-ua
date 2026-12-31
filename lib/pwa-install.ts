@@ -16,7 +16,7 @@ export interface BeforeInstallPromptEvent extends Event {
 let deferred: BeforeInstallPromptEvent | null = null
 let installedNow = false
 const listeners = new Set<() => void>()
-const notify = () => listeners.forEach((l) => l())
+const notify = () => listeners.forEach(l => l())
 
 export function captureInstallPrompt(e: Event) {
   e.preventDefault()
@@ -35,7 +35,7 @@ export function isInstalledWindow(): boolean {
   if (typeof window === 'undefined') return false
   if ((window.navigator as Navigator & { standalone?: boolean }).standalone === true) return true
   return ['standalone', 'fullscreen', 'minimal-ui', 'window-controls-overlay'].some(
-    (m) => window.matchMedia?.(`(display-mode: ${m})`).matches,
+    m => window.matchMedia?.(`(display-mode: ${m})`).matches,
   )
 }
 
@@ -64,7 +64,7 @@ export function useInstallPrompt() {
   useEffect(() => {
     const update = () => {
       setInstalled(installedNow || isInstalledWindow())
-      setTick((t) => t + 1)
+      setTick(t => t + 1)
     }
     update()
     listeners.add(update)

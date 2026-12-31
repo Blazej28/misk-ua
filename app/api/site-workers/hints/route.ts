@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { guardCompany } from '@/lib/invoicing/api-guard'
 import { acceptedHours } from '@/lib/site-workers/service'
+import { safeErrorStatus, safeErrorText } from '@/lib/security/safe-error'
 
 export const dynamic = 'force-dynamic'
 
@@ -27,10 +28,11 @@ export async function GET(request: NextRequest) {
     d.setUTCDate(0)
     to = d.toISOString().slice(0, 10)
   }
-  if (!from || !to || !DATE.test(from) || !DATE.test(to)) return NextResponse.json({ error: 'Podaj okres' }, { status: 400 })
+  if (!from || !to || !DATE.test(from) || !DATE.test(to))
+    return NextResponse.json({ error: 'Podaj okres' }, { status: 400 })
   try {
     return NextResponse.json({ from, to, workers: await acceptedHours(companyId!, from, to) })
   } catch (e) {
-    return NextResponse.json({ error: (e as Error).message }, { status: 500 })
+    return NextResponse.json({ error: safeErrorText(e) }, { status: safeErrorStatus(e) })
   }
 }

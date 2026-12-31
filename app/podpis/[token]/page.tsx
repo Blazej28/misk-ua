@@ -5,6 +5,7 @@
  * pobiera umowę podpisaną już przez firmę, podpisuje ją Profilem Zaufanym na gov.pl i wgrywa
  * podpisany plik. Firma dostaje wersję z dwoma podpisami (obie wersje zostają w kartotece).
  */
+import { APP_LOCALE } from '@/lib/country'
 import { useCallback, useEffect, useState } from 'react'
 import { useParams } from 'next/navigation'
 import { AlertTriangle, CheckCircle2, Download, ExternalLink, FileSignature, Loader2, Upload } from 'lucide-react'
@@ -13,7 +14,7 @@ import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { createClient } from '@/lib/supabase/client'
-import { PODPIS_ZAUFANY_URL } from '@/lib/hr/contracts/esign'
+import { PODPIS_ZAUFANY_URL, openSigner } from '@/lib/gov/open-signer'
 
 type Info = {
   company_name: string
@@ -59,7 +60,7 @@ export default function ContractSignLinkPage() {
     return data
   }
 
-  const send = async () => {
+  const send = async (file: File | null) => {
     if (!file) return
     setBusy(true)
     setUploadError('')
@@ -85,7 +86,9 @@ export default function ContractSignLinkPage() {
         <CardHeader>
           <CardTitle>Umowa do podpisu Profilem Zaufanym</CardTitle>
           <CardDescription>
-            {info ? `${info.company_name} przesyła umowę dla: ${info.worker_name}.` : 'Podpis jest bezpłatny i zajmuje kilka minut.'}
+            {info
+              ? `${info.company_name} przesyła umowę dla: ${info.worker_name}.`
+              : 'Podpis jest bezpłatny i zajmuje kilka minut.'}
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -100,29 +103,37 @@ export default function ContractSignLinkPage() {
             </div>
           ) : done || info.returned_at ? (
             <div className="text-center space-y-2 py-4">
-              <CheckCircle2 className="h-12 w-12 text-green-600 mx-auto" />
+              <CheckCircle2 className="h-12 w-12 text-green-700 dark:text-green-400 mx-auto" />
               <p className="font-semibold">Dziękujemy, podpisana umowa jest już w firmie</p>
-              <p className="text-sm text-muted-foreground">Zachowaj pobrany podpisany plik u siebie. Możesz zamknąć tę stronę.</p>
+              <p className="text-sm text-muted-foreground">
+                Zachowaj pobrany podpisany plik u siebie. Możesz zamknąć tę stronę.
+              </p>
             </div>
           ) : (
             <div className="min-w-0 space-y-3">
               <div className="min-w-0 rounded-lg border p-3 space-y-2">
                 <p className="text-sm font-medium">1. Pobierz umowę</p>
                 <p className="text-sm text-muted-foreground">
-                  <span className="break-all">Plik „{info.file_name}”</span> ma już podpis firmy. Zapisz go na komputerze albo w telefonie.
+                  <span className="break-all">Plik „{info.file_name}”</span> ma już podpis firmy. Zapisz go na
+                  komputerze albo w telefonie.
                 </p>
                 <Button asChild variant="outline" className="w-full" disabled={!info.download_url}>
-                  <a href={info.download_url ?? '#'} download={info.file_name}>
-                    <Download className="h-4 w-4 mr-2" /> Pobierz umowę
+                  <a href={info.download_url ?? '#'} download={info.file_name} onClick={() => openSigner()}>
+                    <Download className="h-4 w-4 mr-2" /> Pobierz umowę i przejdź do podpisu
                   </a>
                 </Button>
               </div>
               <div className="min-w-0 rounded-lg border p-3 space-y-2">
                 <p className="text-sm font-medium">2. Podpisz ją na gov.pl</p>
                 <ol className="list-decimal pl-5 text-sm text-muted-foreground space-y-1">
-                  <li>Kliknij przycisk niżej – otworzy się podpis.gov.pl.</li>
+                  <li>
+                    Na komputerze podpis.gov.pl otworzy się samo po pobraniu. Na telefonie kliknij przycisk niżej.
+                  </li>
                   <li>Dodaj pobrany plik: przeciągnij go na stronę albo „Wybierz dokument z dysku”.</li>
-                  <li>Kliknij „Podpisz”, wybierz „Podpis zaufany” i zaloguj się Profilem Zaufanym (bank, aplikacja mObywatel albo login i hasło).</li>
+                  <li>
+                    Kliknij „Podpisz”, wybierz „Podpis zaufany” i zaloguj się Profilem Zaufanym (bank, aplikacja
+                    mObywatel albo login i hasło).
+                  </li>
                   <li>Potwierdź podpis kodem z SMS-a albo w aplikacji.</li>
                   <li>Kliknij „Pobierz” – zapisze się plik z Twoim podpisem.</li>
                 </ol>
@@ -134,16 +145,27 @@ export default function ContractSignLinkPage() {
                 </Button>
               </div>
               <div className="min-w-0 rounded-lg border p-3 space-y-2">
-                <p className="text-sm font-medium">3. Wgraj podpisany plik</p>
-                <Input className="min-w-0 w-full" type="file" accept=".pdf,.xml,application/pdf,application/xml,text/xml" disabled={busy} onChange={e => setFile(e.target.files?.[0] ?? null)} />
+                <p className="text-sm font-medium">3. Wgraj podpisany plik (wyśle się od razu)</p>
+                <Input
+                  className="min-w-0 w-full"
+                  type="file"
+                  accept=".pdf,.xml,application/pdf,application/xml,text/xml"
+                  disabled={busy}
+                  onChange={e => {
+                    const f = e.target.files?.[0] ?? null
+                    setFile(f)
+                    void send(f)
+                  }}
+                />
                 {uploadError && <p className="text-sm text-red-600">{uploadError}</p>}
-                <Button onClick={send} disabled={!file || busy} className="w-full">
-                  {busy ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Upload className="h-4 w-4 mr-2" />} Wyślij podpisaną umowę
+                <Button onClick={() => send(file)} disabled={!file || busy} className="w-full">
+                  {busy ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Upload className="h-4 w-4 mr-2" />}{' '}
+                  Wyślij podpisaną umowę
                 </Button>
               </div>
               <p className="text-xs text-muted-foreground">
-                Link jest ważny do {new Date(info.expires_at).toLocaleDateString('pl-PL')}. Nie masz Profilu Zaufanego? Załóż go na gov.pl przez bank albo
-                podpisz umowę odręcznie i oddaj ją w firmie.
+                Link jest ważny do {new Date(info.expires_at).toLocaleDateString(APP_LOCALE)}. Nie masz Profilu
+                Zaufanego? Załóż go na gov.pl przez bank albo podpisz umowę odręcznie i oddaj ją w firmie.
               </p>
             </div>
           )}

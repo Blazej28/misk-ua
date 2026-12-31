@@ -8,8 +8,8 @@ export const dynamic = 'force-dynamic'
 
 /**
  * PATCH /api/messages/threads/{id}/case – sprawa klienta (tylko księgowa tej firmy, uczestniczka rozmowy):
- *   { action: 'take_over' }  – przejęcie rozmowy (MiSKA przestaje odpowiadać temu klientowi),
- *   { action: 'release' }    – oddanie rozmowy MiSCE,
+ *   { action: 'take_over' }  – przejęcie rozmowy (MiSKa przestaje odpowiadać temu klientowi),
+ *   { action: 'release' }    – oddanie rozmowy MiSCe,
  *   { action: 'status', status: 'new'|'waiting_accountant'|'in_progress'|'answered'|'closed' },
  *   { action: 'move', companyId } – przeniesienie do innej firmy klienta, którą księgowa też obsługuje.
  */
@@ -27,7 +27,8 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   let action: CaseAction | null = null
   if (body?.action === 'take_over' || body?.action === 'release') action = { action: body.action }
   else if (body?.action === 'status' && isCaseStatus(body.status)) action = { action: 'status', status: body.status }
-  else if (body?.action === 'move' && typeof body.companyId === 'string' && /^[0-9a-f-]{36}$/.test(body.companyId)) action = { action: 'move', companyId: body.companyId }
+  else if (body?.action === 'move' && typeof body.companyId === 'string' && /^[0-9a-f-]{36}$/.test(body.companyId))
+    action = { action: 'move', companyId: body.companyId }
   if (!action) return jsonError(400, 'Nieprawidłowa operacja')
 
   const r = await runCaseAction(c, action, { id: access.user.id, name: access.user.name || access.user.email })

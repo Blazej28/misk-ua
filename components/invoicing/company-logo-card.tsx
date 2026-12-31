@@ -50,7 +50,10 @@ export function CompanyLogoCard({ companyId }: { companyId: string }) {
   const save = async (value: string | null) => {
     setBusy(true)
     try {
-      await api('/api/invoicing/settings/logo', { method: 'PUT', body: JSON.stringify({ company_id: companyId, logo: value }) })
+      await api('/api/invoicing/settings/logo', {
+        method: 'PUT',
+        body: JSON.stringify({ company_id: companyId, logo: value }),
+      })
       setLogo(value)
       window.dispatchEvent(new CustomEvent(LOGO_CHANGED_EVENT, { detail: { companyId, logo: value } }))
       toast.success(value ? 'Logo zapisane' : 'Logo usunięte')
@@ -76,7 +79,9 @@ export function CompanyLogoCard({ companyId }: { companyId: string }) {
     <Card>
       <CardHeader>
         <CardTitle className="text-base">Logo firmy</CardTitle>
-        <CardDescription>Pojawi się na fakturach (podgląd i PDF) oraz w menu aplikacji dla tej firmy.</CardDescription>
+        <CardDescription>
+          Pojawi się na fakturach (podgląd i PDF) oraz na górnym pasku i na liście firm.
+        </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-4 sm:flex-row sm:items-center">
         <div

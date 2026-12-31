@@ -80,17 +80,26 @@ export default function InsuranceHistoryLinkPage() {
             </div>
           ) : done !== null ? (
             <div className="space-y-2 py-4 text-center">
-              <CheckCircle2 className="mx-auto h-12 w-12 text-green-600" />
-              <p className="font-semibold">Dziękujemy, przekazano {done} {done === 1 ? 'okres' : 'okresy'} ubezpieczenia</p>
-              <p className="text-sm text-muted-foreground">Plik nie został zapisany – firma widzi tylko daty okresów. Możesz zamknąć tę stronę.</p>
+              <CheckCircle2 className="mx-auto h-12 w-12 text-green-700 dark:text-green-400" />
+              <p className="font-semibold">
+                Dziękujemy, przekazano {done} {done === 1 ? 'okres' : 'okresy'} ubezpieczenia
+              </p>
+              <p className="text-sm text-muted-foreground">
+                Plik nie został zapisany – firma widzi tylko daty okresów. Możesz zamknąć tę stronę.
+              </p>
             </div>
           ) : (
             <div className="min-w-0 space-y-3">
-              {info.completed_at && <p className="text-sm text-muted-foreground">Historia została już przekazana. Możesz wgrać kolejny plik, np. brakujące świadectwo pracy.</p>}
+              {info.completed_at && (
+                <p className="text-sm text-muted-foreground">
+                  Historia została już przekazana. Możesz wgrać kolejny plik, np. brakujące świadectwo pracy.
+                </p>
+              )}
               <div className="space-y-2 rounded-lg border p-3">
                 <p className="text-sm font-medium">1. Pobierz wydruk z eZUS</p>
                 <p className="text-sm text-muted-foreground">
-                  Zaloguj się na eZUS (PUE ZUS), otwórz dane z konta ubezpieczonego (okresy ubezpieczeń) i zapisz je jako PDF. Zamiast tego możesz zrobić zdjęcie świadectw pracy.
+                  Zaloguj się na eZUS (PUE ZUS), otwórz dane z konta ubezpieczonego (okresy ubezpieczeń) i zapisz je
+                  jako PDF. Zamiast tego możesz zrobić zdjęcie świadectw pracy.
                 </p>
                 <Button asChild variant="outline" className="w-full">
                   <a href="https://www.zus.pl" target="_blank" rel="noreferrer">
@@ -100,13 +109,21 @@ export default function InsuranceHistoryLinkPage() {
               </div>
               <div className="space-y-2 rounded-lg border p-3">
                 <p className="text-sm font-medium">2. Wgraj plik</p>
-                <Input type="file" accept="application/pdf,image/jpeg,image/png,image/webp" onChange={e => setFile(e.target.files?.[0] ?? null)} />
+                <Input
+                  type="file"
+                  accept="application/pdf,image/jpeg,image/png,image/webp"
+                  onChange={e => setFile(e.target.files?.[0] ?? null)}
+                />
                 {uploadError && <p className="text-sm text-destructive">{uploadError}</p>}
                 <Button className="w-full" disabled={!file || busy} onClick={send}>
-                  {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Upload className="mr-2 h-4 w-4" />} Wyślij
+                  {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Upload className="mr-2 h-4 w-4" />}{' '}
+                  Wyślij
                 </Button>
               </div>
-              <p className="text-xs text-muted-foreground">Przekazanie jest dobrowolne. Zapisujemy tylko daty okresów ubezpieczenia i nazwy płatników, plik nie jest przechowywany.</p>
+              <p className="text-xs text-muted-foreground">
+                Przekazanie jest dobrowolne. Zapisujemy tylko daty okresów ubezpieczenia i nazwy płatników, plik nie
+                jest przechowywany.
+              </p>
             </div>
           )}
         </CardContent>

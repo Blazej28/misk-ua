@@ -2,10 +2,11 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
-import { History, Loader2, Undo2 } from 'lucide-react'
+import { History, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
+import type React from 'react'
 import { Button } from '@/components/ui/button'
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
 import { useApp } from '@/lib/context'
 import { useCompanyAccess } from '@/lib/use-company-access'
 import { isTeamAdminRole } from '@/lib/team'
@@ -28,12 +29,20 @@ const typing = () => {
   return !!el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))
 }
 
+/** Otwiera listę „Cofnij” (pozycja „Cofnij” w menu pod inicjałami). */
+export const OPEN_UNDO_EVENT = 'misk:open-undo'
+
+/** Otwiera listę. Z menu konta wołaj dopiero po jego zamknięciu (onCloseAutoFocus z preventDefault). */
+export function openUndo() {
+  window.dispatchEvent(new Event(OPEN_UNDO_EVENT))
+}
+
 /**
- * Duży przycisk „Cofnij” w górnym pasku: 10 ostatnich MOICH zmian w bieżącej firmie (nie innych osób).
+ * Lista „Cofnij” (od 14.12.2026 bez przycisku w górnym pasku – otwiera ją pozycja „Cofnij” w menu pod inicjałami): 10 ostatnich MOICH zmian w bieżącej firmie (nie innych osób).
  * „Cofnij” przy wpisie cofa ją razem z nowszymi (jak w edytorze tekstu). Ctrl+Z poza polem tekstowym otwiera listę.
  * Zapis zmian: historia działań (company_activity_log, migracja 289).
  */
-export function UndoButton({ className }: { className?: string }) {
+export function UndoButton({ className, children }: { className?: string; children?: React.ReactNode }) {
   const { activeCompany } = useApp()
   const companyId = activeCompany?.id ?? null
   const [open, setOpen] = useState(false)
@@ -68,13 +77,25 @@ export function UndoButton({ className }: { className?: string }) {
   // Ctrl+Z / Cmd+Z poza polem tekstowym: otwórz listę (cofnięcie potwierdza się Enterem albo kliknięciem)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'z' && !typing() && companyId) {
+      if (
+        (e.ctrlKey || e.metaKey) &&
+        !e.shiftKey &&
+        !e.altKey &&
+        e.key.toLowerCase() === 'z' &&
+        !typing() &&
+        companyId
+      ) {
         e.preventDefault()
         setOpen(true)
       }
     }
+    const onOpen = () => companyId && setOpen(true)
     window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
+    window.addEventListener(OPEN_UNDO_EVENT, onOpen)
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      window.removeEventListener(OPEN_UNDO_EVENT, onOpen)
+    }
   }, [companyId])
 
   const undoUpTo = async (index: number) => {
@@ -95,7 +116,10 @@ export function UndoButton({ className }: { className?: string }) {
       const j = (await r.json().catch(() => ({}))) as { error?: string; count?: number }
       if (!r.ok) throw new Error(j.error || AL_T.undoFailed)
       if (!j.count) toast.info(AL_T.nothingToUndo)
-      else toast.success(AL_T.undone(list.length === 1 ? list[0].label : `${list.length} × ${list[list.length - 1].label}`))
+      else
+        toast.success(
+          AL_T.undone(list.length === 1 ? list[0].label : `${list.length} × ${list[list.length - 1].label}`),
+        )
       setOpen(false)
       notifyListChanged(PURCHASES_CHANGED)
       notifyListChanged(SALES_CHANGED)
@@ -109,18 +133,22 @@ export function UndoButton({ className }: { className?: string }) {
     }
   }
 
-  if (!companyId) return null
+  if (!companyId) return <>{children}</>
   const fmt = (iso: string) =>
-    new Date(iso).toLocaleString(AL_T.dateLocale, { timeZone: AL_T.timeZone, day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
+    new Date(iso).toLocaleString(AL_T.dateLocale, {
+      timeZone: AL_T.timeZone,
+      day: '2-digit',
+      month: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+    })
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <Button variant="outline" title={AL_T.undoTitle} className={cn('h-10 gap-1.5 rounded-xl px-3 font-semibold', className)}>
-          <Undo2 className="h-[18px] w-[18px]" />
-          <span className="max-sm:hidden">{AL_T.undo}</span>
-        </Button>
-      </PopoverTrigger>
+      {/* Lista otwiera się pod elementem, przy którym stoi (menu pod inicjałami) */}
+      <PopoverAnchor asChild>
+        <div className={cn('inline-flex', className)}>{children}</div>
+      </PopoverAnchor>
       <PopoverContent align="end" className="w-[min(26rem,calc(100vw-1rem))] p-0">
         <div className="border-b px-3 py-2">
           <div className="text-sm font-semibold">{AL_T.undoMenuTitle}</div>
@@ -152,16 +180,28 @@ export function UndoButton({ className }: { className?: string }) {
                   onClick={() => void undoUpTo(i)}
                   className="shrink-0"
                 >
-                  {busy === i ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : i === 0 ? AL_T.undoThis : AL_T.undoUpTo(i + 1)}
+                  {busy === i ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : i === 0 ? (
+                    AL_T.undoThis
+                  ) : (
+                    AL_T.undoUpTo(i + 1)
+                  )}
                 </Button>
               </div>
             ))
           )}
         </div>
-        {canHistory && <Link href="/settings/historia" onClick={() => setOpen(false)} className="flex items-center gap-1.5 border-t px-3 py-2 text-xs text-primary hover:underline">
-          <History className="h-3.5 w-3.5" />
-          {AL_T.historyLink}
-        </Link>}
+        {canHistory && (
+          <Link
+            href="/settings/historia"
+            onClick={() => setOpen(false)}
+            className="flex items-center gap-1.5 border-t px-3 py-2 text-xs text-primary hover:underline"
+          >
+            <History className="h-3.5 w-3.5" />
+            {AL_T.historyLink}
+          </Link>
+        )}
       </PopoverContent>
     </Popover>
   )

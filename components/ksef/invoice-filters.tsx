@@ -3,13 +3,7 @@
 import { Search, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { useState } from 'react'
 
 interface InvoiceFiltersProps {
@@ -89,7 +83,7 @@ export function InvoiceFilters({
               placeholder="Numer faktury, NIP, nazwa..."
               className="pl-10"
               value={search}
-              onChange={(e) => handleSearchChange(e.target.value)}
+              onChange={e => handleSearchChange(e.target.value)}
             />
           </div>
         </div>
@@ -128,33 +122,18 @@ export function InvoiceFilters({
         {/* Date From */}
         <div className={hideDates ? 'hidden' : 'flex-1'}>
           <label className="text-sm font-medium">Od</label>
-          <Input
-            type="date"
-            className="mt-1"
-            value={dateFrom}
-            onChange={(e) => handleDateFromChange(e.target.value)}
-          />
+          <Input type="date" className="mt-1" value={dateFrom} onChange={e => handleDateFromChange(e.target.value)} />
         </div>
 
         {/* Date To */}
         <div className={hideDates ? 'hidden' : 'flex-1'}>
           <label className="text-sm font-medium">Do</label>
-          <Input
-            type="date"
-            className="mt-1"
-            value={dateTo}
-            onChange={(e) => handleDateToChange(e.target.value)}
-          />
+          <Input type="date" className="mt-1" value={dateTo} onChange={e => handleDateToChange(e.target.value)} />
         </div>
 
         {/* Reset Button */}
         {hasActiveFilters && (
-          <Button
-            variant="outline"
-            size="icon"
-            onClick={handleReset}
-            title="Wyczyść filtry"
-          >
+          <Button variant="outline" size="icon" onClick={handleReset} title="Wyczyść filtry">
             <X className="h-4 w-4" />
           </Button>
         )}

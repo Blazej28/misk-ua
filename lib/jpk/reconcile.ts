@@ -4,6 +4,7 @@ import { defaultBookingDate } from '@/lib/ksef/booking-month'
 import { monthBounds } from './vat-register'
 import { suggestVehicleBooking, type VehicleSuggestion } from '@/lib/vehicles/vat'
 import { companyVatVehicles } from '@/lib/vehicles/vat-server'
+import { allRows } from '@/lib/supabase/fetch-all'
 
 /**
  * Porównanie faktur zakupowych z JPK (Rejestry VAT i JPK → karta „Porównanie z JPK”).
@@ -37,12 +38,9 @@ export interface PurchaseReconciliation {
 const num = (v: unknown) => Math.round((Number(v) || 0) * 100) / 100
 
 /** Pure: które niezaksięgowane zakupy należą do miesiąca (reguła firmy: data wystawienia albo otrzymania). */
-export function pickUnbookedForMonth<T extends { issue_date: string | null; acquisition_date: string | null; review_status?: string | null }>(
-  rows: T[],
-  rule: string | null | undefined,
-  year: number,
-  month: number,
-): T[] {
+export function pickUnbookedForMonth<
+  T extends { issue_date: string | null; acquisition_date: string | null; review_status?: string | null },
+>(rows: T[], rule: string | null | undefined, year: number, month: number): T[] {
   const { from, to } = monthBounds(year, month)
   return rows.filter(r => {
     if (r.review_status === 'rejected' || r.review_status === 'hidden') return false
@@ -51,7 +49,11 @@ export function pickUnbookedForMonth<T extends { issue_date: string | null; acqu
   })
 }
 
-export async function loadPurchaseReconciliation(companyId: string, year: number, month: number): Promise<PurchaseReconciliation> {
+export async function loadPurchaseReconciliation(
+  companyId: string,
+  year: number,
+  month: number,
+): Promise<PurchaseReconciliation> {
   const supabase = createServiceRoleClient()
   const { from, to } = monthBounds(year, month)
   // Zapas ±40 dni: data otrzymania może być w innym miesiącu niż data wystawienia
@@ -63,15 +65,20 @@ export async function loadPurchaseReconciliation(companyId: string, year: number
   const [vehicles, { data: company }, { data: rows, error }] = await Promise.all([
     companyVatVehicles(companyId),
     supabase.from('companies').select('purchase_month_rule').eq('id', companyId).maybeSingle(),
-    supabase
-      .from('ksef_imported_invoices')
-      .select('id, invoice_number, seller_name, seller_nip, issue_date, acquisition_date, net_amount, vat_amount, gross_amount, net_pln, vat_pln, currency, review_status, photo_review_status, description_status, vehicle_id, xml_content')
-      .eq('company_id', companyId)
-      .eq('subject_type', 'Subject2')
-      .eq('booking_type', 'none')
-      .gte('issue_date', shift(from, -40))
-      .lte('issue_date', shift(to, 40))
-      .order('issue_date'),
+    allRows(
+      supabase
+        .from('ksef_imported_invoices')
+        .select(
+          'id, invoice_number, seller_name, seller_nip, issue_date, acquisition_date, net_amount, vat_amount, gross_amount, net_pln, vat_pln, currency, review_status, photo_review_status, description_status, vehicle_id, xml_content',
+        )
+        .eq('company_id', companyId)
+        .eq('subject_type', 'Subject2')
+        // koszt bez daty księgowania też nie wchodzi do rejestru VAT, więc trzeba go tu pokazać
+        .or('booking_type.eq.none,and(booking_type.eq.cost,booking_date.is.null)')
+        .gte('issue_date', shift(from, -40))
+        .lte('issue_date', shift(to, 40))
+        .order('issue_date'),
+    ),
   ])
   if (error) throw new Error(error.message)
   const rule = (company as { purchase_month_rule?: string | null } | null)?.purchase_month_rule
@@ -84,8 +91,8 @@ export async function loadPurchaseReconciliation(companyId: string, year: number
       seller_name: r.seller_name,
       seller_nip: r.seller_nip,
       issue_date: r.issue_date,
-      net: num(pln ? r.net_amount : r.net_pln ?? r.net_amount),
-      vat: num(pln ? r.vat_amount : r.vat_pln ?? r.vat_amount),
+      net: num(pln ? r.net_amount : (r.net_pln ?? r.net_amount)),
+      vat: num(pln ? r.vat_amount : (r.vat_pln ?? r.vat_amount)),
       gross: num(r.gross_amount),
       currency: r.currency ?? HOME_CURRENCY,
       photo_pending: r.photo_review_status === 'pending',

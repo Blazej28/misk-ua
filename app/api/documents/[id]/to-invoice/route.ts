@@ -1,3 +1,4 @@
+import { apiError } from '@/lib/http/api-errors'
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { jsonError, requireRowCompanyAccess } from '@/lib/auth/company-access'
@@ -13,12 +14,16 @@ export const maxDuration = 120
  */
 export async function POST(_request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
-  const g = await requireRowCompanyAccess('documents', id, { permission: 'invoices' })
+  const g = await requireRowCompanyAccess('documents', id, { permission: 'invoices', write: true })
   if (g.error) return g.error
-  if (!g.companyId) return jsonError(400, 'Dokument nie jest przypisany do firmy')
+  if (!g.companyId) return apiError(400, 'document_not_in_company')
   const sb = createServiceRoleClient()
   const linked = async () => {
-    const { data: doc } = await sb.from('documents').select('sales_invoice_id, ksef_invoice_id').eq('id', id).maybeSingle()
+    const { data: doc } = await sb
+      .from('documents')
+      .select('sales_invoice_id, ksef_invoice_id')
+      .eq('id', id)
+      .maybeSingle()
     return doc
   }
   const before = await linked()

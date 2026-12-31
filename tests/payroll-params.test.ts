@@ -25,9 +25,32 @@ describe('parametry płacowe', () => {
   it('silnik liczy ze zmienionych stawek', () => {
     const params = mergePayrollParams(defaultPayrollParams(2026).params, { 'rates.taxLow': 10 })
     const r = calculatePayroll({
-      month: '2026-03', params, absences: [], ytd: { socialBase: 0, taxBase: 0, youthExempt: 0 },
-      employee: { id: 'e', name: 'x', birthDate: '1980-01-01', pesel: null, pit2: true, ppk: false, elevatedCosts: false, youthRelief: true, student: false, fpRelief: false },
-      contract: { id: 'c', type: 'employment_contract', salary: 5000, salaryType: 'monthly', hoursPerWeek: 40, startDate: '2020-01-01', endDate: null },
+      month: '2026-03',
+      params,
+      absences: [],
+      ytd: { socialBase: 0, taxBase: 0, youthExempt: 0 },
+      employee: {
+        id: 'e',
+        name: 'x',
+        birthDate: '1980-01-01',
+        pesel: null,
+        pit2: true,
+        ppk: false,
+        elevatedCosts: false,
+        youthRelief: true,
+        student: false,
+        voluntarySickness: true,
+        fpRelief: false,
+      },
+      contract: {
+        id: 'c',
+        type: 'employment_contract',
+        salary: 5000,
+        salaryType: 'monthly',
+        hoursPerWeek: 40,
+        startDate: '2020-01-01',
+        endDate: null,
+      },
     })
     expect(r.pit).toBe(Math.round(4065 * 0.1 - 300))
   })

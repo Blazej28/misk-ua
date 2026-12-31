@@ -6,6 +6,9 @@
  * Tylko waluta główna wersji (pozostałe pomijane z adnotacją). Plik identyczny w PL, SK i UA.
  */
 
+import { APP_LOCALE } from '@/lib/country'
+import { round2 } from '@/lib/utils'
+
 export interface CashItem {
   date: string | null
   amount: number
@@ -36,8 +39,8 @@ export interface CashHorizon {
 }
 
 export const OVERDUE_GRACE_DAYS = 14
-const r2 = (n: number) => Math.round(n * 100) / 100
-export const addDays = (iso: string, n: number) => new Date(Date.parse(`${iso}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10)
+export const addDays = (iso: string, n: number) =>
+  new Date(Date.parse(`${iso}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10)
 
 /** Na który dzień przypada pozycja: przeterminowana = dziś (wydatek) albo dziś + 14 (wpływ optymistycznie). */
 function dayOf(it: CashItem, today: string, overdueShift: number): string {
@@ -78,24 +81,36 @@ export function forecast(input: CashInput, horizons: number[] = [30, 60, 90]): C
       outflows += o
       if (cautious < low.amount) low = { date: d, amount: cautious }
     }
-    return { days: h, end: days[h - 1], inflows: r2(inflows), outflows: r2(outflows), endCautious: r2(cautious), endOptimistic: r2(optimistic), low: { date: low.date, amount: r2(low.amount) } }
+    return {
+      days: h,
+      end: days[h - 1],
+      inflows: round2(inflows),
+      outflows: round2(outflows),
+      endCautious: round2(cautious),
+      endOptimistic: round2(optimistic),
+      low: { date: low.date, amount: round2(low.amount) },
+    }
   })
 }
 
 /** Średnia miesięczna z operacji z ostatnich `days` dni (kwoty dodatnie). */
 export function monthlyAverage(amounts: number[], days = 90): number {
   const sum = amounts.reduce((s, a) => s + Math.abs(a), 0)
-  return r2((sum / days) * 30)
+  return round2((sum / days) * 30)
 }
 
-const fmt = (n: number, cur: string) => `${Math.round(n).toLocaleString('pl-PL').replace(/ /g, ' ')} ${cur}`
+const fmt = (n: number, cur: string) => `${Math.round(n).toLocaleString(APP_LOCALE).replace(/ /g, ' ')} ${cur}`
 
 /** Tekst dla modelu (po polsku – MiSKa odpowiada w języku wersji). */
 export function forecastText(input: CashInput, res: CashHorizon[], currency: string, notes: string[] = []): string {
   const overdue = input.receivables.filter(r => !r.date || r.date < input.today)
   const sumOf = (l: CashItem[]) => l.reduce((s, x) => s + x.amount, 0)
   const top = (l: CashItem[], n = 3) =>
-    [...l].sort((a, b) => b.amount - a.amount).slice(0, n).map(x => `${x.label} ${fmt(x.amount, currency)}${x.date ? ` (${x.date})` : ''}`).join('; ')
+    [...l]
+      .sort((a, b) => b.amount - a.amount)
+      .slice(0, n)
+      .map(x => `${x.label} ${fmt(x.amount, currency)}${x.date ? ` (${x.date})` : ''}`)
+      .join('; ')
   return [
     `Prognoza gotówki od ${input.today} (waluta ${currency}). Saldo startowe: ${fmt(input.start, currency)} – ${input.startNote}.`,
     ...res.map(

@@ -1,7 +1,22 @@
 import { describe, expect, it } from 'vitest'
-import { cleanAccount, detectDuplicates, detectInvoiceOverlaps, mergeMonths, nameMatches, skeleton, type HrPerson } from '@/lib/hr/person-overlap/core'
+import {
+  cleanAccount,
+  detectDuplicates,
+  detectInvoiceOverlaps,
+  mergeMonths,
+  nameMatches,
+  skeleton,
+  type HrPerson,
+} from '@/lib/hr/person-overlap/core'
 
-const olena: HrPerson = { kind: 'attendance', id: 'w1', first_name: 'Olena', last_name: 'Kovalenko', pesel: '92071512345', contract_type: 'civil_law' }
+const olena: HrPerson = {
+  kind: 'attendance',
+  id: 'w1',
+  first_name: 'Olena',
+  last_name: 'Kovalenko',
+  pesel: '92071512345',
+  contract_type: 'civil_law',
+}
 
 describe('ta sama osoba w Kadrach i na fakturach', () => {
   it('zapisy imienia i nazwiska: łacinka, polski zapis, cyrylica', () => {
@@ -17,13 +32,32 @@ describe('ta sama osoba w Kadrach i na fakturach', () => {
 
   it('wykrywa po nazwie (prawdopodobne) i po NIP / rachunku (pewne)', () => {
     const invoices = [
-      { id: 'i1', seller_nip: '5260000000', seller_name: 'Olena Kovalenko', gross_amount: 3000, issue_date: '2026-10-31' },
-      { id: 'i2', seller_nip: '5260000000', seller_name: 'Olena Kovalenko', gross_amount: 2500, issue_date: '2026-11-30' },
+      {
+        id: 'i1',
+        seller_nip: '5260000000',
+        seller_name: 'Olena Kovalenko',
+        gross_amount: 3000,
+        issue_date: '2026-10-31',
+      },
+      {
+        id: 'i2',
+        seller_nip: '5260000000',
+        seller_name: 'Olena Kovalenko',
+        gross_amount: 2500,
+        issue_date: '2026-11-30',
+      },
       { id: 'i3', seller_nip: '1111111111', seller_name: 'Orlen SA', gross_amount: 200 },
     ]
     const byName = detectInvoiceOverlaps({ people: [olena], invoices })
     expect(byName).toHaveLength(1)
-    expect(byName[0]).toMatchObject({ otherKey: 'nip:5260000000', kinds: ['name'], strength: 'likely', invoiceIds: ['i1', 'i2'], total: 5500, lastDate: '2026-11-30' })
+    expect(byName[0]).toMatchObject({
+      otherKey: 'nip:5260000000',
+      kinds: ['name'],
+      strength: 'likely',
+      invoiceIds: ['i1', 'i2'],
+      total: 5500,
+      lastDate: '2026-11-30',
+    })
 
     const withNip = detectInvoiceOverlaps({ people: [{ ...olena, nip: 'PL 526-000-00-00' }], invoices })
     expect(withNip[0].kinds).toEqual(['nip', 'name'])
@@ -41,7 +75,10 @@ describe('ta sama osoba w Kadrach i na fakturach', () => {
   })
 
   it('B2B wystawia faktury normalnie – bez ostrzeżenia', () => {
-    const r = detectInvoiceOverlaps({ people: [{ ...olena, contract_type: 'b2b' }], invoices: [{ id: 'i1', seller_nip: null, seller_name: 'Olena Kovalenko' }] })
+    const r = detectInvoiceOverlaps({
+      people: [{ ...olena, contract_type: 'b2b' }],
+      invoices: [{ id: 'i1', seller_nip: null, seller_name: 'Olena Kovalenko' }],
+    })
     expect(r).toHaveLength(0)
   })
 
@@ -60,7 +97,15 @@ describe('ta sama osoba w Kadrach i na fakturach', () => {
 
   it('rachunek i zestawienie miesięcy', () => {
     expect(cleanAccount('PL 12 1020 1026 0000 0002 0123 4567')).toBe('12102010260000000201234567')
-    expect(mergeMonths([{ period: '2026-10', amount: 3000 }], [{ period: '2026-10', amount: 2500 }, { period: '2026-11', amount: 1 }])).toEqual([
+    expect(
+      mergeMonths(
+        [{ period: '2026-10', amount: 3000 }],
+        [
+          { period: '2026-10', amount: 2500 },
+          { period: '2026-11', amount: 1 },
+        ],
+      ),
+    ).toEqual([
       { period: '2026-11', hr: 0, invoices: 1 },
       { period: '2026-10', hr: 3000, invoices: 2500 },
     ])

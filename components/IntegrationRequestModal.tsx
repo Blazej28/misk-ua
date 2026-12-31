@@ -13,13 +13,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { useApp } from '@/lib/context'
 import { useToast } from '@/components/ui/use-toast'
 
@@ -28,10 +22,7 @@ interface IntegrationRequestModalProps {
   trigger?: React.ReactNode
 }
 
-export function IntegrationRequestModal({
-  companyId,
-  trigger,
-}: IntegrationRequestModalProps) {
+export function IntegrationRequestModal({ companyId, trigger }: IntegrationRequestModalProps) {
   const { currentUser } = useApp()
   const { toast } = useToast()
   const [open, setOpen] = useState(false)
@@ -145,9 +136,7 @@ export function IntegrationRequestModal({
               id="system_name"
               placeholder="np. Allegro, InPost, Payu"
               value={formData.system_name}
-              onChange={(e) =>
-                setFormData({ ...formData, system_name: e.target.value })
-              }
+              onChange={e => setFormData({ ...formData, system_name: e.target.value })}
               disabled={isLoading}
               required
             />
@@ -160,9 +149,7 @@ export function IntegrationRequestModal({
               id="description"
               placeholder="Opisz, do czego Ci potrzebna ta integracja i jakie dane chciałbyś wymienić"
               value={formData.description}
-              onChange={(e) =>
-                setFormData({ ...formData, description: e.target.value })
-              }
+              onChange={e => setFormData({ ...formData, description: e.target.value })}
               disabled={isLoading}
               rows={4}
               required
@@ -174,9 +161,7 @@ export function IntegrationRequestModal({
             <Label htmlFor="priority">Priorytet</Label>
             <Select
               value={formData.priority}
-              onValueChange={(value) =>
-                setFormData({ ...formData, priority: value })
-              }
+              onValueChange={value => setFormData({ ...formData, priority: value })}
               disabled={isLoading}
             >
               <SelectTrigger id="priority">
@@ -197,9 +182,7 @@ export function IntegrationRequestModal({
               id="contact_email"
               type="email"
               value={formData.contact_email}
-              onChange={(e) =>
-                setFormData({ ...formData, contact_email: e.target.value })
-              }
+              onChange={e => setFormData({ ...formData, contact_email: e.target.value })}
               disabled={isLoading}
               required
             />
@@ -207,19 +190,10 @@ export function IntegrationRequestModal({
 
           {/* Buttons */}
           <div className="flex gap-2 pt-4">
-            <Button
-              type="submit"
-              disabled={isLoading}
-              className="flex-1"
-            >
+            <Button type="submit" disabled={isLoading} className="flex-1">
               {isLoading ? 'Wysyłanie...' : 'Wyślij zgłoszenie'}
             </Button>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => setOpen(false)}
-              disabled={isLoading}
-            >
+            <Button type="button" variant="outline" onClick={() => setOpen(false)} disabled={isLoading}>
               Anuluj
             </Button>
           </div>

@@ -1,7 +1,20 @@
+import { allRows, rowsIn } from '@/lib/supabase/fetch-all'
+import { APP_LOCALE } from '@/lib/country'
+import { insertDocuments } from '@/lib/documents/store'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { moduleDisabledMessage } from '@/lib/modules/server'
-import { consumption, formatRegistration, lastOdometer, matchVehicle, normalizeRegistration, round2, type Vehicle, type VehicleEvent } from './core'
+import {
+  consumption,
+  formatRegistration,
+  lastOdometer,
+  matchVehicle,
+  normalizeRegistration,
+  type Vehicle,
+  type VehicleEvent,
+} from './core'
 import { EMPTY_READING, mergeReadings, readFuelFiles, type FuelReading } from './ai'
+import { round2 } from '@/lib/utils'
+import { todayInCountry } from '@/lib/today'
 
 /**
  * Tankowanie z AI — wspólne dla uploadu w aplikacji i WhatsAppa:
@@ -26,14 +39,23 @@ export interface VehicleWithOdo extends Vehicle {
 
 /** Aktywne auta firmy z ostatnim przebiegiem. */
 export async function vehiclesWithOdometer(supabase: DB, companyId: string): Promise<VehicleWithOdo[]> {
-  const { data: vs } = await supabase.from('vehicles').select('*').eq('company_id', companyId).is('archived_at', null).order('registration')
+  const { data: vs } = await supabase
+    .from('vehicles')
+    .select('*')
+    .eq('company_id', companyId)
+    .is('archived_at', null)
+    .order('registration')
   const list = (vs ?? []) as Vehicle[]
   if (list.length === 0) return []
-  const { data: evs } = await supabase
-    .from('vehicle_events')
-    .select('vehicle_id, odometer, status')
-    .in('vehicle_id', list.map(v => v.id))
-    .not('odometer', 'is', null)
+  const { data: evs } = await rowsIn(
+    list.map(v => v.id),
+    part =>
+      supabase
+        .from('vehicle_events')
+        .select('vehicle_id, odometer, status')
+        .in('vehicle_id', part)
+        .not('odometer', 'is', null),
+  )
   const byVehicle = new Map<string, { odometer: number | null; status: 'draft' | 'done' }[]>()
   for (const e of (evs ?? []) as { vehicle_id: string; odometer: number | null; status: 'draft' | 'done' }[]) {
     const arr = byVehicle.get(e.vehicle_id) ?? []
@@ -55,9 +77,13 @@ export async function companyHasVehicles(companyId: string): Promise<boolean> {
 }
 
 /** Faktura zakupowa z KSeF pasująca do paragonu: ta sama kwota (±0,05 zł), data ±7 dni, zgodny NIP sprzedawcy, jeśli znany. */
-export async function findKsefInvoice(supabase: DB, companyId: string, r: Pick<FuelReading, 'amount' | 'date' | 'sellerNip' | 'invoiceNumber'>) {
+export async function findKsefInvoice(
+  supabase: DB,
+  companyId: string,
+  r: Pick<FuelReading, 'amount' | 'date' | 'sellerNip' | 'invoiceNumber'>,
+) {
   if (r.amount === null) return null
-  const date = r.date ?? new Date().toISOString().slice(0, 10)
+  const date = r.date ?? todayInCountry()
   const from = new Date(Date.parse(date) - 7 * 86_400_000).toISOString().slice(0, 10)
   const to = new Date(Date.parse(date) + 7 * 86_400_000).toISOString().slice(0, 10)
   const { data } = await supabase
@@ -70,9 +96,19 @@ export async function findKsefInvoice(supabase: DB, companyId: string, r: Pick<F
     .gte('gross_amount', r.amount - 0.05)
     .lte('gross_amount', r.amount + 0.05)
     .limit(10)
-  const rows = (data ?? []) as { id: string; invoice_number: string | null; seller_nip: string | null; seller_name: string | null; gross_amount: number; issue_date: string; vehicle_id: string | null }[]
+  const rows = (data ?? []) as {
+    id: string
+    invoice_number: string | null
+    seller_nip: string | null
+    seller_name: string | null
+    gross_amount: number
+    issue_date: string
+    vehicle_id: string | null
+  }[]
   const nipOk = rows.filter(x => !r.sellerNip || (x.seller_nip ?? '').replace(/\D/g, '') === r.sellerNip)
-  const byNumber = r.invoiceNumber ? nipOk.find(x => (x.invoice_number ?? '').replace(/\s/g, '') === r.invoiceNumber!.replace(/\s/g, '')) : null
+  const byNumber = r.invoiceNumber
+    ? nipOk.find(x => (x.invoice_number ?? '').replace(/\s/g, '') === r.invoiceNumber!.replace(/\s/g, ''))
+    : null
   return byNumber ?? (nipOk.length === 1 ? nipOk[0] : null)
 }
 
@@ -110,13 +146,21 @@ export interface RefuelResult {
   message: string
 }
 
-const fmtNum = (n: number, d = 0) => n.toLocaleString('pl-PL', { minimumFractionDigits: d, maximumFractionDigits: d })
+const fmtNum = (n: number, d = 0) =>
+  n.toLocaleString(APP_LOCALE, { minimumFractionDigits: d, maximumFractionDigits: d })
 
-export function refuelSummary(r: { vehicle: { registration: string } | null; reading: FuelReading; per100: number | null; complete: boolean; extra?: string[] }): string {
+export function refuelSummary(r: {
+  vehicle: { registration: string } | null
+  reading: FuelReading
+  per100: number | null
+  complete: boolean
+  extra?: string[]
+}): string {
   const parts: string[] = []
   if (r.reading.odometer !== null) parts.push(`${fmtNum(r.reading.odometer)} km`)
   if (r.reading.liters !== null) parts.push(`${fmtNum(r.reading.liters, 2)} l`)
-  if (r.reading.amount !== null) parts.push(`${fmtNum(r.reading.amount, 2)} ${r.reading.currency === 'UAH' ? 'грн' : r.reading.currency}`)
+  if (r.reading.amount !== null)
+    parts.push(`${fmtNum(r.reading.amount, 2)} ${r.reading.currency === 'UAH' ? 'грн' : r.reading.currency}`)
   if (r.per100 !== null) parts.push(`spalanie ${fmtNum(r.per100, 1)} l/100 km`)
   const head = r.vehicle ? `Tankowanie ${formatRegistration(r.vehicle.registration)}` : 'Tankowanie (auto do wybrania)'
   let msg = `${head}: ${parts.join(', ') || 'brak odczytanych danych'}.`
@@ -139,14 +183,25 @@ export async function recordRefuel(opts: {
   vehicleId?: string | null
   phone?: string | null
   /** Ręczne poprawki z formularza (nadpisują odczyt AI) */
-  manual?: Partial<Pick<FuelReading, 'odometer' | 'liters' | 'amount' | 'date'>> & { fullTank?: boolean; notes?: string | null }
+  manual?: Partial<Pick<FuelReading, 'odometer' | 'liters' | 'amount' | 'date'>> & {
+    fullTank?: boolean
+    notes?: string | null
+  }
   /** Wiadomość wprost mówi o tankowaniu (WhatsApp): zapisujemy, nawet gdy AI nie jest pewne */
   forced?: boolean
 }): Promise<RefuelResult> {
   const supabase = createServiceRoleClient()
-  const fileReading = await readFuelFiles(opts.files, opts.companyId)
+  const fileReading = await readFuelFiles(opts.files, opts.companyId, opts.userId)
   let reading = fileReading
-  const empty = (msg: string): RefuelResult => ({ handled: false, event: null, vehicle: null, complete: false, reading, per100: null, message: msg })
+  const empty = (msg: string): RefuelResult => ({
+    handled: false,
+    event: null,
+    vehicle: null,
+    complete: false,
+    reading,
+    per100: null,
+    message: msg,
+  })
 
   // Szkic z WhatsAppa z ostatnich 30 minut (licznik albo paragon przyszedł wcześniej)
   let draft: VehicleEvent | null = null
@@ -192,11 +247,15 @@ export async function recordRefuel(opts: {
   if (!vehicle) {
     vehicle = matchVehicle(vehicles, { registration: reading.registration, odometer: reading.odometer }).vehicle
     if (!vehicle && vehicles.length > 1) {
-      extra.push(`Nie rozpoznałem auta — odpisz numerem rejestracyjnym (${vehicles.map(v => formatRegistration(v.registration)).join(', ')}) albo wybierz je w aplikacji.`)
+      extra.push(
+        `Nie rozpoznałem auta — odpisz numerem rejestracyjnym (${vehicles.map(v => formatRegistration(v.registration)).join(', ')}) albo wybierz je w aplikacji.`,
+      )
     }
   }
   if (vehicle && reading.odometer !== null && reading.odometer < vehicle.lastOdometer && !draft?.odometer) {
-    extra.push(`Uwaga: przebieg jest niższy niż ostatni zapisany (${fmtNum(vehicle.lastOdometer)} km) — sprawdź zdjęcie.`)
+    extra.push(
+      `Uwaga: przebieg jest niższy niż ostatni zapisany (${fmtNum(vehicle.lastOdometer)} km) — sprawdź zdjęcie.`,
+    )
   }
 
   // Pliki: rola wg formularza albo wg odczytu AI
@@ -216,7 +275,7 @@ export async function recordRefuel(opts: {
 
   const complete = reading.odometer !== null && (reading.amount !== null || reading.liters !== null)
   const status: 'draft' | 'done' = opts.source === 'whatsapp' && !complete ? 'draft' : 'done'
-  const eventDate = reading.date ?? new Date().toISOString().slice(0, 10)
+  const eventDate = reading.date ?? todayInCountry()
 
   // Faktura z KSeF (gdy już przyszła) — wtedy paragon nie trafia osobno do „Moje dokumenty”
   let ksefId = draft?.ksef_invoice_id ?? null
@@ -225,40 +284,39 @@ export async function recordRefuel(opts: {
     const inv = await findKsefInvoice(supabase, opts.companyId, reading)
     if (inv) {
       ksefId = inv.id
-      if (vehicle && !inv.vehicle_id) await supabase.from('ksef_imported_invoices').update({ vehicle_id: vehicle.id }).eq('id', inv.id)
+      if (vehicle && !inv.vehicle_id)
+        await supabase.from('ksef_imported_invoices').update({ vehicle_id: vehicle.id }).eq('id', inv.id)
       extra.push(`Połączyłem z fakturą ${inv.invoice_number ?? ''} z KSeF.`.replace('  ', ' '))
     }
   }
   if (!ksefId && !documentId && receiptFile && reading.hasDocument) {
-    const { data: doc } = await supabase
-      .from('documents')
-      .insert({
-        company_id: opts.companyId,
-        file_name: `Paliwo ${vehicle ? formatRegistration(vehicle.registration) + ' ' : ''}${eventDate}`,
-        original_file_name: receiptFile.name,
-        document_type: reading.documentKind === 'invoice' ? 'cost_invoice' : 'receipt',
-        description: 'Tankowanie (dodane z modułu Pojazdy)',
-        file_path: receiptFile.url.replace(/^\/api\/files\//, ''),
-        file_url: receiptFile.url,
-        mime_type: receiptFile.mime,
-        file_size: receiptFile.bytes.length,
-        status: 'received',
-        source: opts.source === 'whatsapp' ? 'whatsapp' : 'upload',
-        uploaded_by: opts.userId,
-        month: eventDate.slice(0, 7),
-        amount: reading.amount,
-        currency: reading.amount === null ? null : reading.currency,
-        doc_date: reading.date,
-        counterparty: reading.station,
-        ai_invoice_number: reading.invoiceNumber,
-        ai_issue_date: reading.date,
-        ai_contractor_nip: reading.sellerNip,
-        ai_contractor_name: reading.station,
-        ai_gross_amount: reading.amount,
-        ai_currency: reading.currency,
-        vehicle_id: vehicle?.id ?? null,
-        is_test_data: false,
-      })
+    const { data: doc } = await insertDocuments(supabase, {
+      company_id: opts.companyId,
+      file_name: `Paliwo ${vehicle ? formatRegistration(vehicle.registration) + ' ' : ''}${eventDate}`,
+      original_file_name: receiptFile.name,
+      document_type: reading.documentKind === 'invoice' ? 'cost_invoice' : 'receipt',
+      description: 'Tankowanie (dodane z modułu Pojazdy)',
+      file_path: receiptFile.url.replace(/^\/api\/files\//, ''),
+      file_url: receiptFile.url,
+      mime_type: receiptFile.mime,
+      file_size: receiptFile.bytes.length,
+      status: 'received',
+      source: opts.source === 'whatsapp' ? 'whatsapp' : 'upload',
+      uploaded_by: opts.userId,
+      month: eventDate.slice(0, 7),
+      amount: reading.amount,
+      currency: reading.amount === null ? null : reading.currency,
+      doc_date: reading.date,
+      counterparty: reading.station,
+      ai_invoice_number: reading.invoiceNumber,
+      ai_issue_date: reading.date,
+      ai_contractor_nip: reading.sellerNip,
+      ai_contractor_name: reading.station,
+      ai_gross_amount: reading.amount,
+      ai_currency: reading.currency,
+      vehicle_id: vehicle?.id ?? null,
+      is_test_data: false,
+    })
       .select('id')
       .single()
     documentId = doc?.id ?? null
@@ -291,19 +349,26 @@ export async function recordRefuel(opts: {
   }
   const saved = draft
     ? await supabase.from('vehicle_events').update(row).eq('id', draft.id).select('*').single()
-    : await supabase.from('vehicle_events').insert({ ...row, created_by: opts.userId }).select('*').single()
+    : await supabase
+        .from('vehicle_events')
+        .insert({ ...row, created_by: opts.userId })
+        .select('*')
+        .single()
   if (saved.error) throw new Error(saved.error.message)
   const event = saved.data as VehicleEvent
-  if (documentId && vehicle) await supabase.from('documents').update({ vehicle_id: vehicle.id }).eq('id', documentId).is('vehicle_id', null)
+  if (documentId && vehicle)
+    await supabase.from('documents').update({ vehicle_id: vehicle.id }).eq('id', documentId).is('vehicle_id', null)
 
   // Spalanie na odcinku zakończonym tym tankowaniem
   let per100: number | null = null
   if (vehicle && status === 'done') {
-    const { data: fuel } = await supabase
-      .from('vehicle_events')
-      .select('id, kind, status, event_date, odometer, liters, full_tank')
-      .eq('vehicle_id', vehicle.id)
-      .eq('kind', 'fuel')
+    const { data: fuel } = await allRows(
+      supabase
+        .from('vehicle_events')
+        .select('id, kind, status, event_date, odometer, liters, full_tank')
+        .eq('vehicle_id', vehicle.id)
+        .eq('kind', 'fuel'),
+    )
     const c = consumption((fuel ?? []) as VehicleEvent[])
     per100 = c.points.find(p => p.eventId === event.id)?.per100 ?? null
   }
@@ -332,10 +397,17 @@ export async function assignVehicleByReply(companyId: string, phone: string, bod
     .limit(1)
   const e = data?.[0] as { id: string; document_id: string | null; ksef_invoice_id: string | null } | undefined
   if (!e) return null
-  await supabase.from('vehicle_events').update({ vehicle_id: v.id, updated_at: new Date().toISOString() }).eq('id', e.id)
-  if (e.document_id) await supabase.from('documents').update({ vehicle_id: v.id }).eq('id', e.document_id).is('vehicle_id', null)
-  if (e.ksef_invoice_id) await supabase.from('ksef_imported_invoices').update({ vehicle_id: v.id }).eq('id', e.ksef_invoice_id).is('vehicle_id', null)
+  await supabase
+    .from('vehicle_events')
+    .update({ vehicle_id: v.id, updated_at: new Date().toISOString() })
+    .eq('id', e.id)
+  if (e.document_id)
+    await supabase.from('documents').update({ vehicle_id: v.id }).eq('id', e.document_id).is('vehicle_id', null)
+  if (e.ksef_invoice_id)
+    await supabase
+      .from('ksef_imported_invoices')
+      .update({ vehicle_id: v.id })
+      .eq('id', e.ksef_invoice_id)
+      .is('vehicle_id', null)
   return `Przypisałem tankowanie do ${formatRegistration(v.registration)}.`
 }
-
-export { round2 }

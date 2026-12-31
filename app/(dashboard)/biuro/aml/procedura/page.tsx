@@ -1,17 +1,31 @@
 'use client'
 
-import { Suspense } from 'react'
+import { Suspense, useEffect, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
-import { Printer } from 'lucide-react'
+import { Loader2, Printer } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { procedureText } from '@/lib/aml/texts'
-import { fmtDay } from '@/components/office/aml/aml-ui'
+import type { ProcedureDoc } from '@/lib/aml/procedure-core'
+import { amlApi } from '@/components/office/aml/aml-ui'
 
-/** Wzór wewnętrznej procedury AML biura do wydruku (Panel biura → AML → Procedura i szkolenia). */
+/**
+ * Procedura AML biura do wydruku (Panel biura → AML → Procedura i szkolenia): ?office=<firma biura>,
+ * ?wersja=<id> – przyjęta wersja w brzmieniu z dnia przyjęcia; bez niej – wersja według obecnej ustawy.
+ */
 function Procedure() {
   const sp = useSearchParams()
-  const adopted = sp?.get('data') || null
-  const doc = procedureText({ office: sp?.get('biuro') || '…', responsible: sp?.get('osoba') || null, adopted: adopted ? fmtDay(adopted) : null })
+  const office = sp?.get('office') ?? ''
+  const id = sp?.get('wersja') ?? ''
+  const [doc, setDoc] = useState<ProcedureDoc | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  useEffect(() => {
+    amlApi<{ doc: ProcedureDoc }>(
+      `/api/office/aml/procedure?${new URLSearchParams({ ...(office ? { office } : {}), ...(id ? { id } : {}) })}`,
+    )
+      .then(d => setDoc(d.doc))
+      .catch(e => setError((e as Error).message))
+  }, [office, id])
+  if (error) return <p className="p-6 text-red-700">{error}</p>
+  if (!doc) return <Loader2 className="mx-auto my-10 h-6 w-6 animate-spin text-muted-foreground" />
   return (
     <div className="mx-auto max-w-3xl space-y-4 bg-white p-6 text-black print:p-0">
       <div className="flex justify-end print:hidden">

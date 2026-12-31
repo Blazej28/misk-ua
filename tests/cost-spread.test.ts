@@ -38,9 +38,20 @@ describe('wartości domyślne rozłożenia', () => {
   })
 
   it('faktura wygrywa z kategorią, kategoria z nazwą', () => {
-    expect(resolveSpread({ mode: 'spread', months: 6 }, { mode: 'monthly', name: 'X' })).toMatchObject({ mode: 'spread', months: 6, source: 'invoice' })
-    expect(resolveSpread(null, { mode: 'monthly', name: 'Ubezpieczenia' })).toMatchObject({ mode: 'monthly', source: 'category' })
-    expect(resolveSpread({ mode: null }, { name: 'Ubezpieczenia' })).toMatchObject({ mode: 'spread', months: 12, source: 'default' })
+    expect(resolveSpread({ mode: 'spread', months: 6 }, { mode: 'monthly', name: 'X' })).toMatchObject({
+      mode: 'spread',
+      months: 6,
+      source: 'invoice',
+    })
+    expect(resolveSpread(null, { mode: 'monthly', name: 'Ubezpieczenia' })).toMatchObject({
+      mode: 'monthly',
+      source: 'category',
+    })
+    expect(resolveSpread({ mode: null }, { name: 'Ubezpieczenia' })).toMatchObject({
+      mode: 'spread',
+      months: 12,
+      source: 'default',
+    })
     expect(resolveSpread({ mode: 'spread', months: 999 }, null).months).toBe(60)
   })
 })
@@ -60,9 +71,24 @@ describe('allocate', () => {
 
 describe('zestawienia', () => {
   const items = [
-    item({ net: 1200, date: '2025-07-01', category_id: 'ub', spread: { mode: 'spread', months: 12, source: 'default' } }),
-    item({ net: 3000, date: '2026-01-05', category_id: 'bi', spread: { mode: 'monthly', months: 1, source: 'default' } }),
-    item({ net: 3000, date: '2026-02-05', category_id: 'bi', spread: { mode: 'monthly', months: 1, source: 'default' } }),
+    item({
+      net: 1200,
+      date: '2025-07-01',
+      category_id: 'ub',
+      spread: { mode: 'spread', months: 12, source: 'default' },
+    }),
+    item({
+      net: 3000,
+      date: '2026-01-05',
+      category_id: 'bi',
+      spread: { mode: 'monthly', months: 1, source: 'default' },
+    }),
+    item({
+      net: 3000,
+      date: '2026-02-05',
+      category_id: 'bi',
+      spread: { mode: 'monthly', months: 1, source: 'default' },
+    }),
     item({ net: 600, date: '2026-02-10', category_id: 'ma' }),
     item({ net: 5000, date: '2026-03-10', category_id: 'ma', project_id: 'p1' }),
   ]
@@ -93,19 +119,46 @@ describe('zestawienia', () => {
 
   it('opłacalność projektu: przychód - koszt, marża %', () => {
     const p = projectProfitability(
-      [{ id: 'p1', name: 'Biurowiec', status: 'active', buyer_name: null, start_date: null, end_date: null }, { id: 'p2', name: 'Pusty', status: 'active', buyer_name: null, start_date: null, end_date: null }],
-      [{ project_id: 'p1', net: 8000 }, { project_id: 'p1', net: 2000 }],
+      [
+        { id: 'p1', name: 'Biurowiec', status: 'active', buyer_name: null, start_date: null, end_date: null },
+        { id: 'p2', name: 'Pusty', status: 'active', buyer_name: null, start_date: null, end_date: null },
+      ],
+      [
+        { project_id: 'p1', net: 8000 },
+        { project_id: 'p1', net: 2000 },
+      ],
       items,
     )
-    expect(p.rows[0]).toMatchObject({ id: 'p1', revenue: 10000, costs: 5000, margin: 5000, marginPct: 50, revenueCount: 2, costCount: 1 })
+    expect(p.rows[0]).toMatchObject({
+      id: 'p1',
+      revenue: 10000,
+      costs: 5000,
+      margin: 5000,
+      marginPct: 50,
+      revenueCount: 2,
+      costCount: 1,
+    })
     expect(p.rows[1]).toMatchObject({ id: 'p2', margin: 0, marginPct: null })
     expect(p.totals).toMatchObject({ revenue: 10000, costs: 5000, margin: 5000, marginPct: 50 })
   })
 
   it('kolejność projektów: w trakcie na górze, w grupie alfabetycznie (polskie litery)', () => {
-    const mk = (id: string, name: string, status: string) => ({ id, name, status, buyer_name: null, start_date: null, end_date: null })
+    const mk = (id: string, name: string, status: string) => ({
+      id,
+      name,
+      status,
+      buyer_name: null,
+      start_date: null,
+      end_date: null,
+    })
     const p = projectProfitability(
-      [mk('a', 'Żerań', 'active'), mk('b', 'Almar', 'finished'), mk('c', 'Łódź', 'active'), mk('d', 'invest', 'active'), mk('e', 'Bemowo', 'settled')],
+      [
+        mk('a', 'Żerań', 'active'),
+        mk('b', 'Almar', 'finished'),
+        mk('c', 'Łódź', 'active'),
+        mk('d', 'invest', 'active'),
+        mk('e', 'Bemowo', 'settled'),
+      ],
       [],
       [],
     )
@@ -141,8 +194,14 @@ describe('faktury wiersza zestawienia', () => {
   })
 
   it('tylko projekty albo tylko koszty ogólne', () => {
-    expect(invoicesInGroup(items, { field: 'category', key: 'none', from: '2026-01-01', to: '2026-12-31', part: 'project' }).total).toBe(80)
-    expect(invoicesInGroup(items, { field: 'category', key: 'none', from: '2026-01-01', to: '2026-12-31', part: 'overhead' }).rows).toHaveLength(1)
+    expect(
+      invoicesInGroup(items, { field: 'category', key: 'none', from: '2026-01-01', to: '2026-12-31', part: 'project' })
+        .total,
+    ).toBe(80)
+    expect(
+      invoicesInGroup(items, { field: 'category', key: 'none', from: '2026-01-01', to: '2026-12-31', part: 'overhead' })
+        .rows,
+    ).toHaveLength(1)
   })
 
   it('liczba faktur w zestawieniu to faktury, nie pozycje', () => {

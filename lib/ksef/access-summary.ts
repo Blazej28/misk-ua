@@ -2,6 +2,7 @@
  * „Kto ma jaki dostęp do KSeF” dla jednej firmy – dane do karty w Integracje → KSeF i do czerwonego paska
  * przy wysyłce. Tylko serwer.
  */
+import { readChecked } from '@/lib/supabase/checked'
 import { X509Certificate } from 'crypto'
 import { accountantIds, openSecret, type CredentialCheck } from '@/lib/ksef/credentials'
 import { ksefCredentials } from '@/lib/ksef/ksef-client'
@@ -83,6 +84,11 @@ export function permissionsPl(p: string[]): string {
   return p.map(x => PERM_PL[x] ?? x).join(', ')
 }
 
+/** Czy zapisany dostęp to certyfikat KSeF (a nie token) */
+function isCertificate(sealed: string | null | undefined): boolean {
+  return !!sealed && openSecret(sealed)?.type === 'certificate'
+}
+
 function certValidTo(sealed: string): string | null {
   const s = openSecret(sealed)
   if (!s || s.type !== 'certificate') return null
@@ -102,19 +108,29 @@ export async function accessSummary(
   const accIds = await accountantIds(supabase, companyId)
   const isAccountant = accIds.includes(String(me.id))
 
-  const { data: tokens } = await supabase
-    .from('ksef_credentials')
-    .select('id, user_id, user_name, can_read, can_write, permissions, company_checks, last_used_at, last_error, created_at, valid_until')
-    .eq('kind', 'company_token')
-    .eq('company_id', companyId)
-    .is('revoked_at', null)
-    .order('created_at', { ascending: false })
+  const { data: tokens } = await readChecked(
+    supabase
+      .from('ksef_credentials')
+      .select(
+        'id, user_id, user_name, can_read, can_write, permissions, company_checks, last_used_at, last_error, created_at, valid_until, encrypted',
+      )
+      .eq('kind', 'company_token')
+      .eq('company_id', companyId)
+      .is('revoked_at', null)
+      .order('created_at', { ascending: false }),
+  )
   for (const t of tokens ?? []) {
     const c = (t.company_checks ?? {})[companyId] as CredentialCheck | undefined
     rows.push({
       id: t.id,
       source: 'company_token',
-      who: t.user_name ? `Token firmy – dodał(a) w MiSK: ${t.user_name}` : 'Token firmy',
+      who: isCertificate(t.encrypted)
+        ? t.user_name
+          ? `Certyfikat KSeF firmy – dodał(a) w MiSK: ${t.user_name}`
+          : 'Certyfikat KSeF firmy'
+        : t.user_name
+          ? `Token firmy – dodał(a) w MiSK: ${t.user_name}`
+          : 'Token firmy',
       read: !!t.can_read,
       write: !!t.can_write,
       checked: true,
@@ -124,8 +140,9 @@ export async function accessSummary(
       addedBy: t.user_name ?? null,
       addedAt: t.created_at,
       error: c?.error ?? t.last_error ?? null,
-      note:
-        'Token na NIP firmy – pobiera faktury dla wszystkich w MiSK. Wysyła nim tylko osoba, która go dodała (w KSeF jest jego autorem). Firma może go w każdej chwili unieważnić w KSeF.',
+      note: isCertificate(t.encrypted)
+        ? 'Certyfikat KSeF firmy (zapisany zaszyfrowany) – działa do końca swojej ważności, bez tokenów. Pobiera faktury dla wszystkich w MiSK. Wysyła nim tylko osoba, która go dodała. Usunięcie tutaj kasuje go z MiSK.'
+        : 'Token na NIP firmy – pobiera faktury dla wszystkich w MiSK. Wysyła nim tylko osoba, która go dodała (w KSeF jest jego autorem). Firma może go w każdej chwili unieważnić w KSeF.',
       canRemove: me.canManageToken,
     })
   }
@@ -134,18 +151,26 @@ export async function accessSummary(
   let hasOwnToken = false
   let ownTokenCanSend = false
   let myTokenId: string | null = null
-  const { data: userTokens } = await supabase
-    .from('ksef_credentials')
-    .select('id, user_id, user_name, can_read, can_write, permissions, company_checks, last_used_at, last_error, created_at, valid_until')
-    .eq('kind', 'user_token')
-    .eq('company_id', companyId)
-    .is('revoked_at', null)
-    .order('created_at', { ascending: false })
+  const { data: userTokens } = await readChecked(
+    supabase
+      .from('ksef_credentials')
+      .select(
+        'id, user_id, user_name, can_read, can_write, permissions, company_checks, last_used_at, last_error, created_at, valid_until, encrypted',
+      )
+      .eq('kind', 'user_token')
+      .eq('company_id', companyId)
+      .is('revoked_at', null)
+      .order('created_at', { ascending: false }),
+  )
   for (const t of userTokens ?? []) {
     const c = (t.company_checks ?? {})[companyId] as CredentialCheck | undefined
     const mine = String(t.user_id) === String(me.id)
     const expired = !!t.valid_until && Date.parse(t.valid_until) < Date.now()
-    const error = expired ? 'Token wygasł – utwórz nowy („Mój token KSeF”)' : c?.error ?? t.last_error ?? null
+    const error = expired
+      ? isCertificate(t.encrypted)
+        ? 'Certyfikat wygasł – wygeneruj nowy w KSeF i połącz się nim („Mój token KSeF”)'
+        : 'Token wygasł – utwórz nowy („Mój token KSeF”)'
+      : (c?.error ?? t.last_error ?? null)
     if (mine) {
       hasOwnToken = true
       if (t.can_write && !error && !ownTokenCanSend) {
@@ -156,7 +181,7 @@ export async function accessSummary(
     rows.push({
       id: t.id,
       source: 'user_token',
-      who: `${t.user_name ?? 'Osoba'} – własny token KSeF`,
+      who: `${t.user_name ?? 'Osoba'} – ${isCertificate(t.encrypted) ? 'własny certyfikat KSeF' : 'własny token KSeF'}`,
       read: !!t.can_read,
       write: !!t.can_write,
       checked: true,
@@ -173,13 +198,15 @@ export async function accessSummary(
 
   let hasCert = false
   if (accIds.length) {
-    const { data: certs } = await supabase
-      .from('ksef_credentials')
-      .select('id, user_id, user_name, encrypted, consent_at, permissions, company_checks, last_error, created_at')
-      .eq('kind', 'accountant_cert')
-      .in('user_id', accIds)
-      .is('revoked_at', null)
-      .order('created_at', { ascending: false })
+    const { data: certs } = await readChecked(
+      supabase
+        .from('ksef_credentials')
+        .select('id, user_id, user_name, encrypted, consent_at, permissions, company_checks, last_error, created_at')
+        .eq('kind', 'accountant_cert')
+        .in('user_id', accIds)
+        .is('revoked_at', null)
+        .order('created_at', { ascending: false }),
+    )
     for (const c of certs ?? []) {
       if (String(c.user_id) === String(me.id)) hasCert = true
       const chk = (c.company_checks ?? {})[companyId] as CredentialCheck | undefined
@@ -204,11 +231,13 @@ export async function accessSummary(
     }
   }
 
-  const { data: integ } = await supabase
-    .from('ksef_integrations')
-    .select('connection_status, can_receive_invoices, can_send_invoices, last_verified_at')
-    .eq('company_id', companyId)
-    .maybeSingle()
+  const { data: integ } = await readChecked(
+    supabase
+      .from('ksef_integrations')
+      .select('connection_status, can_receive_invoices, can_send_invoices, last_verified_at')
+      .eq('company_id', companyId)
+      .maybeSingle(),
+  )
   if (ksefCredentials().length && integ && integ.connection_status === 'connected') {
     rows.push({
       id: null,
@@ -239,7 +268,9 @@ export async function accessSummary(
 
   let members: AccessSummary['members'] = []
   if (me.canManageToken) {
-    const { data: cu } = await supabase.from('company_users').select('user_id, users:user_id (name, email)').eq('company_id', companyId)
+    const { data: cu } = await readChecked(
+      supabase.from('company_users').select('user_id, users:user_id (name, email)').eq('company_id', companyId),
+    )
     const withToken = new Set(
       [...((userTokens ?? []) as any[]), ...((tokens ?? []) as any[])]
         .filter(t => t.user_id && t.can_write && !(t.valid_until && Date.parse(t.valid_until) < now))
@@ -253,9 +284,15 @@ export async function accessSummary(
   }
 
   // Token firmy dodany przez osobę, która ogląda kartę – w KSeF jest jego autorem, więc to też jej „własny” token
-  const myCompanyTokenIds = new Set(((tokens ?? []) as any[]).filter(t => String(t.user_id) === String(me.id)).map(t => String(t.id)))
-  const myCompanyRow = rows.find(r => r.source === 'company_token' && r.write && !r.error && r.id && myCompanyTokenIds.has(String(r.id)))
-  const myCompanyAsOwn = myCompanyRow ? { ...myCompanyRow, who: `${myCompanyRow.who} (dodany przez Ciebie – w KSeF jesteś jego autorem)` } : undefined
+  const myCompanyTokenIds = new Set(
+    ((tokens ?? []) as any[]).filter(t => String(t.user_id) === String(me.id)).map(t => String(t.id)),
+  )
+  const myCompanyRow = rows.find(
+    r => r.source === 'company_token' && r.write && !r.error && r.id && myCompanyTokenIds.has(String(r.id)),
+  )
+  const myCompanyAsOwn = myCompanyRow
+    ? { ...myCompanyRow, who: `${myCompanyRow.who} (dodany przez Ciebie – w KSeF jesteś jego autorem)` }
+    : undefined
 
   const sendRow = myToken ?? myCert ?? myCompanyAsOwn
   return {
@@ -266,7 +303,15 @@ export async function accessSummary(
     sendVia: sendRow?.who ?? null,
     sendMissing: !sendRow,
     sendOwnTokenOnly: ownOnly,
-    me: { isAccountant, hasCert, canManageToken: me.canManageToken, hasOwnToken, ownTokenCanSend, sendPassUntil: null, authorOfCompanyToken: !!myCompanyRow },
+    me: {
+      isAccountant,
+      hasCert,
+      canManageToken: me.canManageToken,
+      hasOwnToken,
+      ownTokenCanSend,
+      sendPassUntil: null,
+      authorOfCompanyToken: !!myCompanyRow,
+    },
     // Tymczasowe zgody na wysyłkę tokenem firmy są wyłączone (wysyłka tylko własnym tokenem)
     sendPasses: [],
     members,

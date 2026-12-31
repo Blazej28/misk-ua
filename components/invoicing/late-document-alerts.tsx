@@ -1,5 +1,6 @@
 'use client'
 
+import { APP_LOCALE } from '@/lib/country'
 import { useCallback, useEffect, useState } from 'react'
 import { Siren, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -24,7 +25,7 @@ interface LateAlert {
 const monthLabel = (m: string) => `${m.slice(5, 7)}.${m.slice(0, 4)}`
 const zl = (v: number | string) => {
   const n = Number(v)
-  return `${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.abs(n).toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} грн`
+  return `${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.abs(n).toLocaleString('uk-UA', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} грн`
 }
 
 /**
@@ -38,7 +39,9 @@ export function LateDocumentAlerts({ companyId, kind }: { companyId: string; kin
 
   const load = useCallback(async () => {
     try {
-      const res = await fetch(`/api/documents/late-alerts?companyId=${encodeURIComponent(companyId)}`, { cache: 'no-store' })
+      const res = await fetch(`/api/documents/late-alerts?companyId=${encodeURIComponent(companyId)}`, {
+        cache: 'no-store',
+      })
       if (!res.ok) return setAlerts([])
       const j = (await res.json()) as { alerts: LateAlert[] }
       setAlerts((j.alerts ?? []).filter(a => a.kind === kind))
@@ -91,7 +94,8 @@ export function LateDocumentAlerts({ companyId, kind }: { companyId: string; kin
             {Number(a.revenue_delta) !== 0 && <span>Przychód: {zl(a.revenue_delta)}</span>}
             {Number(a.cost_delta) !== 0 && <span>Koszty: {zl(a.cost_delta)}</span>}
             <span>
-              {a.tax_label ?? 'Podatek'}: <b>{zl(a.tax_delta)}</b> <span className="text-xs text-muted-foreground">(szacunek)</span>
+              {a.tax_label ?? 'Podatek'}: <b>{zl(a.tax_delta)}</b>{' '}
+              <span className="text-xs text-muted-foreground">(szacunek)</span>
             </span>
           </div>
           <div className="mt-3 grid gap-2 md:grid-cols-2">
@@ -116,7 +120,8 @@ export function LateDocumentAlerts({ companyId, kind }: { companyId: string; kin
         </div>
       ))}
       <p className="text-xs text-muted-foreground">
-        Aplikacja nie podejmuje decyzji podatkowej: wylicza różnicę i opisuje możliwości. Wybór zapisuje się przy dokumencie, a alarm znika z listy.
+        Aplikacja nie podejmuje decyzji podatkowej: wylicza różnicę i opisuje możliwości. Wybór zapisuje się przy
+        dokumencie, a alarm znika z listy.
       </p>
     </div>
   )

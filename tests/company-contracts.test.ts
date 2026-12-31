@@ -11,11 +11,28 @@ describe('Umowy firmy', () => {
 
   it('czyści pola: NIP, kwota, daty, rodzaj tylko przy dostawcach', () => {
     const { fields, error } = cleanContractInput(
-      { category: 'supplier', utility: 'power', title: ' Prąd biuro ', counterparty_nip: '123-456-32-18', amount: '1 234,50', amount_period: 'month', valid_to: '2027-01-31', contract_date: '31.01.2027' },
+      {
+        category: 'supplier',
+        utility: 'power',
+        title: ' Prąd biuro ',
+        counterparty_nip: '123-456-32-18',
+        amount: '1 234,50',
+        amount_period: 'month',
+        valid_to: '2027-01-31',
+        contract_date: '31.01.2027',
+      },
       false,
     )
     expect(error).toBeUndefined()
-    expect(fields).toMatchObject({ title: 'Prąd biuro', counterparty_nip: '1234563218', amount: 1234.5, amount_period: 'month', valid_to: '2027-01-31', contract_date: null, utility: 'power' })
+    expect(fields).toMatchObject({
+      title: 'Prąd biuro',
+      counterparty_nip: '1234563218',
+      amount: 1234.5,
+      amount_period: 'month',
+      valid_to: '2027-01-31',
+      contract_date: null,
+      utility: 'power',
+    })
     expect(cleanContractInput({ category: 'lease', title: 'Najem', utility: 'power' }, false).fields.utility).toBeNull()
   })
 

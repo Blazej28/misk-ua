@@ -1,5 +1,6 @@
 'use client'
 
+import { APP_LOCALE } from '@/lib/country'
 import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { toast } from 'sonner'
@@ -10,6 +11,7 @@ import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { useApp } from '@/lib/context'
 import { VehicleFormDialog } from '@/components/vehicles/vehicle-form-dialog'
+import { CarSettlementCard } from '@/components/vehicles/car-settlement-card'
 import { RefuelDialog } from '@/components/vehicles/refuel-dialog'
 import { InspectionBadge, OilBadge } from '@/components/vehicles/status-badges'
 import { FUEL_LABEL, type OilStatus, type Vehicle, type VehicleEvent } from '@/lib/vehicles/core'
@@ -25,8 +27,8 @@ type Row = Vehicle & {
   drafts: number
 }
 
-const money = (n: number) => n.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-const km = (n: number) => n.toLocaleString('pl-PL')
+const money = (n: number) => n.toLocaleString(APP_LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+const km = (n: number) => n.toLocaleString(APP_LOCALE)
 
 export default function VehiclesPage() {
   const { activeCompany } = useApp()
@@ -66,7 +68,11 @@ export default function VehiclesPage() {
   }, [load])
 
   const assign = async (eventId: string, vehicleId: string) => {
-    const res = await fetch(`/api/vehicles/events/${eventId}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ vehicle_id: vehicleId }) })
+    const res = await fetch(`/api/vehicles/events/${eventId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ vehicle_id: vehicleId }),
+    })
     if (res.ok) {
       toast.success('Przypisano do auta')
       load()
@@ -82,7 +88,10 @@ export default function VehiclesPage() {
         <div>
           <h1 className="flex items-center gap-2 text-2xl font-bold">
             <Car className="h-6 w-6" /> Pojazdy
-           <InfoTip icon="help" label="Co tu widać?">Auta firmy: przebieg, spalanie, koszty (paliwo, serwis, opony, polisy), olej i przeglądy.</InfoTip></h1>
+            <InfoTip icon="help" label="Co tu widać?">
+              Auta firmy: przebieg, spalanie, koszty (paliwo, serwis, opony, polisy), olej i przeglądy.
+            </InfoTip>
+          </h1>
         </div>
         <div className="flex flex-wrap gap-2">
           <Button variant="outline" onClick={() => setAddOpen(true)}>
@@ -97,8 +106,9 @@ export default function VehiclesPage() {
       <Alert>
         <MessageCircle className="h-4 w-4" />
         <AlertDescription>
-          Tankowanie przez WhatsApp: wyślij na numer firmy zdjęcie licznika i zdjęcie paragonu lub faktury (mogą być osobno, w ciągu 30 minut). Dopisz „tankowanie”
-          albo numer rejestracyjny, a odczyt będzie pewniejszy. Odpowiemy przebiegiem, litrami, kwotą i spalaniem.
+          Tankowanie przez WhatsApp: wyślij na numer firmy zdjęcie licznika i zdjęcie paragonu lub faktury (mogą być
+          osobno, w ciągu 30 minut). Dopisz „tankowanie” albo numer rejestracyjny, a odczyt będzie pewniejszy. Odpowiemy
+          przebiegiem, litrami, kwotą i spalaniem.
         </AlertDescription>
       </Alert>
 
@@ -106,14 +116,19 @@ export default function VehiclesPage() {
         <Card className="border-amber-300">
           <CardHeader className="pb-2">
             <CardTitle className="flex items-center gap-2 text-base">
-              <AlertTriangle className="h-4 w-4 text-amber-600" /> Tankowania bez auta ({unassigned.length})
+              <AlertTriangle className="h-4 w-4 text-amber-700 dark:text-amber-400" /> Tankowania bez auta (
+              {unassigned.length})
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-2">
             {unassigned.map(e => (
-              <div key={e.id} className="flex flex-wrap items-center justify-between gap-2 rounded-md border p-2 text-sm">
+              <div
+                key={e.id}
+                className="flex flex-wrap items-center justify-between gap-2 rounded-md border p-2 text-sm"
+              >
                 <span>
-                  {e.event_date.split('-').reverse().join('.')} · {e.odometer !== null ? `${km(e.odometer)} km` : 'bez przebiegu'}
+                  {e.event_date.split('-').reverse().join('.')} ·{' '}
+                  {e.odometer !== null ? `${km(e.odometer)} km` : 'bez przebiegu'}
                   {e.liters !== null ? ` · ${e.liters} l` : ''}
                   {e.amount !== null ? ` · ${money(Number(e.amount))} грн` : ''}
                   {e.station ? ` · ${e.station}` : ''}
@@ -140,7 +155,10 @@ export default function VehiclesPage() {
         <Card>
           <CardContent className="space-y-1 py-10 text-center">
             <p className="font-medium">{loadError}</p>
-            <p className="text-sm text-muted-foreground">Pojazdy w firmie {activeCompany.name} widzą osoby z dostępem do dokumentów. Dostęp nadaje właściciel w „Dostępy firmy”.</p>
+            <p className="text-sm text-muted-foreground">
+              Pojazdy w firmie {activeCompany.name} widzą osoby z dostępem do dokumentów. Dostęp nadaje właściciel w
+              „Dostępy firmy”.
+            </p>
           </CardContent>
         </Card>
       ) : loading ? (
@@ -152,7 +170,9 @@ export default function VehiclesPage() {
           <CardContent className="flex flex-col items-center gap-3 py-12 text-center">
             <Car className="h-10 w-10 text-muted-foreground" />
             <p className="font-medium">Nie ma jeszcze aut</p>
-            <p className="max-w-md text-sm text-muted-foreground">Dodaj pierwsze auto. Potem przypiszesz do niego tankowania, faktury, paragony i polisy.</p>
+            <p className="max-w-md text-sm text-muted-foreground">
+              Dodaj pierwsze auto. Potem przypiszesz do niego tankowania, faktury, paragony i polisy.
+            </p>
             <Button onClick={() => setAddOpen(true)}>
               <Plus className="mr-2 h-4 w-4" /> Dodaj auto
             </Button>
@@ -161,7 +181,8 @@ export default function VehiclesPage() {
       ) : (
         <>
           <p className="text-sm text-muted-foreground">
-            Koszty wszystkich aut w {year}: <span className="font-semibold text-foreground">{money(total)} грн</span> brutto
+            Koszty wszystkich aut w {year}: <span className="font-semibold text-foreground">{money(total)} грн</span>{' '}
+            brutto
           </p>
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
             {rows.map(v => (
@@ -169,8 +190,12 @@ export default function VehiclesPage() {
                 <Card className="h-full transition hover:border-primary/50 hover:shadow-sm">
                   <CardHeader className="pb-2">
                     <CardTitle className="flex items-center justify-between gap-2 text-lg">
-                      <span className="rounded border-2 border-foreground/80 px-2 py-0.5 font-mono tracking-wider">{v.registration}</span>
-                      <span className="truncate text-sm font-normal text-muted-foreground">{[v.make, v.model].filter(Boolean).join(' ') || FUEL_LABEL[v.fuel_type]}</span>
+                      <span className="rounded border-2 border-foreground/80 px-2 py-0.5 font-mono tracking-wider">
+                        {v.registration}
+                      </span>
+                      <span className="truncate text-sm font-normal text-muted-foreground">
+                        {[v.make, v.model].filter(Boolean).join(' ') || FUEL_LABEL[v.fuel_type]}
+                      </span>
                     </CardTitle>
                   </CardHeader>
                   <CardContent className="space-y-3">
@@ -185,7 +210,9 @@ export default function VehiclesPage() {
                         <div className="flex items-center gap-1 text-xs text-muted-foreground">
                           <Fuel className="h-3 w-3" /> Spalanie
                         </div>
-                        <div className="font-semibold">{v.averageConsumption !== null ? `${v.averageConsumption.toLocaleString('pl-PL')} l` : '—'}</div>
+                        <div className="font-semibold">
+                          {v.averageConsumption !== null ? `${v.averageConsumption.toLocaleString(APP_LOCALE)} l` : '—'}
+                        </div>
                       </div>
                       <div>
                         <div className="text-xs text-muted-foreground">Koszty {year}</div>
@@ -194,8 +221,16 @@ export default function VehiclesPage() {
                     </div>
                     <div className="flex flex-wrap gap-1.5">
                       <OilBadge oil={v.oil} />
-                      <InspectionBadge due={v.inspection_due_date} state={v.inspection.state} daysLeft={v.inspection.daysLeft} />
-                      {v.drafts > 0 && <span className="rounded bg-amber-100 px-2 py-0.5 text-xs text-amber-800 dark:bg-amber-950 dark:text-amber-200">{v.drafts} niekompletne</span>}
+                      <InspectionBadge
+                        due={v.inspection_due_date}
+                        state={v.inspection.state}
+                        daysLeft={v.inspection.daysLeft}
+                      />
+                      {v.drafts > 0 && (
+                        <span className="rounded bg-amber-100 px-2 py-0.5 text-xs text-amber-800 dark:bg-amber-950 dark:text-amber-200">
+                          {v.drafts} niekompletne
+                        </span>
+                      )}
                     </div>
                   </CardContent>
                 </Card>
@@ -205,8 +240,18 @@ export default function VehiclesPage() {
         </>
       )}
 
+      {!loadError && rows.length > 0 && (
+        <CarSettlementCard key={activeCompany.id} companyId={activeCompany.id} onChanged={load} />
+      )}
+
       <VehicleFormDialog open={addOpen} onOpenChange={setAddOpen} companyId={activeCompany.id} onSaved={() => load()} />
-      <RefuelDialog open={refuelOpen} onOpenChange={setRefuelOpen} companyId={activeCompany.id} vehicles={rows} onSaved={load} />
+      <RefuelDialog
+        open={refuelOpen}
+        onOpenChange={setRefuelOpen}
+        companyId={activeCompany.id}
+        vehicles={rows}
+        onSaved={load}
+      />
     </div>
   )
 }

@@ -22,9 +22,26 @@ describe('MiSKa – pamięć preferencji', () => {
 
 describe('MiSKa – dziennik działań', () => {
   it('odwrotność zapłaty i planu, mail bez cofania', () => {
-    const paid = { type: 'confirm', op: 'invoice-paid', invoiceId: 'i', number: '1/2026', paid: true, href: '/' } as const
+    const paid = {
+      type: 'confirm',
+      op: 'invoice-paid',
+      invoiceId: 'i',
+      number: '1/2026',
+      paid: true,
+      href: '/',
+    } as const
     expect(undoForConfirm(paid)).toEqual({ kind: 'confirm', action: { ...paid, paid: false } })
-    expect(undoForConfirm({ type: 'confirm', op: 'invoice-email', invoiceId: 'i', number: '1', kind: 'invoice', to: 'a@b.pl', href: '/' })).toBeNull()
+    expect(
+      undoForConfirm({
+        type: 'confirm',
+        op: 'invoice-email',
+        invoiceId: 'i',
+        number: '1',
+        kind: 'invoice',
+        to: 'a@b.pl',
+        href: '/',
+      }),
+    ).toBeNull()
   })
   it('wpisy z akcji serwera', () => {
     const e = logEntriesFor(
@@ -42,6 +59,11 @@ describe('MiSKa – dziennik działań', () => {
   })
   it('lista tekstowa', () => {
     expect(logText([], 'Europe/Warsaw')).toContain('pusty')
-    expect(logText([{ id: '1', label: 'Mail', undo: null, undone_at: null, created_at: '2026-12-11T10:00:00Z', company_id: null }], 'Europe/Warsaw')).toContain('nie da się cofnąć')
+    expect(
+      logText(
+        [{ id: '1', label: 'Mail', undo: null, undone_at: null, created_at: '2026-12-11T10:00:00Z', company_id: null }],
+        'Europe/Warsaw',
+      ),
+    ).toContain('nie da się cofnąć')
   })
 })
