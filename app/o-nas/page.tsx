@@ -398,7 +398,7 @@ export default function AboutPage() {
                 <Link href="/welcome" className={s.btn}>
                   Poznaj program →
                 </Link>
-                <Link href="/funkcje" className={`${s.btn} ${s.btnLine}`}>
+                <Link href="/funktsii" className={`${s.btn} ${s.btnLine}`}>
                   Wszystkie funkcje
                 </Link>
                 <Link href="/welcome#cennik" className={`${s.btn} ${s.btnLine}`}>
@@ -531,7 +531,7 @@ export default function AboutPage() {
                   <Link href="/welcome">MiSKa – strona główna</Link>
                 </li>
                 <li>
-                  <Link href="/funkcje">Funkcje MiSKa</Link>
+                  <Link href="/funktsii">Funkcje MiSKa</Link>
                 </li>
                 <li>
                   <Link href="/welcome#cennik">Cennik</Link>

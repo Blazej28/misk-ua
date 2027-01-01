@@ -20,7 +20,7 @@ export function FeaturesCopyButton({
   const [state, setState] = useState<'idle' | 'ok' | 'err'>('idle')
   async function copy() {
     try {
-      const res = await fetch(`/funkcje/tekst?dla=${audience}`)
+      const res = await fetch(`/funktsii/tekst?dla=${audience}`)
       if (!res.ok) throw new Error(String(res.status))
       await navigator.clipboard.writeText(await res.text())
       setState('ok')

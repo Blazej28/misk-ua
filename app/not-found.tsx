@@ -1,7 +1,7 @@
 import type { Metadata } from 'next'
 import { ErrorScreen } from '@/components/errors/error-screen'
 
-export const metadata: Metadata = { title: 'Nie znaleziono strony – MiSK', robots: { index: false } }
+export const metadata: Metadata = { title: 'Сторінку не знайдено – MiSK', robots: { index: false } }
 
 /** Polska strona 404 (wcześniej użytkownik dostawał angielski ekran Next.js). */
 export default function NotFound() {

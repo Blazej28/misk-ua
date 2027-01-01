@@ -41,8 +41,8 @@ export const metadata: Metadata = {
   // Podgląd linku (Facebook, WhatsApp…) dla stron bez własnego openGraph – obrazek z hasłem
   openGraph: {
     type: 'website',
-    siteName: 'MiSK – Moja Interaktywna Super Księgowa',
-    locale: 'pl_PL',
+    siteName: 'MiSK – Моя Інтерактивна Супер Бухгалтерка',
+    locale: 'uk_UA',
     images: [ogImage()],
   },
   // iPhone/iPad: „Do ekranu początkowego” otwiera MiSKa bez paska Safari
